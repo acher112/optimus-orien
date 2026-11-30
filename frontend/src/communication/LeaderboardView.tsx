@@ -12,6 +12,7 @@ import {
   LeaderboardStudentItem,
   SchoolDetailModalData
 } from './communicationApi';
+import { Avatar } from '../components/Avatar';
 import './communication.css';
 
 interface LeaderboardViewProps {
@@ -325,7 +326,17 @@ export default function LeaderboardView({ notify }: LeaderboardViewProps) {
                         <div style={{ fontWeight: 700, color: '#1e1633' }}>{s.name}</div>
                         <div style={{ fontSize: 12, color: '#64748b' }}>{s.campus || `${s.city} Campus`} • {s.country}</div>
                       </td>
-                      <td style={{ color: '#475569' }}>{s.principal_name || 'N/A'}</td>
+                      <td style={{ color: '#475569' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Avatar
+                            src={(s as any).principal_avatar || (s as any).avatar_image}
+                            name={s.principal_name}
+                            role="principal"
+                            size={26}
+                          />
+                          <span>{s.principal_name || 'N/A'}</span>
+                        </div>
+                      </td>
                       <td>
                         <span style={{ fontSize: 12, padding: '3px 8px', borderRadius: 6, background: '#fef3c7', color: '#92400e', fontWeight: 600 }}>
                           {s.curriculum}
@@ -425,8 +436,20 @@ export default function LeaderboardView({ notify }: LeaderboardViewProps) {
                         <span className="comm-rank-pill">{p.rank}</span>
                       </td>
                       <td>
-                        <div style={{ fontWeight: 700, color: '#1e1633' }}>{p.name}</div>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>{p.city}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <Avatar
+                            src={(p as any).avatar_image}
+                            gender={(p as any).gender}
+                            name={p.name}
+                            role="principal"
+                            size={38}
+                            showBorder
+                          />
+                          <div>
+                            <div style={{ fontWeight: 700, color: '#1e1633' }}>{p.name}</div>
+                            <div style={{ fontSize: 12, color: '#64748b' }}>{p.city}</div>
+                          </div>
+                        </div>
                       </td>
                       <td>{p.school}</td>
                       <td>
@@ -465,8 +488,20 @@ export default function LeaderboardView({ notify }: LeaderboardViewProps) {
                         <span className="comm-rank-pill">{t.rank}</span>
                       </td>
                       <td>
-                        <div style={{ fontWeight: 700, color: '#1e1633' }}>{t.name}</div>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>{t.subject}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <Avatar
+                            src={(t as any).avatar_image}
+                            gender={(t as any).gender}
+                            name={t.name}
+                            role="teacher"
+                            size={38}
+                            showBorder
+                          />
+                          <div>
+                            <div style={{ fontWeight: 700, color: '#1e1633' }}>{t.name}</div>
+                            <div style={{ fontSize: 12, color: '#64748b' }}>{t.subject}</div>
+                          </div>
+                        </div>
                       </td>
                       <td>{t.school}</td>
                       <td>
@@ -513,8 +548,20 @@ export default function LeaderboardView({ notify }: LeaderboardViewProps) {
                         <span className="comm-rank-pill">{st.rank}</span>
                       </td>
                       <td>
-                        <div style={{ fontWeight: 700, color: '#1e1633' }}>{st.name}</div>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>{st.city}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <Avatar
+                            src={(st as any).avatar_image}
+                            gender={(st as any).gender}
+                            name={st.name}
+                            role="student"
+                            size={38}
+                            showBorder
+                          />
+                          <div>
+                            <div style={{ fontWeight: 700, color: '#1e1633' }}>{st.name}</div>
+                            <div style={{ fontSize: 12, color: '#64748b' }}>{st.city}</div>
+                          </div>
+                        </div>
                       </td>
                       <td>{st.school} • {st.grade}</td>
                       <td>
@@ -712,7 +759,10 @@ export default function LeaderboardView({ notify }: LeaderboardViewProps) {
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 20 }}>
                       <div style={{ padding: 12, background: '#fffdf9', border: '1px solid rgba(254, 230, 133, 0.8)', borderRadius: 12, textAlign: 'center' }}>
                         <div style={{ fontSize: 12, color: '#64748b' }}>Principal</div>
-                        <div style={{ fontWeight: 800, fontSize: 14, color: '#1e1633' }}>{schoolDetail.principal}</div>
+                        <div style={{ fontWeight: 800, fontSize: 14, color: '#1e1633', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                          <Avatar name={schoolDetail.principal} role="principal" size={24} />
+                          <span>{schoolDetail.principal}</span>
+                        </div>
                       </div>
                       <div style={{ padding: 12, background: '#fffdf9', border: '1px solid rgba(254, 230, 133, 0.8)', borderRadius: 12, textAlign: 'center' }}>
                         <div style={{ fontSize: 12, color: '#64748b' }}>Enrollment</div>

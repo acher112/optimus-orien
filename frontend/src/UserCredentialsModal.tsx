@@ -4,6 +4,7 @@ import {
   ShieldCheck, Printer, Search, Building2, School, GraduationCap, AlertCircle
 } from 'lucide-react';
 import { request } from './api';
+import { Avatar } from './components/Avatar';
 
 export interface UserCredentialsData {
   user_id?: number;
@@ -19,6 +20,8 @@ export interface UserCredentialsData {
   class_name?: string;
   guardian_phone?: string;
   login_url?: string;
+  avatar_image?: string;
+  gender?: string;
 }
 
 interface Props {
@@ -426,24 +429,34 @@ export const UserCredentialsModal: React.FC<Props> = ({
                   gap: 10
                 }}
               >
-                <div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
-                    {data.full_name}
-                  </div>
-                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    {data.school_name && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <Building2 size={12} /> {data.school_name}
-                      </span>
-                    )}
-                    {data.class_name && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        • <GraduationCap size={12} /> {data.class_name}
-                      </span>
-                    )}
-                    {data.admission_number && (
-                      <span>• Roll/Adm: <strong>{data.admission_number}</strong></span>
-                    )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Avatar
+                    src={(data as any).avatar_image}
+                    gender={(data as any).gender}
+                    name={data.full_name}
+                    role={data.role}
+                    size={42}
+                    showBorder
+                  />
+                  <div>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
+                      {data.full_name}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      {data.school_name && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <Building2 size={12} /> {data.school_name}
+                        </span>
+                      )}
+                      {data.class_name && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          • <GraduationCap size={12} /> {data.class_name}
+                        </span>
+                      )}
+                      {data.admission_number && (
+                        <span>• Roll/Adm: <strong>{data.admission_number}</strong></span>
+                      )}
+                    </div>
                   </div>
                 </div>
 

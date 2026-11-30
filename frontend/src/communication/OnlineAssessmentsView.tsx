@@ -29,6 +29,7 @@ import {
   TopPrincipalHonor,
   AssessmentsAnalyticsResponse,
 } from './communicationApi';
+import { Avatar } from '../components/Avatar';
 import './communication.css';
 
 interface OnlineAssessmentsViewProps {
@@ -1685,45 +1686,33 @@ export default function OnlineAssessmentsView({
                           {/* Student Header */}
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <div
-                                style={{
-                                  width: 42,
-                                  height: 42,
-                                  borderRadius: '50%',
-                                  background: st.avatar_color || '#7c3aed',
-                                  color: '#ffffff',
-                                  fontWeight: 800,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: 14,
-                                  position: 'relative',
-                                  flexShrink: 0,
-                                  boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-                                }}
-                              >
-                                {st.initials || st.name.slice(0, 2).toUpperCase()}
-                                <span
-                                  style={{
-                                    position: 'absolute',
-                                    bottom: -2,
-                                    right: -2,
-                                    fontSize: 10,
-                                    fontWeight: 900,
-                                    background: idx === 0 ? '#f59e0b' : idx === 1 ? '#94a3b8' : idx === 2 ? '#d97706' : '#64748b',
-                                    color: '#ffffff',
-                                    borderRadius: '50%',
-                                    width: 17,
-                                    height: 17,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    border: '1.5px solid #ffffff',
-                                  }}
-                                >
-                                  {idx + 1}
-                                </span>
-                              </div>
+                              <Avatar
+                                src={(st as any).avatar_image}
+                                gender={(st as any).gender}
+                                name={st.name}
+                                role="student"
+                                size={42}
+                                showBorder
+                                badge={
+                                  <span
+                                    style={{
+                                      fontSize: 10,
+                                      fontWeight: 900,
+                                      background: idx === 0 ? '#f59e0b' : idx === 1 ? '#94a3b8' : idx === 2 ? '#d97706' : '#64748b',
+                                      color: '#ffffff',
+                                      borderRadius: '50%',
+                                      width: 17,
+                                      height: 17,
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      border: '1.5px solid #ffffff',
+                                    }}
+                                  >
+                                    {idx + 1}
+                                  </span>
+                                }
+                              />
                               <div>
                                 <strong style={{ fontSize: 14.5, color: '#1e1633', display: 'block' }}>{st.name}</strong>
                                 <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
@@ -1832,45 +1821,33 @@ export default function OnlineAssessmentsView({
                           {/* Teacher Header */}
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <div
-                                style={{
-                                  width: 42,
-                                  height: 42,
-                                  borderRadius: '50%',
-                                  background: t.avatar_color || '#4f46e5',
-                                  color: '#ffffff',
-                                  fontWeight: 800,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: 14,
-                                  position: 'relative',
-                                  flexShrink: 0,
-                                  boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-                                }}
-                              >
-                                {t.initials || t.name.slice(0, 2).toUpperCase()}
-                                <span
-                                  style={{
-                                    position: 'absolute',
-                                    bottom: -2,
-                                    right: -2,
-                                    fontSize: 10,
-                                    fontWeight: 900,
-                                    background: idx === 0 ? '#f59e0b' : idx === 1 ? '#94a3b8' : idx === 2 ? '#d97706' : '#7c3aed',
-                                    color: '#ffffff',
-                                    borderRadius: '50%',
-                                    width: 17,
-                                    height: 17,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    border: '1.5px solid #ffffff',
-                                  }}
-                                >
-                                  {idx + 1}
-                                </span>
-                              </div>
+                              <Avatar
+                                src={(t as any).avatar_image}
+                                gender={(t as any).gender}
+                                name={t.name}
+                                role="teacher"
+                                size={42}
+                                showBorder
+                                badge={
+                                  <span
+                                    style={{
+                                      fontSize: 10,
+                                      fontWeight: 900,
+                                      background: idx === 0 ? '#f59e0b' : idx === 1 ? '#94a3b8' : idx === 2 ? '#d97706' : '#7c3aed',
+                                      color: '#ffffff',
+                                      borderRadius: '50%',
+                                      width: 17,
+                                      height: 17,
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      border: '1.5px solid #ffffff',
+                                    }}
+                                  >
+                                    {idx + 1}
+                                  </span>
+                                }
+                              />
                               <div>
                                 <strong style={{ fontSize: 14.5, color: '#1e1633', display: 'block' }}>{t.name}</strong>
                                 <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
@@ -1999,45 +1976,33 @@ export default function OnlineAssessmentsView({
                           {/* Principal / Campus Header */}
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <div
-                                style={{
-                                  width: 42,
-                                  height: 42,
-                                  borderRadius: '50%',
-                                  background: p.avatar_color || '#0284c7',
-                                  color: '#ffffff',
-                                  fontWeight: 800,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: 14,
-                                  position: 'relative',
-                                  flexShrink: 0,
-                                  boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-                                }}
-                              >
-                                {p.initials || (p.principal_name || p.name).slice(0, 2).toUpperCase()}
-                                <span
-                                  style={{
-                                    position: 'absolute',
-                                    bottom: -2,
-                                    right: -2,
-                                    fontSize: 10,
-                                    fontWeight: 900,
-                                    background: idx === 0 ? '#f59e0b' : idx === 1 ? '#94a3b8' : idx === 2 ? '#d97706' : '#0284c7',
-                                    color: '#ffffff',
-                                    borderRadius: '50%',
-                                    width: 17,
-                                    height: 17,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    border: '1.5px solid #ffffff',
-                                  }}
-                                >
-                                  {idx + 1}
-                                </span>
-                              </div>
+                              <Avatar
+                                src={(p as any).avatar_image}
+                                gender={(p as any).gender}
+                                name={p.principal_name || p.name}
+                                role="principal"
+                                size={42}
+                                showBorder
+                                badge={
+                                  <span
+                                    style={{
+                                      fontSize: 10,
+                                      fontWeight: 900,
+                                      background: idx === 0 ? '#f59e0b' : idx === 1 ? '#94a3b8' : idx === 2 ? '#d97706' : '#0284c7',
+                                      color: '#ffffff',
+                                      borderRadius: '50%',
+                                      width: 17,
+                                      height: 17,
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      border: '1.5px solid #ffffff',
+                                    }}
+                                  >
+                                    {idx + 1}
+                                  </span>
+                                }
+                              />
                               <div>
                                 <strong style={{ fontSize: 14.5, color: '#1e1633', display: 'block' }}>{p.campus_name}</strong>
                                 <div style={{ fontSize: 12, color: '#0284c7', fontWeight: 700, marginTop: 1 }}>
@@ -3050,23 +3015,15 @@ export default function OnlineAssessmentsView({
             <div className="comm-modal-dialog" style={{ maxWidth: 660 }} onClick={(e) => e.stopPropagation()}>
               <div className="comm-modal-header" style={{ alignItems: 'flex-start' }}>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                  <div
-                    style={{
-                      width: 48,
-                      height: 48,
-                      borderRadius: 12,
-                      background: selectedCampusForStudents.avatar_color || '#0284c7',
-                      color: '#ffffff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: 800,
-                      fontSize: 16,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {selectedCampusForStudents.initials || 'CP'}
-                  </div>
+                  <Avatar
+                    src={(selectedCampusForStudents as any).avatar_image}
+                    gender={(selectedCampusForStudents as any).gender}
+                    name={selectedCampusForStudents.principal_name || selectedCampusForStudents.name}
+                    role="principal"
+                    size={48}
+                    shape="rounded"
+                    showBorder
+                  />
                   <div>
                     <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0, color: '#1e1633' }}>
                       {selectedCampusForStudents.campus_name}
@@ -3125,23 +3082,14 @@ export default function OnlineAssessmentsView({
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <div
-                          style={{
-                            width: 34,
-                            height: 34,
-                            borderRadius: '50%',
-                            background: st.avatar_color || '#7c3aed',
-                            color: '#ffffff',
-                            fontWeight: 800,
-                            fontSize: 12.5,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flexShrink: 0,
-                          }}
-                        >
-                          {st.initials || 'ST'}
-                        </div>
+                        <Avatar
+                          src={(st as any).avatar_image}
+                          gender={(st as any).gender}
+                          name={st.name}
+                          role="student"
+                          size={34}
+                          showBorder
+                        />
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <span style={{ fontSize: 11, fontWeight: 900, color: sIdx === 0 ? '#b45309' : '#475569', background: sIdx === 0 ? '#fef3c7' : '#f1f5f9', padding: '1px 6px', borderRadius: 6 }}>
@@ -3204,24 +3152,14 @@ export default function OnlineAssessmentsView({
             <div className="comm-modal-dialog" style={{ maxWidth: 660 }} onClick={(e) => e.stopPropagation()}>
               <div className="comm-modal-header" style={{ alignItems: 'flex-start' }}>
                 <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-                  <div
-                    style={{
-                      width: 52,
-                      height: 52,
-                      borderRadius: '50%',
-                      background: selectedTeacherForProfile.avatar_color || '#4f46e5',
-                      color: '#ffffff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: 800,
-                      fontSize: 18,
-                      boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {selectedTeacherForProfile.initials || 'TC'}
-                  </div>
+                  <Avatar
+                    src={(selectedTeacherForProfile as any).avatar_image}
+                    gender={(selectedTeacherForProfile as any).gender}
+                    name={selectedTeacherForProfile.name}
+                    role="teacher"
+                    size={52}
+                    showBorder
+                  />
                   <div>
                     <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0, color: '#1e1633' }}>
                       {selectedTeacherForProfile.name}

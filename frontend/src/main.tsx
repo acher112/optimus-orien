@@ -20,6 +20,8 @@ import {
 import { queryCache } from './queryCache';
 import { getCurrencySymbol, formatMoney } from './currency';
 import { AVATAR_PRESETS, DEFAULT_AVATAR_URI, getEffectiveAvatar } from './avatarPresets';
+import { Avatar } from './components/Avatar';
+import { AvatarPicker } from './components/AvatarPicker';
 import PlanAndBilling from './PlanAndBilling';
 import FeatureLockedScreen from './FeatureLockedScreen';
 import RegistrationPlanSelection from './RegistrationPlanSelection';
@@ -3026,7 +3028,7 @@ function App() {
                 onClick={() => setProfileMenuOpen(v => !v)}
               >
                 <div className="avatar small" style={{ background: user.avatar_color ? `${user.avatar_color}22` : '#e9e1ff', color: user.avatar_color || '#06b6d4', overflow: 'hidden' }}>
-                  <img src={getEffectiveAvatar(user.avatar_image)} alt={user.name} className="avatar-img-round" />
+                  <img src={getEffectiveAvatar(user.avatar_image, (user as any).gender, user.name, user.role)} alt={user.name} className="avatar-img-round" />
                 </div>
                 <ChevronDown size={14} color="#8890a4" />
               </button>
@@ -3035,7 +3037,7 @@ function App() {
                 <div className="profile-dropdown-menu">
                   <div className="profile-dropdown-header">
                     <div className="profile-large-avatar" style={{ background: user.avatar_color || '#06b6d4' }}>
-                      <img src={getEffectiveAvatar(user.avatar_image)} alt={user.name} className="avatar-img-round" />
+                      <img src={getEffectiveAvatar(user.avatar_image, (user as any).gender, user.name, user.role)} alt={user.name} className="avatar-img-round" />
                       <label className="profile-upload-overlay" title="Upload custom photo">
                         <Camera size={20} />
                         <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleProfilePicUpload} />
@@ -3044,57 +3046,26 @@ function App() {
                     <div className="profile-name">{user.name}</div>
                     <span className="profile-role-badge">{user.role === 'organisation_admin' ? 'Super Owner' : nice(user.role)}</span>
                     <div className="profile-email">{user.email || `@${user.username}`}</div>
-                    <div className="profile-photo-buttons">
-                      <label className="profile-photo-btn">
-                        <Upload size={12} /> {user.avatar_image ? 'Upload custom' : 'Upload photo'}
-                        <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleProfilePicUpload} />
-                      </label>
-                      {user.avatar_image && (
-                        <button className="profile-photo-btn" style={{ color: '#ef4444' }} onClick={handleRemovePhoto}>
-                          <Trash2 size={12} /> Default
-                        </button>
-                      )}
-                    </div>
 
-                    {/* Selectable Avatar Presets */}
-                    <div className="profile-avatar-presets-wrap">
-                      <div className="profile-avatar-presets-title">
-                        <span>Choose Avatar Option</span>
-                        {user.avatar_image && (
-                          <button
-                            type="button"
-                            className="avatar-reset-link"
-                            onClick={handleRemovePhoto}
-                            title="Reset to default system avatar"
-                          >
-                            Reset
-                          </button>
-                        )}
-                      </div>
-                      <div className="profile-avatar-presets-grid">
-                        {AVATAR_PRESETS.map((preset) => {
-                          const isSelected = (user.avatar_image || DEFAULT_AVATAR_URI) === preset.dataUri;
-                          return (
-                            <button
-                              key={preset.id}
-                              type="button"
-                              className={`profile-avatar-preset-btn ${isSelected ? 'selected' : ''}`}
-                              title={`${preset.name} • ${preset.roleHint}`}
-                              onClick={async () => {
-                                try {
-                                  const updated = await updateProfile({ avatar_image: preset.dataUri });
-                                  setUser(updated);
-                                  notify(`Avatar set to ${preset.name}`);
-                                } catch (err) {
-                                  notify(err instanceof Error ? err.message : 'Could not set avatar');
-                                }
-                              }}
-                            >
-                              <img src={preset.dataUri} alt={preset.name} />
-                            </button>
-                          );
-                        })}
-                      </div>
+                    {/* 3D Character Avatar Selector (Compact: shows 2-3 presets + More modal) */}
+                    <div style={{ marginTop: 12, width: '100%' }}>
+                      <AvatarPicker
+                        compact
+                        value={user.avatar_image}
+                        gender={(user as any).gender}
+                        name={user.name}
+                        role={user.role}
+                        onChange={async (newAvatarUri) => {
+                          try {
+                            const updated = await updateProfile({ avatar_image: newAvatarUri });
+                            setUser(updated);
+                            notify(newAvatarUri ? 'Profile picture updated!' : 'Profile picture reset to default.');
+                          } catch (err) {
+                            notify(err instanceof Error ? err.message : 'Could not set avatar');
+                          }
+                        }}
+                        notify={notify}
+                      />
                     </div>
                   </div>
                   <div className="profile-menu-items">
@@ -3430,10 +3401,14 @@ function App() {
                     {(dash?.recent_students || []).length > 0 ? (
                       (dash?.recent_students || []).map((s, i) => (
                         <div className="simple-tr" key={s.id}>
-                          <span className="student-label">
-                            <span className="student-avatar" style={{ background: dynColor[i % dynColor.length] + '1b', color: dynColor[i % dynColor.length] }}>
-                              {initials(s.first_name + ' ' + s.last_name)}
-                            </span>
+                          <span className="student-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                            <Avatar
+                              src={(s as any).avatar_image}
+                              gender={(s as any).gender}
+                              name={`${s.first_name} ${s.last_name}`}
+                              role="student"
+                              size={28}
+                            />
                             <b>{s.first_name} {s.last_name}</b>
                           </span>
                           <span>{s.admission_number}</span>
@@ -3763,23 +3738,31 @@ function App() {
                           {effectiveColumns.map((c, j) => (
                             <td key={c.key}>
                               {j === 0 ? (
-                                <div className="student-label">
-                                  <span className="student-avatar" style={{ background: dynColor[i % dynColor.length] + '18', color: dynColor[i % dynColor.length] }}>
-                                    {page === 'Notifications' ? (
-                                      (() => {
-                                        const CatIcon = getNotificationCategory(r).icon || Bell;
-                                        return <CatIcon size={15} />;
-                                      })()
-                                    ) : (
-                                      initials(
-                                        String(
-                                          page === 'Students'
-                                            ? (r.full_name || `${r.first_name || ''} ${r.last_name || ''}`.trim() || r.name || 'OO')
-                                            : (r[c.key] || r.name || r.title || r.full_name || 'OO')
+                                <div className="student-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                                  {page === 'Students' ? (
+                                    <Avatar
+                                      src={typeof r.avatar_image === 'string' ? r.avatar_image : undefined}
+                                      gender={typeof r.gender === 'string' ? r.gender : undefined}
+                                      name={String(r.full_name || `${r.first_name || ''} ${r.last_name || ''}`.trim() || r.name || 'Student')}
+                                      role="student"
+                                      size={32}
+                                    />
+                                  ) : (
+                                    <span className="student-avatar" style={{ background: dynColor[i % dynColor.length] + '18', color: dynColor[i % dynColor.length] }}>
+                                      {page === 'Notifications' ? (
+                                        (() => {
+                                          const CatIcon = getNotificationCategory(r).icon || Bell;
+                                          return <CatIcon size={15} />;
+                                        })()
+                                      ) : (
+                                        initials(
+                                          String(
+                                            r[c.key] || r.name || r.title || r.full_name || 'OO'
+                                          )
                                         )
-                                      )
-                                    )}
-                                  </span>
+                                      )}
+                                    </span>
+                                  )}
                                   {page === 'Students' ? (
                                     <button
                                       type="button"

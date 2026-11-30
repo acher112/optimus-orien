@@ -30,6 +30,7 @@ interface StudentProfileData {
   active: boolean;
   guardians: Array<{ id: number; name: string; email: string }>;
   username: string | null;
+  avatar_image?: string;
   has_account: boolean;
   must_change_password: boolean;
   attendance_summary: {
@@ -395,6 +396,8 @@ export function StudentProfileModal({ studentId, onClose, notify }: Props) {
                     location: profile.school_name ? `${profile.school_name}` : '—',
                     avatarLetter: profile.first_name ? profile.first_name[0].toUpperCase() : 'S',
                     avatarColor: profile.gender === 'female' ? '#fdf2f8' : '#eff6ff',
+                    avatarImage: profile.avatar_image,
+                    gender: profile.gender,
                     trajectory: profile.performance_trajectory,
                     historyItems: profile.grade_history,
                     transferRecord: profile.transfer_record,

@@ -10,6 +10,7 @@ import {
   CartesianGrid, Legend
 } from 'recharts';
 import { request, type User } from './api';
+import { Avatar } from './components/Avatar';
 
 interface Props {
   user: User;
@@ -280,20 +281,14 @@ export default function ParentPortal({ user, notify, initialPage }: Props) {
                       {/* Header with avatar & attention badge */}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '14px' }}>
                         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                          <div style={{
-                            width: '46px',
-                            height: '46px',
-                            borderRadius: '50%',
-                            background: child.gender === 'female' ? '#fdf2f8' : '#eff6ff',
-                            color: child.gender === 'female' ? '#db2777' : '#2563eb',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontWeight: 700,
-                            fontSize: '18px'
-                          }}>
-                            {child.full_name ? child.full_name.charAt(0) : 'S'}
-                          </div>
+                          <Avatar
+                            src={(child as any).avatar_image}
+                            gender={child.gender}
+                            name={child.full_name}
+                            role="student"
+                            size={46}
+                            showBorder
+                          />
                           <div>
                             <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: '#0f172a' }}>{child.full_name}</h3>
                             <div style={{ fontSize: '13px', color: '#64748b' }}>

@@ -18,6 +18,7 @@ import {
   type InboxConversation,
   type InboxMessage
 } from './communicationApi';
+import { Avatar } from '../components/Avatar';
 import './inbox.css';
 
 interface InboxViewProps {
@@ -467,12 +468,13 @@ export const InboxView: React.FC<InboxViewProps> = ({
                   >
                     {/* Peer Avatar */}
                     <div className="inbox-avatar-wrap">
-                      <div
-                        className="inbox-avatar-circle"
-                        style={{ background: convo.peer.avatar_color || '#0284c7' }}
-                      >
-                        {convo.peer.name.charAt(0)}
-                      </div>
+                      <Avatar
+                        src={(convo.peer as any).avatar_image}
+                        name={convo.peer.name}
+                        role={convo.peer.role}
+                        size={40}
+                        showBorder
+                      />
                       <span className="inbox-online-indicator" title="Connected Peer" />
                     </div>
 
@@ -549,17 +551,13 @@ export const InboxView: React.FC<InboxViewProps> = ({
                   >
                     <ArrowLeft size={18} />
                   </button>
-                  <div
-                    className="inbox-avatar-circle"
-                    style={{
-                      width: 40,
-                      height: 40,
-                      fontSize: '0.95rem',
-                      background: selectedConvo.peer.avatar_color || '#0284c7'
-                    }}
-                  >
-                    {selectedConvo.peer.name.charAt(0)}
-                  </div>
+                  <Avatar
+                    src={(selectedConvo.peer as any).avatar_image}
+                    name={selectedConvo.peer.name}
+                    role={selectedConvo.peer.role}
+                    size={40}
+                    showBorder
+                  />
                   <div className="inbox-header-info">
                     <h3>{selectedConvo.peer.name}</h3>
                     <div className="inbox-header-sub">

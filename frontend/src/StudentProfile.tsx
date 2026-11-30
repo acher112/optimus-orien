@@ -99,6 +99,8 @@ export const StudentProfile: React.FC<Props> = ({ user, notify }) => {
     location: profile.school_name ? `${profile.school_name}${profile.city ? `, ${profile.city}` : ''}` : '—',
     avatarLetter: profile.first_name ? profile.first_name[0].toUpperCase() : 'S',
     avatarColor: '#f1f5f9',
+    avatarImage: profile.avatar_image,
+    gender: profile.gender,
     trajectory: profile.performance_trajectory,
     historyItems: profile.grade_history,
     transferRecord: profile.transfer_record,

@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
 } from 'lucide-react';
+import { getEffectiveAvatar } from './avatarPresets';
 
 export interface QuizPerformanceRecord {
   id: number;
@@ -63,6 +64,7 @@ export interface UserProfileData {
   avatarLetter?: string;
   avatarColor?: string;
   avatarImage?: string;
+  gender?: string;
   trajectory?: any[];
   historyItems?: HistoryItem[];
   transferRecord?: TransferRecord;
@@ -135,15 +137,19 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             overflow: 'hidden',
           }}
         >
-          {profile.avatarImage ? (
-            <img
-              src={profile.avatarImage}
-              alt={displayName}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            />
-          ) : (
-            <span>{initial}</span>
-          )}
+          <img
+            src={getEffectiveAvatar(profile.avatarImage, (profile as any).gender, displayName, profile.role)}
+            alt={displayName}
+            onError={(e) => {
+              (e.currentTarget as HTMLElement).style.display = 'none';
+              if (e.currentTarget.parentElement) {
+                const span = document.createElement('span');
+                span.textContent = initial;
+                e.currentTarget.parentElement.appendChild(span);
+              }
+            }}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          />
         </div>
 
         {/* Name & Registry ID */}

@@ -1,293 +1,327 @@
 /**
- * OPTIMUS ORIEN - Default & Selectable Avatar Presets
- * High-resolution SVG data-URI avatars providing instant defaults and user choice.
+ * OPTIMUS ORIEN - 3D Character Avatar Presets & Smart Gender Matching
+ * High-resolution 3D clay / animated character busts across roles:
+ * Students, Educators, Institutional Leadership, and Young Learners.
  */
-
-function svgToUri(svg: string): string {
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg.trim())}`;
-}
 
 export interface AvatarPreset {
   id: string;
   name: string;
   roleHint: string;
+  category: 'student' | 'teacher' | 'principal' | 'leadership' | 'all';
+  gender: 'female' | 'male' | 'other';
   dataUri: string;
   isDefault?: boolean;
 }
 
 export const AVATAR_PRESETS: AvatarPreset[] = [
   {
-    id: 'default',
-    name: 'Optimus Scholar (Default)',
-    roleHint: 'System Default • Aqua Cyan',
+    id: 'female_student_braids',
+    name: 'Elena (Braided Scholar)',
+    roleHint: 'Female Student • Braids (Default)',
+    category: 'student',
+    gender: 'female',
+    dataUri: '/avatars/avatar_female_student_braids.jpg',
     isDefault: true,
-    dataUri: svgToUri(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-        <defs>
-          <linearGradient id="bg_default" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#06b6d4" />
-            <stop offset="100%" stop-color="#0891b2" />
-          </linearGradient>
-        </defs>
-        <circle cx="60" cy="60" r="58" fill="url(#bg_default)" />
-        <ellipse cx="60" cy="52" rx="22" ry="24" fill="#fde68a" />
-        <path d="M38 52 C38 36 82 36 82 52 C82 38 78 30 60 30 C42 30 38 38 38 52 Z" fill="#1e293b" />
-        <polygon points="60,20 90,32 60,42 30,32" fill="#0f172a" />
-        <polygon points="60,22 84,32 60,40 36,32" fill="#06b6d4" />
-        <line x1="84" y1="32" x2="88" y2="48" stroke="#f59e0b" stroke-width="2" />
-        <circle cx="88" cy="49" r="3" fill="#f59e0b" />
-        <circle cx="53" cy="52" r="2.5" fill="#1e293b" />
-        <circle cx="67" cy="52" r="2.5" fill="#1e293b" />
-        <path d="M54 62 Q60 67 66 62" stroke="#d97706" stroke-width="2" fill="none" stroke-linecap="round" />
-        <path d="M26 108 C26 84 42 76 60 76 C78 76 94 84 94 108 Z" fill="#0f172a" />
-        <polygon points="60,76 52,90 60,94 68,90" fill="#ffffff" />
-        <polygon points="60,82 57,98 60,104 63,98" fill="#06b6d4" />
-      </svg>
-    `),
   },
   {
-    id: 'korean_scholar',
-    name: 'Korean Scholar',
-    roleHint: 'Real Portrait • Korean',
-    dataUri: '/avatars/avatar_korean.jpg',
+    id: 'male_student_hoodie',
+    name: 'Leo (Casual Scholar)',
+    roleHint: 'Male Student • Hoodie (Default)',
+    category: 'student',
+    gender: 'male',
+    dataUri: '/avatars/avatar_male_student_hoodie.jpg',
+    isDefault: true,
   },
   {
-    id: 'african_scholar',
-    name: 'African Scholar',
-    roleHint: 'Real Portrait • African',
-    dataUri: '/avatars/avatar_african.jpg',
+    id: 'female_student_glasses',
+    name: 'Maya (Spectacles Scholar)',
+    roleHint: 'Female Student • Round Glasses',
+    category: 'student',
+    gender: 'female',
+    dataUri: '/avatars/avatar_female_student_glasses.jpg',
   },
   {
-    id: 'african_educator',
-    name: 'African Educator',
-    roleHint: 'Real Portrait • African Faculty',
-    dataUri: '/avatars/avatar_african_female.jpg',
+    id: 'male_student_athletic',
+    name: 'Kai (Athletic Scholar)',
+    roleHint: 'Male Student • Athletic Zip',
+    category: 'student',
+    gender: 'male',
+    dataUri: '/avatars/avatar_male_student_athletic.jpg',
   },
   {
-    id: 'british_scholar',
-    name: 'British Scholar',
-    roleHint: 'Real Portrait • British',
-    dataUri: '/avatars/avatar_british.jpg',
+    id: 'female_teacher',
+    name: 'Ms. Rachel (Faculty Educator)',
+    roleHint: 'Female Faculty • Pedagogy',
+    category: 'teacher',
+    gender: 'female',
+    dataUri: '/avatars/avatar_female_teacher.jpg',
   },
   {
-    id: 'irish_scholar',
-    name: 'Irish Scholar',
-    roleHint: 'Real Portrait • Irish',
-    dataUri: '/avatars/avatar_irish.jpg',
+    id: 'male_teacher',
+    name: 'Prof. Marcus (STEM Faculty)',
+    roleHint: 'Male Faculty • Sciences & Math',
+    category: 'teacher',
+    gender: 'male',
+    dataUri: '/avatars/avatar_male_teacher.jpg',
   },
   {
-    id: 'irish_educator',
-    name: 'Irish Educator',
-    roleHint: 'Real Portrait • Irish Faculty',
-    dataUri: '/avatars/avatar_irish_male.jpg',
+    id: 'female_principal',
+    name: 'Director Evelyn (Principal)',
+    roleHint: 'Female Leadership • Executive Principal',
+    category: 'principal',
+    gender: 'female',
+    dataUri: '/avatars/avatar_female_principal.jpg',
   },
   {
-    id: 'pakistani_scholar',
-    name: 'Pakistani Scholar',
-    roleHint: 'Real Portrait • Pakistani',
-    dataUri: '/avatars/avatar_pakistani.jpg',
+    id: 'male_principal',
+    name: 'Chancellor Arthur (Executive)',
+    roleHint: 'Male Leadership • Executive Chancellor',
+    category: 'principal',
+    gender: 'male',
+    dataUri: '/avatars/avatar_male_principal.jpg',
   },
   {
-    id: 'indian_scholar',
-    name: 'Indian Scholar',
-    roleHint: 'Real Portrait • Indian',
-    dataUri: '/avatars/avatar_indian.jpg',
+    id: 'female_kid',
+    name: 'Lily (Junior Learner)',
+    roleHint: 'Primary Student • Pigtails',
+    category: 'student',
+    gender: 'female',
+    dataUri: '/avatars/avatar_female_kid.jpg',
   },
   {
-    id: 'indian_senior',
-    name: 'Distinguished Indian Professor',
-    roleHint: 'Real Portrait • Indian Senior Faculty',
-    dataUri: '/avatars/avatar_indian_sd.jpg',
+    id: 'male_kid',
+    name: 'Oliver (Junior Learner)',
+    roleHint: 'Primary Student • Striped Polo',
+    category: 'student',
+    gender: 'male',
+    dataUri: '/avatars/avatar_male_kid.jpg',
   },
   {
-    id: 'southasian_scholar',
-    name: 'South Asian Scholar',
-    roleHint: 'Real Portrait • South Asia',
-    dataUri: '/avatars/avatar_southasian_female.jpg',
+    id: 'female_creative',
+    name: 'Chloe (Arts & Humanities)',
+    roleHint: 'Creative Arts • Beret & Knit',
+    category: 'student',
+    gender: 'female',
+    dataUri: '/avatars/avatar_female_creative.jpg',
   },
   {
-    id: 'leader',
-    name: 'Executive Leader',
-    roleHint: 'Leadership & Governance',
-    dataUri: svgToUri(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-        <defs>
-          <linearGradient id="bg_leader" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#0284c7" />
-            <stop offset="100%" stop-color="#0369a1" />
-          </linearGradient>
-        </defs>
-        <circle cx="60" cy="60" r="58" fill="url(#bg_leader)" />
-        <ellipse cx="60" cy="50" rx="20" ry="22" fill="#fcd34d" />
-        <path d="M40 44 C40 30 80 30 80 44 C80 32 74 26 60 26 C46 26 40 32 40 44 Z" fill="#334155" />
-        <circle cx="53" cy="50" r="2.2" fill="#1e293b" />
-        <circle cx="67" cy="50" r="2.2" fill="#1e293b" />
-        <circle cx="53" cy="50" r="5.5" stroke="#334155" stroke-width="1.5" fill="none" />
-        <circle cx="67" cy="50" r="5.5" stroke="#334155" stroke-width="1.5" fill="none" />
-        <line x1="58.5" y1="50" x2="61.5" y2="50" stroke="#334155" stroke-width="1.5" />
-        <path d="M55 60 Q60 64 65 60" stroke="#b45309" stroke-width="2" fill="none" stroke-linecap="round" />
-        <path d="M26 110 C26 82 42 72 60 72 C78 72 94 82 94 110 Z" fill="#1e293b" />
-        <polygon points="60,72 50,88 60,92 70,88" fill="#ffffff" />
-        <polygon points="60,78 57,98 60,105 63,98" fill="#ef4444" />
-      </svg>
-    `),
-  },
-  {
-    id: 'educator_stem',
-    name: 'STEM Specialist',
-    roleHint: 'Science & Mathematics',
-    dataUri: svgToUri(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-        <defs>
-          <linearGradient id="bg_stem" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#10b981" />
-            <stop offset="100%" stop-color="#047857" />
-          </linearGradient>
-        </defs>
-        <circle cx="60" cy="60" r="58" fill="url(#bg_stem)" />
-        <ellipse cx="60" cy="50" rx="20" ry="22" fill="#fed7aa" />
-        <path d="M38 48 C36 32 84 32 82 48 C82 30 74 24 60 24 C46 24 38 30 38 48 Z" fill="#475569" />
-        <circle cx="53" cy="50" r="2.2" fill="#1e293b" />
-        <circle cx="67" cy="50" r="2.2" fill="#1e293b" />
-        <path d="M55 60 Q60 64 65 60" stroke="#c2410c" stroke-width="2" fill="none" stroke-linecap="round" />
-        <path d="M26 110 C26 84 40 74 60 74 C80 74 94 84 94 110 Z" fill="#0f766e" />
-        <path d="M46 76 L60 94 L74 76 Z" fill="#f8fafc" />
-        <circle cx="60" cy="100" r="3" fill="#38bdf8" />
-      </svg>
-    `),
-  },
-  {
-    id: 'educator_female',
-    name: 'Lead Educator',
-    roleHint: 'Faculty & Pedagogy',
-    dataUri: svgToUri(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-        <defs>
-          <linearGradient id="bg_edu_f" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#8b5cf6" />
-            <stop offset="100%" stop-color="#6d28d9" />
-          </linearGradient>
-        </defs>
-        <circle cx="60" cy="60" r="58" fill="url(#bg_edu_f)" />
-        <ellipse cx="60" cy="52" rx="20" ry="22" fill="#fde68a" />
-        <path d="M36 50 C34 26 86 26 84 50 C84 66 82 72 78 72 C78 54 74 38 60 38 C46 38 42 54 42 72 C38 72 36 66 36 50 Z" fill="#451a03" />
-        <circle cx="54" cy="51" r="2.2" fill="#1e293b" />
-        <circle cx="66" cy="51" r="2.2" fill="#1e293b" />
-        <path d="M55 61 Q60 65 65 61" stroke="#b45309" stroke-width="2" fill="none" stroke-linecap="round" />
-        <path d="M28 110 C28 84 42 74 60 74 C78 74 92 84 92 110 Z" fill="#7c3aed" />
-        <polygon points="60,74 54,86 60,90 66,86" fill="#f8fafc" />
-        <circle cx="60" cy="98" r="3" fill="#f59e0b" />
-      </svg>
-    `),
-  },
-  {
-    id: 'student_boy',
-    name: 'Junior Scholar',
-    roleHint: 'Learner • Primary/Middle',
-    dataUri: svgToUri(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-        <defs>
-          <linearGradient id="bg_stud_b" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#3b82f6" />
-            <stop offset="100%" stop-color="#1d4ed8" />
-          </linearGradient>
-        </defs>
-        <circle cx="60" cy="60" r="58" fill="url(#bg_stud_b)" />
-        <ellipse cx="60" cy="52" rx="20" ry="21" fill="#fde68a" />
-        <path d="M40 44 C42 28 78 28 80 44 C80 32 74 24 60 24 C46 24 40 32 40 44 Z" fill="#78350f" />
-        <path d="M38 32 C48 20 72 20 82 32 L88 34 C80 26 72 18 60 18 C48 18 40 26 32 34 Z" fill="#f59e0b" />
-        <circle cx="53" cy="52" r="2.5" fill="#1e293b" />
-        <circle cx="67" cy="52" r="2.5" fill="#1e293b" />
-        <path d="M54 62 Q60 68 66 62" stroke="#b45309" stroke-width="2.2" fill="none" stroke-linecap="round" />
-        <path d="M28 110 C28 86 42 75 60 75 C78 75 92 86 92 110 Z" fill="#2563eb" />
-        <circle cx="60" cy="78" r="7" fill="#f8fafc" />
-        <path d="M56 86 L60 92 L64 86" stroke="#93c5fd" stroke-width="2" fill="none" />
-      </svg>
-    `),
-  },
-  {
-    id: 'student_girl',
-    name: 'Senior Scholar',
-    roleHint: 'Learner • Secondary',
-    dataUri: svgToUri(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-        <defs>
-          <linearGradient id="bg_stud_g" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#ec4899" />
-            <stop offset="100%" stop-color="#be185d" />
-          </linearGradient>
-        </defs>
-        <circle cx="60" cy="60" r="58" fill="url(#bg_stud_g)" />
-        <ellipse cx="60" cy="52" rx="19" ry="21" fill="#fde68a" />
-        <path d="M38 52 C36 30 84 30 82 52 C82 68 84 76 80 80 C80 62 76 40 60 40 C44 40 40 62 40 80 C36 76 38 68 38 52 Z" fill="#1e293b" />
-        <path d="M42 34 C48 26 72 26 78 34" stroke="#f43f5e" stroke-width="3" fill="none" stroke-linecap="round" />
-        <circle cx="54" cy="52" r="2.3" fill="#1e293b" />
-        <circle cx="66" cy="52" r="2.3" fill="#1e293b" />
-        <path d="M55 62 Q60 67 65 62" stroke="#b45309" stroke-width="2" fill="none" stroke-linecap="round" />
-        <path d="M28 110 C28 86 42 76 60 76 C78 76 92 86 92 110 Z" fill="#db2777" />
-        <polygon points="60,76 53,88 60,92 67,88" fill="#ffffff" />
-      </svg>
-    `),
-  },
-  {
-    id: 'chancellor',
-    name: 'Institutional Chancellor',
-    roleHint: 'Executive Campus Head',
-    dataUri: svgToUri(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-        <defs>
-          <linearGradient id="bg_chan" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#6366f1" />
-            <stop offset="100%" stop-color="#4338ca" />
-          </linearGradient>
-        </defs>
-        <circle cx="60" cy="60" r="58" fill="url(#bg_chan)" />
-        <ellipse cx="60" cy="50" rx="20" ry="22" fill="#fed7aa" />
-        <path d="M38 48 C36 34 84 34 82 48 C82 32 76 26 60 26 C44 26 38 32 38 48 Z" fill="#94a3b8" />
-        <circle cx="53" cy="50" r="2.2" fill="#1e293b" />
-        <circle cx="67" cy="50" r="2.2" fill="#1e293b" />
-        <circle cx="53" cy="50" r="5.2" stroke="#475569" stroke-width="1.3" fill="none" />
-        <circle cx="67" cy="50" r="5.2" stroke="#475569" stroke-width="1.3" fill="none" />
-        <line x1="58.2" y1="50" x2="61.8" y2="50" stroke="#475569" stroke-width="1.3" />
-        <path d="M55 60 Q60 64 65 60" stroke="#c2410c" stroke-width="2" fill="none" stroke-linecap="round" />
-        <path d="M26 110 C26 82 42 72 60 72 C78 72 94 82 94 110 Z" fill="#312e81" />
-        <path d="M42 78 Q60 92 78 78" stroke="#f59e0b" stroke-width="2.5" fill="none" />
-        <polygon points="60,72 54,86 60,90 66,86" fill="#f8fafc" />
-      </svg>
-    `),
-  },
-  {
-    id: 'crest',
-    name: 'Optimus Orien Crest',
-    roleHint: 'Institutional Emblem',
-    dataUri: svgToUri(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-        <defs>
-          <linearGradient id="bg_crest" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#0f172a" />
-            <stop offset="100%" stop-color="#020617" />
-          </linearGradient>
-          <linearGradient id="crest_grad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#22d3ee" />
-            <stop offset="100%" stop-color="#06b6d4" />
-          </linearGradient>
-        </defs>
-        <circle cx="60" cy="60" r="58" fill="url(#bg_crest)" />
-        <circle cx="60" cy="60" r="44" stroke="#1e293b" stroke-width="2" fill="none" />
-        <polygon points="60,26 84,60 60,94 36,60" fill="url(#crest_grad)" opacity="0.9" />
-        <polygon points="60,34 78,60 60,86 42,60" fill="#0f172a" />
-        <circle cx="60" cy="60" r="8" fill="#f59e0b" />
-        <circle cx="60" cy="60" r="4" fill="#ffffff" />
-      </svg>
-    `),
+    id: 'male_scholar',
+    name: 'Julian (Valedictorian)',
+    roleHint: 'Senior Scholar • Blazer & Crest',
+    category: 'student',
+    gender: 'male',
+    dataUri: '/avatars/avatar_male_scholar.jpg',
   },
 ];
 
-export const DEFAULT_AVATAR_URI = AVATAR_PRESETS[0].dataUri;
+export const DEFAULT_FEMALE_AVATAR = '/avatars/avatar_female_student_braids.jpg';
+export const DEFAULT_MALE_AVATAR = '/avatars/avatar_male_student_hoodie.jpg';
+export const DEFAULT_FEMALE_TEACHER_AVATAR = '/avatars/avatar_female_teacher.jpg';
+export const DEFAULT_MALE_TEACHER_AVATAR = '/avatars/avatar_male_teacher.jpg';
+export const DEFAULT_FEMALE_PRINCIPAL_AVATAR = '/avatars/avatar_female_principal.jpg';
+export const DEFAULT_MALE_PRINCIPAL_AVATAR = '/avatars/avatar_male_principal.jpg';
 
-export function getEffectiveAvatar(avatarImage?: string | null): string {
-  if (avatarImage && avatarImage.trim().length > 0) {
-    return avatarImage;
+export const DEFAULT_AVATAR_URI = DEFAULT_FEMALE_AVATAR;
+
+// Comprehensive dictionary for female and male common names
+const FEMALE_NAMES = new Set([
+  // International / Western
+  'mary', 'sarah', 'fatima', 'ayesha', 'zainab', 'amina', 'mariam', 'hira', 'ananya', 'priya',
+  'pooja', 'deepa', 'sneha', 'divya', 'neha', 'kavita', 'sunita', 'anita', 'emma', 'olivia',
+  'sophia', 'isabella', 'mia', 'charlotte', 'amelia', 'harper', 'evelyn', 'abigail', 'emily',
+  'elizabeth', 'sofia', 'avery', 'ella', 'madison', 'scarlett', 'victoria', 'aria', 'grace',
+  'chloe', 'camila', 'penelope', 'riley', 'layla', 'lillian', 'nora', 'zoey', 'mila', 'aubrey',
+  'hannah', 'lily', 'addison', 'eleanor', 'natalie', 'luna', 'savannah', 'brooklyn', 'leah',
+  'zoe', 'stella', 'hazel', 'ellie', 'paisley', 'audrey', 'skylar', 'violet', 'claire', 'bella',
+  'aurora', 'lucy', 'anna', 'samantha', 'caroline', 'genesis', 'aaliyah', 'kennedy', 'kinsley',
+  'allison', 'maya', 'madelyn', 'adeline', 'alexa', 'ariana', 'elena', 'gabriella', 'naomi',
+  'alice', 'sadie', 'hailey', 'eva', 'emilia', 'autumn', 'quinn', 'piper', 'ruby', 'serenity',
+  'willow', 'everly', 'cora', 'kaylee', 'lydia', 'aubree', 'arianna', 'eliana', 'peyton',
+  'melanie', 'gianna', 'isabelle', 'julia', 'valentina', 'nova', 'clara', 'vivian', 'reagan',
+  'mackenzie', 'madeline', 'brielle', 'delilah', 'isla', 'rylee', 'katherine', 'sophie',
+  'josephine', 'ivy', 'liliana', 'jade', 'maria', 'taylor', 'hadley', 'kylie', 'emery',
+  'adalynn', 'natalia', 'annabelle', 'faith', 'alexandra', 'ximena', 'ashley', 'brianna',
+  'raelynn', 'bailey', 'maryam', 'khadija', 'hafsa', 'asma', 'noor', 'bushra', 'sadia',
+  'uzma', 'saima', 'rabia', 'sumera', 'iqra', 'maham', 'alina', 'laiba', 'mehwish', 'farah',
+  'nida', 'fariha', 'lubna', 'tasneem', 'shazia', 'parveen', 'rukaya', 'nargis', 'shabnam',
+  'yasmin', 'sanobar', 'afshan', 'sultana', 'samina', 'farzana', 'bilquis', 'mumtaz', 'tahira',
+  'nazia', 'shaista', 'amna', 'kinza', 'bisma', 'huma', 'naila', 'salma', 'razia', 'shama',
+  'zubaida', 'rehana', 'shahnaz', 'munaza', 'shereen', 'anisa', 'samira', 'leila', 'nour',
+  'mona', 'ranian', 'dina', 'salwa', 'nadia', 'zahra', 'layla', 'bushra', 'iman', 'fiza',
+  'aisha', 'khadeeja', 'marium', 'zoya', 'sarah', 'rida', 'hoorain', 'mehak', 'alishba'
+]);
+
+const MALE_NAMES = new Set([
+  // International / Western / South Asian / Middle Eastern
+  'john', 'david', 'michael', 'james', 'robert', 'william', 'joseph', 'charles', 'thomas',
+  'daniel', 'matthew', 'anthony', 'donald', 'mark', 'paul', 'steven', 'andrew', 'kenneth',
+  'joshua', 'kevin', 'brian', 'george', 'edward', 'ronald', 'timothy', 'jason', 'jeffrey',
+  'ryan', 'jacob', 'gary', 'nicholas', 'eric', 'jonathan', 'stephen', 'larry', 'justin',
+  'scott', 'brandon', 'benjamin', 'samuel', 'frank', 'gregory', 'raymond', 'alexander',
+  'patrick', 'jack', 'dennis', 'jerry', 'tyler', 'aaron', 'jose', 'henry', 'adam', 'douglas',
+  'nathan', 'peter', 'zachary', 'kyle', 'walter', 'harold', 'jeremy', 'ethan', 'carl', 'keith',
+  'roger', 'gerald', 'christian', 'terry', 'sean', 'arthur', 'austin', 'noah', 'lawrence',
+  'jesse', 'joe', 'bryan', 'billy', 'jordan', 'albert', 'dylan', 'bruce', 'willie', 'gabriel',
+  'logan', 'alan', 'juan', 'wayne', 'roy', 'ralph', 'randy', 'eugene', 'vincent', 'russell',
+  'louis', 'philip', 'bobby', 'johnny', 'muhammad', 'mohammed', 'ahmed', 'ali', 'usman',
+  'omar', 'bilal', 'hamza', 'hassan', 'hussain', 'tariq', 'imran', 'asif', 'kashif', 'rizwan',
+  'salman', 'fahad', 'adnan', 'farhan', 'waqas', 'zeeshan', 'kamran', 'shahid', 'rashid',
+  'nasir', 'arshad', 'naveed', 'sajid', 'zahid', 'babur', 'akbar', 'rahim', 'karim', 'abdul',
+  'mustafa', 'taha', 'yasin', 'ibrahim', 'ismail', 'ishaq', 'yaqoob', 'yousuf', 'dawood',
+  'sulaiman', 'ayub', 'musa', 'haroon', 'idrees', 'zakariya', 'yahya', 'isa', 'rahul',
+  'rohit', 'amit', 'anil', 'sunil', 'suresh', 'ramesh', 'rajesh', 'vikram', 'ajay', 'vijay',
+  'sanjay', 'manoj', 'alok', 'deepak', 'prakash', 'rakesh', 'dinesh', 'naresh', 'mahesh',
+  'ashok', 'vinod', 'pramod', 'anand', 'arun', 'varun', 'tarun', 'kiran', 'rohan', 'nikhil',
+  'gaurav', 'saurabh', 'ankit', 'sumit', 'abhishek', 'vivek', 'siddharth', 'acher', 'niz'
+]);
+
+/**
+ * Infers gender from a person's first or full name.
+ */
+export function inferGenderFromName(rawName?: string | null): 'female' | 'male' | 'unknown' {
+  if (!rawName) return 'unknown';
+
+  const clean = rawName.trim().toLowerCase();
+  if (!clean) return 'unknown';
+
+  // Extract first word, removing honorifics
+  const parts = clean.split(/[\s._-]+/).filter(Boolean);
+  let firstName = parts[0] || '';
+
+  if (['mr', 'mr.', 'sir', 'dr', 'dr.', 'prof', 'prof.', 'master'].includes(firstName) && parts[1]) {
+    firstName = parts[1];
+  } else if (['mrs', 'mrs.', 'ms', 'ms.', 'miss', 'madam', 'lady'].includes(firstName)) {
+    return 'female';
   }
-  return DEFAULT_AVATAR_URI;
+
+  // Exact set lookup
+  if (FEMALE_NAMES.has(firstName)) return 'female';
+  if (MALE_NAMES.has(firstName)) return 'male';
+
+  // Check any word in parts
+  for (const part of parts) {
+    if (FEMALE_NAMES.has(part)) return 'female';
+    if (MALE_NAMES.has(part)) return 'male';
+  }
+
+  // Common linguistic suffix heuristics
+  if (
+    firstName.endsWith('a') ||
+    firstName.endsWith('i') ||
+    firstName.endsWith('ia') ||
+    firstName.endsWith('ah') ||
+    firstName.endsWith('een') ||
+    firstName.endsWith('ina') ||
+    firstName.endsWith('ette') ||
+    firstName.endsWith('lyn') ||
+    firstName.endsWith('lynn') ||
+    firstName.endsWith('elle') ||
+    firstName.endsWith('ita') ||
+    firstName.endsWith('sha')
+  ) {
+    return 'female';
+  }
+
+  if (
+    firstName.endsWith('o') ||
+    firstName.endsWith('on') ||
+    firstName.endsWith('an') ||
+    firstName.endsWith('er') ||
+    firstName.endsWith('or') ||
+    firstName.endsWith('us') ||
+    firstName.endsWith('as') ||
+    firstName.endsWith('en')
+  ) {
+    return 'male';
+  }
+
+  return 'unknown';
+}
+
+/**
+ * Returns the default 3D avatar picture according to role and gender.
+ */
+export function getDefaultAvatarForRole(
+  gender?: string | null,
+  name?: string | null,
+  role?: string | null
+): string {
+  const normGender = (gender || '').trim().toLowerCase();
+  let resolvedGender: 'female' | 'male' | 'unknown' = 'unknown';
+
+  if (['female', 'f', 'girl', 'woman'].includes(normGender)) {
+    resolvedGender = 'female';
+  } else if (['male', 'm', 'boy', 'man'].includes(normGender)) {
+    resolvedGender = 'male';
+  } else {
+    resolvedGender = inferGenderFromName(name);
+  }
+
+  const normRole = (role || '').trim().toLowerCase();
+  const isTeacher = normRole === 'teacher';
+  const isPrincipal = ['principal', 'school_admin', 'organisation_admin', 'owner', 'chancellor'].includes(normRole);
+
+  if (resolvedGender === 'female') {
+    if (isPrincipal) return DEFAULT_FEMALE_PRINCIPAL_AVATAR;
+    if (isTeacher) return DEFAULT_FEMALE_TEACHER_AVATAR;
+    return DEFAULT_FEMALE_AVATAR;
+  }
+
+  if (resolvedGender === 'male') {
+    if (isPrincipal) return DEFAULT_MALE_PRINCIPAL_AVATAR;
+    if (isTeacher) return DEFAULT_MALE_TEACHER_AVATAR;
+    return DEFAULT_MALE_AVATAR;
+  }
+
+  // If completely unknown, deterministically pick between female and male avatars using name hash
+  const str = name || normRole || 'Optimus';
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash << 5) - hash + str.charCodeAt(i);
+    hash |= 0;
+  }
+  const isAltFemale = Math.abs(hash) % 2 === 0;
+
+  if (isPrincipal) {
+    return isAltFemale ? DEFAULT_FEMALE_PRINCIPAL_AVATAR : DEFAULT_MALE_PRINCIPAL_AVATAR;
+  }
+  if (isTeacher) {
+    return isAltFemale ? DEFAULT_FEMALE_TEACHER_AVATAR : DEFAULT_MALE_TEACHER_AVATAR;
+  }
+  return isAltFemale ? DEFAULT_FEMALE_AVATAR : DEFAULT_MALE_AVATAR;
+}
+
+/**
+ * Resolves the effective avatar image URL.
+ * Automatically maps legacy deleted images or empty fields to the new 3D avatars.
+ */
+export function getEffectiveAvatar(
+  avatarImage?: string | null,
+  gender?: string | null,
+  name?: string | null,
+  role?: string | null
+): string {
+  if (avatarImage && typeof avatarImage === 'string' && avatarImage.trim().length > 0) {
+    const trimmed = avatarImage.trim();
+
+    // Check if it's one of the legacy deleted avatars
+    if (
+      trimmed.includes('avatar_african') ||
+      trimmed.includes('avatar_british') ||
+      trimmed.includes('avatar_indian') ||
+      trimmed.includes('avatar_irish') ||
+      trimmed.includes('avatar_korean') ||
+      trimmed.includes('avatar_pakistani') ||
+      trimmed.includes('avatar_southasian') ||
+      trimmed.startsWith('data:image/svg+xml')
+    ) {
+      // Cleanly remap legacy deleted paths
+      return getDefaultAvatarForRole(gender, name, role);
+    }
+
+    return trimmed;
+  }
+
+  return getDefaultAvatarForRole(gender, name, role);
 }

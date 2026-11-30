@@ -627,7 +627,13 @@ class StudentSerializer(DynamicSerializer):
  class_name=serializers.SerializerMethodField()
  school_class_id=serializers.SerializerMethodField()
  section=serializers.SerializerMethodField()
+ avatar_image=serializers.SerializerMethodField()
+ avatar_color=serializers.SerializerMethodField()
  gender=serializers.ChoiceField(choices=[('male','Male'),('female','Female'),('other','Other'),('not_recorded','Not recorded')],required=False)
+ def get_avatar_image(self,o):
+  return getattr(o.user, 'avatar_image', '') if o.user_id else ''
+ def get_avatar_color(self,o):
+  return getattr(o.user, 'avatar_color', '#06b6d4') if o.user_id else '#06b6d4'
  def validate(self,attrs):
   if 'guardians' in self.initial_data:
    for g_id in (self.initial_data.get('guardians') or []):
@@ -681,7 +687,7 @@ class StudentSerializer(DynamicSerializer):
    'id','school','school_name','admission_number','first_name','last_name','full_name',
    'father_name','mother_name','guardian_phone',
    'date_of_birth','gender','enrolled_on','active','user','guardians',
-   'class_name','school_class_id','section'
+   'class_name','school_class_id','section','avatar_image','avatar_color'
   ]
 
 class TeacherStudentSerializer(DynamicSerializer):
@@ -691,7 +697,13 @@ class TeacherStudentSerializer(DynamicSerializer):
  class_name=serializers.SerializerMethodField()
  school_class_id=serializers.SerializerMethodField()
  section=serializers.SerializerMethodField()
+ avatar_image=serializers.SerializerMethodField()
+ avatar_color=serializers.SerializerMethodField()
  gender=serializers.ChoiceField(choices=[('male','Male'),('female','Female'),('other','Other'),('not_recorded','Not recorded')],required=False)
+ def get_avatar_image(self,o):
+  return getattr(o.user, 'avatar_image', '') if o.user_id else ''
+ def get_avatar_color(self,o):
+  return getattr(o.user, 'avatar_color', '#06b6d4') if o.user_id else '#06b6d4'
  def get_class_name(self,o):
   e=o.enrollments.select_related('school_class__school').filter(end_date__isnull=True).first()
   if not e or not e.school_class:
@@ -712,7 +724,7 @@ class TeacherStudentSerializer(DynamicSerializer):
   fields=[
    'id','school','school_name','admission_number','first_name','last_name','full_name',
    'gender','enrolled_on','active','user',
-   'class_name','school_class_id','section'
+   'class_name','school_class_id','section','avatar_image','avatar_color'
   ]
 class SubjectSerializer(DynamicSerializer):
  school_name=serializers.CharField(source='school.name',read_only=True)

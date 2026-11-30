@@ -32,6 +32,7 @@ import {
   type QADiscussionStats
 } from './communicationApi';
 import { list } from '../api';
+import { Avatar } from '../components/Avatar';
 import './discussion.css';
 
 interface QADiscussionViewProps {
@@ -476,12 +477,13 @@ export const QADiscussionView: React.FC<QADiscussionViewProps> = ({
 
             <div className="qa-card-footer">
               <div className="qa-author-info">
-                <div
-                  className="qa-author-avatar"
-                  style={{ background: activeQuestion.author.avatar_color || '#0284c7' }}
-                >
-                  {activeQuestion.author.name.charAt(0).toUpperCase()}
-                </div>
+                <Avatar
+                  src={(activeQuestion.author as any).avatar_image}
+                  name={activeQuestion.author.name}
+                  role={activeQuestion.author.role}
+                  size={36}
+                  showBorder
+                />
                 <div className="qa-author-details">
                   <div className="qa-author-name">
                     {activeQuestion.author.name}
@@ -532,12 +534,13 @@ export const QADiscussionView: React.FC<QADiscussionViewProps> = ({
                   )}
 
                   <div className="qa-author-info" style={{ marginBottom: 12 }}>
-                    <div
-                      className="qa-author-avatar"
-                      style={{ background: ans.author.avatar_color || '#64748b', width: 32, height: 32 }}
-                    >
-                      {ans.author.name.charAt(0).toUpperCase()}
-                    </div>
+                    <Avatar
+                      src={(ans.author as any).avatar_image}
+                      name={ans.author.name}
+                      role={ans.author.role}
+                      size={32}
+                      showBorder
+                    />
                     <div className="qa-author-details">
                       <div className="qa-author-name">
                         {ans.author.name}
@@ -780,12 +783,13 @@ export const QADiscussionView: React.FC<QADiscussionViewProps> = ({
 
                     <div className="qa-card-footer">
                       <div className="qa-author-info">
-                        <div
-                          className="qa-author-avatar"
-                          style={{ background: q.author.avatar_color || '#0284c7' }}
-                        >
-                          {q.author.name.charAt(0).toUpperCase()}
-                        </div>
+                        <Avatar
+                          src={(q.author as any).avatar_image}
+                          name={q.author.name}
+                          role={q.author.role}
+                          size={36}
+                          showBorder
+                        />
                         <div className="qa-author-details">
                           <div className="qa-author-name">
                             {q.author.name}

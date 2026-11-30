@@ -7,6 +7,7 @@ import {
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { list, request, type User as ApiUser } from './api';
 import ExportMenu from './ExportMenu';
+import { Avatar } from './components/Avatar';
 import './hr.css';
 
 type R = Record<string, any>;
@@ -1686,9 +1687,14 @@ export default function Examinations({
                     <tr key={st.student_id}>
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <div className="exam-student-avatar">
-                            {(st.name || 'ST').split(' ').map((n: string) => n[0]).slice(0, 2).join('')}
-                          </div>
+                          <Avatar
+                            src={st.avatar_image}
+                            gender={st.gender}
+                            name={st.name}
+                            role="student"
+                            size={32}
+                            showBorder
+                          />
                           <div>
                             <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a', lineHeight: 1.2 }}>{st.name}</div>
                             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>

@@ -265,7 +265,8 @@ def student_dashboard(request):
             'class_id': school_class.id if school_class else None,
             'class_name': class_name,
             'section': school_class.section if school_class else '',
-            'avatar_color': getattr(student.user, 'avatar_color', '#06b6d4') if student.user else '#06b6d4'
+            'avatar_color': getattr(student.user, 'avatar_color', '#06b6d4') if student.user else '#06b6d4',
+            'avatar_image': getattr(student.user, 'avatar_image', '') if student.user else '',
         },
         'attendance': {
             'rate': att_rate,
@@ -876,6 +877,8 @@ def student_credentials_view(request, pk):
         'school_code': student.school.code if student.school else '',
         'class_name': school_class.display_name if school_class else 'Unassigned',
         'guardian_phone': student.guardian_phone or '',
+        'avatar_image': getattr(student.user, 'avatar_image', '') or '',
+        'gender': student.gender,
         'login_url': '/app'
     })
 
@@ -946,6 +949,7 @@ def user_credentials_view(request, pk):
         'username': target_user.username,
         'password': target_user.raw_password,
         'role': target_user.role,
+        'avatar_image': getattr(target_user, 'avatar_image', '') or '',
         'school_name': target_user.school.name if target_user.school else (target_user.organisation.name if target_user.organisation else 'System'),
         'class_name': class_name,
         'login_url': '/app'
