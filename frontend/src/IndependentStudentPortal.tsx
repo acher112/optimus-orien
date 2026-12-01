@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   BookOpen, Award, FileText, Calendar, MessageSquare, Star, Users,
   Sparkles, Clock, CheckCircle2, AlertCircle, ChevronRight, UploadCloud,
-  Send, X, Check, HelpCircle
+  Send, X, Check, HelpCircle, Megaphone, FolderOpen, Download
 } from 'lucide-react';
 import { request, type User } from './api';
 
@@ -13,7 +13,7 @@ interface Props {
 }
 
 export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavigate }) => {
-  const [activeTab, setActiveTab] = useState<'classes' | 'progress' | 'homework' | 'attendance' | 'doubts' | 'stickers' | 'worksheets'>('classes');
+  const [activeTab, setActiveTab] = useState<'classes' | 'progress' | 'homework' | 'tests' | 'announcements' | 'resources' | 'attendance' | 'doubts' | 'stickers'>('classes');
   const [dashboard, setDashboard] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -148,8 +148,11 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
       <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #e2e8f0', paddingBottom: 2, overflowX: 'auto' }}>
         {[
           { id: 'classes', label: 'My Classes', icon: BookOpen },
-          { id: 'progress', label: 'Academic Progress & Grades', icon: Award },
           { id: 'homework', label: 'Assignments & Homework', icon: FileText },
+          { id: 'tests', label: 'Upcoming Tests', icon: Calendar },
+          { id: 'announcements', label: `Noticeboard (${dashboard?.announcements?.filter((a: any) => !a.viewed).length || 0})`, icon: Megaphone },
+          { id: 'resources', label: 'Resources', icon: FolderOpen },
+          { id: 'progress', label: 'Grades & Progress', icon: Award },
           { id: 'attendance', label: 'Attendance', icon: Calendar },
           { id: 'doubts', label: 'Doubt Board', icon: HelpCircle },
           { id: 'stickers', label: 'Achievements & Stickers', icon: Star },
@@ -316,19 +319,126 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
                   </div>
 
                   <div>
-                    {h.status === 'submitted' ? (
-                      <span style={{ background: '#dcfce7', color: '#166534', padding: '5px 12px', borderRadius: 8, fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                        <Check size={14} /> Submitted
-                      </span>
+                    {['submitted', 'graded', 'late'].includes(h.status) ? (
+                      <div style={{ textAlign: 'right' }}>
+                        <span style={{
+                          background: h.status === 'late' ? '#fef3c7' : '#dcfce7',
+                          color: h.status === 'late' ? '#92400e' : '#166534',
+                          padding: '5px 12px', borderRadius: 8, fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5, textTransform: 'capitalize'
+                        }}>
+                          <Check size={14} /> {h.status}{h.grade ? ` · ${h.grade}/${h.total_points}` : ''}
+                        </span>
+                      </div>
                     ) : (
                       <button
                         onClick={() => setSubmitHw(h)}
                         style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
                       >
-                        <UploadCloud size={14} /> Submit Work
+                        <UploadCloud size={14} /> {h.status === 'resubmit' ? 'Resubmit Work' : 'Submit Work'}
                       </button>
                     )}
                   </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab: Upcoming Tests */}
+      {activeTab === 'tests' && (
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+          <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+            Upcoming Tests &amp; Examinations ({dashboard?.upcoming_tests?.length || 0})
+          </h3>
+          {!dashboard?.upcoming_tests?.length ? (
+            <div style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>No upcoming tests scheduled right now.</div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
+              {dashboard.upcoming_tests.map((t: any) => (
+                <div key={t.id} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 16 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '2px 8px', borderRadius: 6 }}>{t.classroom_name} · {t.assessment_type}</span>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>{t.date}</span>
+                  </div>
+                  <h4 style={{ margin: '4px 0', fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{t.title}</h4>
+                  <div style={{ fontSize: 12, color: '#475569' }}>{t.subject} {t.chapter ? `· ${t.chapter}` : ''}</div>
+                  {t.syllabus_coverage && <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}><b>Syllabus:</b> {t.syllabus_coverage}</div>}
+                  <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 8 }}>{t.start_time ? `${t.start_time} · ` : ''}{t.duration_minutes} min · {t.max_marks} pts</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab: Noticeboard */}
+      {activeTab === 'announcements' && (
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+          <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+            Class Announcements &amp; Noticeboard ({dashboard?.announcements?.length || 0})
+          </h3>
+          {!dashboard?.announcements?.length ? (
+            <div style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>No active announcements.</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {dashboard.announcements.map((a: any) => (
+                <div key={a.id} style={{ border: a.viewed ? '1px solid #e2e8f0' : '1.5px solid #4f46e5', borderRadius: 12, padding: 16, background: a.viewed ? '#ffffff' : '#f8fafc' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '2px 8px', borderRadius: 6 }}>
+                      {a.classroom_name} · {a.teacher_name}
+                    </span>
+                    {!a.viewed ? (
+                      <button
+                        onClick={async () => {
+                          await request(`independent/announcements/${a.id}/mark-viewed/`, { method: 'POST' });
+                          notify('Announcement marked as read.');
+                          fetchDashboard();
+                        }}
+                        style={{ background: '#4f46e5', color: '#fff', border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Mark as Viewed
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#16a34a' }}>✓ Viewed</span>
+                    )}
+                  </div>
+                  <h4 style={{ margin: '8px 0 4px', fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{a.title}</h4>
+                  <p style={{ margin: 0, fontSize: 13, color: '#334155', lineHeight: 1.5 }}>{a.content}</p>
+                  {a.attachment_name && (
+                    <a href={a.attachment_data} download={a.attachment_name} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: '#4f46e5', marginTop: 8 }}>
+                      <Download size={13} /> {a.attachment_name}
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab: Shared Resources */}
+      {activeTab === 'resources' && (
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+          <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+            Shared Classroom Resources ({dashboard?.shared_resources?.length || 0})
+          </h3>
+          {!dashboard?.shared_resources?.length ? (
+            <div style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>No shared resources posted by your teachers yet.</div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
+              {dashboard.shared_resources.map((r: any) => (
+                <div key={r.id} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '2px 7px', borderRadius: 6, alignSelf: 'flex-start', textTransform: 'uppercase' }}>
+                    {r.resource_type} · {r.classroom_name}
+                  </span>
+                  <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: '#0f172a' }}>{r.title}</h4>
+                  {r.description && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>{r.description}</p>}
+                  {(r.file_data || r.file_url) && (
+                    <a href={r.file_data || r.file_url} download={r.file_name || r.title} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 700, color: '#4f46e5', display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 'auto' }}>
+                      <Download size={13} /> Download / Open
+                    </a>
+                  )}
                 </div>
               ))}
             </div>

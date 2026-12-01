@@ -4027,6 +4027,7 @@ class IndependentTeacherProfile(models.Model):
     phone_number = models.CharField(max_length=40, blank=True, default='')
     whatsapp_number = models.CharField(max_length=40, blank=True, default='')
     availability_schedule = models.JSONField(default=dict, blank=True)
+    custom_behaviour_categories = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -4141,10 +4142,16 @@ class IndependentAssessment(models.Model):
     classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='assessments')
     title = models.CharField(max_length=150)
     assessment_type = models.CharField(max_length=40, default='Quiz')
+    subject = models.CharField(max_length=120, blank=True, default='')
+    chapter = models.CharField(max_length=150, blank=True, default='')
+    syllabus_coverage = models.TextField(blank=True, default='')
     date = models.DateField()
+    start_time = models.CharField(max_length=20, blank=True, default='')
+    duration_minutes = models.PositiveIntegerField(default=60)
     max_marks = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal('100.00'))
     weight = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('1.00'))
     topic = models.CharField(max_length=120, blank=True, default='')
+    notify_students = models.BooleanField(default=True)
     published = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -4190,9 +4197,12 @@ class IndependentHomework(models.Model):
     classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='homeworks')
     title = models.CharField(max_length=150)
     description = models.TextField(blank=True, default='')
+    instructions = models.TextField(blank=True, default='')
     due_date = models.DateField()
     total_points = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal('100.00'))
     attachment_url = models.TextField(blank=True, default='')
+    attachment_name = models.CharField(max_length=255, blank=True, default='')
+    attachment_data = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -4207,7 +4217,9 @@ class IndependentHomeworkSubmission(models.Model):
     Student submission for an independent homework or assignment.
     """
     STATUS_CHOICES = [
+        ('pending', 'Pending'),
         ('submitted', 'Submitted'),
+        ('late', 'Late'),
         ('graded', 'Graded'),
         ('resubmit', 'Resubmit Requested'),
     ]
@@ -4233,19 +4245,25 @@ class IndependentHomeworkSubmission(models.Model):
 
 class IndependentBehaviourRecord(models.Model):
     """
-    Behaviour observation, positive praise, sticker, or recognition badge awarded to a student.
+    Behaviour observation, positive praise, sticker, or private teacher note for a student.
+    Sensitive/private observations are access-controlled and never publicly ranked.
     """
     TYPE_CHOICES = [
         ('positive', 'Positive Recognition'),
+        ('participation', 'Participation'),
+        ('punctuality', 'Punctuality'),
+        ('homework_discipline', 'Homework Discipline'),
+        ('improvement_area', 'Area Requiring Improvement'),
         ('warning', 'Academic / Behaviour Warning'),
         ('neutral', 'Observation'),
     ]
     classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='behaviour_records')
     student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_behaviours')
     category = models.CharField(max_length=60)
-    type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='positive')
+    type = models.CharField(max_length=30, choices=TYPE_CHOICES, default='positive')
     badge_icon = models.CharField(max_length=60, blank=True, default='star')
     note = models.TextField(blank=True, default='')
+    is_private = models.BooleanField(default=False, help_text='Private teacher-only observation hidden from students/parents')
     audio_url = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -4372,6 +4390,209 @@ class IndependentTutorBooking(models.Model):
 
     def __str__(self):
         return f"Booking with {self.teacher.username} for {self.student_name} ({self.status})"
+
+
+class IndependentParentMeetingSlot(models.Model):
+    """
+    Parent-teacher meeting schedule and time slot managed by an independent teacher.
+    """
+    STATUS_CHOICES = [
+        ('available', 'Available'),
+        ('booked', 'Booked'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    ]
+    ATTENDANCE_CHOICES = [
+        ('pending', 'Pending'),
+        ('attended', 'Attended'),
+        ('missed', 'Missed'),
+        ('rescheduled', 'Rescheduled'),
+    ]
+    MODE_CHOICES = [
+        ('in_person', 'In Person'),
+        ('online', 'Online Video'),
+        ('phone', 'Phone Call'),
+    ]
+    teacher = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_meeting_slots')
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.SET_NULL, null=True, blank=True, related_name='meeting_slots')
+    title = models.CharField(max_length=160, default='Parent-Teacher Progress Review')
+    date = models.DateField()
+    start_time = models.CharField(max_length=20)
+    end_time = models.CharField(max_length=20)
+    meeting_mode = models.CharField(max_length=20, choices=MODE_CHOICES, default='online')
+    location_or_link = models.CharField(max_length=255, blank=True, default='')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='available')
+    booked_by_parent = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='booked_independent_meetings')
+    student_user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='student_independent_meetings')
+    parent_name = models.CharField(max_length=120, blank=True, default='')
+    parent_phone = models.CharField(max_length=40, blank=True, default='')
+    attendance_status = models.CharField(max_length=20, choices=ATTENDANCE_CHOICES, default='pending')
+    meeting_notes = models.TextField(blank=True, default='')
+    improvement_targets = models.TextField(blank=True, default='')
+    follow_up_date = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['date', 'start_time']
+
+    def __str__(self):
+        return f"PTM {self.date} {self.start_time}-{self.end_time} ({self.status})"
+
+
+class IndependentResourceFolder(models.Model):
+    """
+    Folder in the Independent Teacher's Classroom Resource Library.
+    """
+    teacher = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_resource_folders')
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.SET_NULL, null=True, blank=True, related_name='resource_folders')
+    name = models.CharField(max_length=120)
+    subject = models.CharField(max_length=100, blank=True, default='')
+    academic_year = models.CharField(max_length=30, blank=True, default='2025-2026')
+    is_shared_with_students = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name', '-created_at']
+
+    def __str__(self):
+        return f"Folder: {self.name}"
+
+
+class IndependentResourceItem(models.Model):
+    """
+    Teaching resource (worksheet, presentation, notes, document) stored in the library.
+    Supports personal vs shared visibility and reuse across classrooms/academic years.
+    """
+    TYPE_CHOICES = [
+        ('worksheet', 'Worksheet'),
+        ('presentation', 'Presentation'),
+        ('document', 'Document / PDF'),
+        ('notes', 'Lesson Notes'),
+        ('link', 'External Link'),
+    ]
+    teacher = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_resources')
+    folder = models.ForeignKey(IndependentResourceFolder, on_delete=models.SET_NULL, null=True, blank=True, related_name='items')
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.SET_NULL, null=True, blank=True, related_name='resources')
+    title = models.CharField(max_length=160)
+    resource_type = models.CharField(max_length=25, choices=TYPE_CHOICES, default='document')
+    subject = models.CharField(max_length=100, blank=True, default='')
+    academic_year = models.CharField(max_length=30, blank=True, default='2025-2026')
+    description = models.TextField(blank=True, default='')
+    file_name = models.CharField(max_length=255, blank=True, default='')
+    file_data = models.TextField(blank=True, default='')
+    file_url = models.TextField(blank=True, default='')
+    is_shared = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Resource: {self.title}"
+
+
+class IndependentAnnouncement(models.Model):
+    """
+    Classroom noticeboard announcement published by an independent teacher.
+    """
+    teacher = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_announcements')
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, null=True, blank=True, related_name='announcements')
+    title = models.CharField(max_length=180)
+    content = models.TextField()
+    attachment_name = models.CharField(max_length=255, blank=True, default='')
+    attachment_data = models.TextField(blank=True, default='')
+    expires_at = models.DateField(null=True, blank=True)
+    is_pinned = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-is_pinned', '-created_at']
+
+    def __str__(self):
+        return f"Notice: {self.title}"
+
+
+class IndependentAnnouncementRead(models.Model):
+    """
+    Tracks which students have viewed an independent classroom announcement.
+    """
+    announcement = models.ForeignKey(IndependentAnnouncement, on_delete=models.CASCADE, related_name='reads')
+    student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_announcement_reads')
+    viewed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['announcement', 'student_user'], name='unique_ind_announcement_read')
+        ]
+
+
+class IndependentSeatingPlan(models.Model):
+    """
+    Saved classroom seating layout supporting drag-and-drop arrangements per lesson.
+    """
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='seating_plans')
+    name = models.CharField(max_length=120)
+    lesson_topic = models.CharField(max_length=150, blank=True, default='')
+    rows = models.PositiveIntegerField(default=4)
+    cols = models.PositiveIntegerField(default=5)
+    layout_json = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-is_active', '-updated_at']
+
+    def __str__(self):
+        return f"Seating: {self.name} ({self.classroom.name})"
+
+
+class IndependentStudentGroup(models.Model):
+    """
+    Student group within an independent classroom with an assigned leader and individual contribution notes.
+    """
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='student_groups')
+    name = models.CharField(max_length=120)
+    leader_user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='led_independent_groups')
+    member_ids = models.JSONField(default=list, blank=True)
+    contributions_json = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name', '-created_at']
+
+    def __str__(self):
+        return f"Group: {self.name} ({self.classroom.name})"
+
+
+class IndependentGroupProject(models.Model):
+    """
+    Project assigned to an independent classroom student group with progress and teacher feedback.
+    """
+    STATUS_CHOICES = [
+        ('not_started', 'Not Started'),
+        ('in_progress', 'In Progress'),
+        ('review', 'Under Review'),
+        ('completed', 'Completed'),
+    ]
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='group_projects')
+    group = models.ForeignKey(IndependentStudentGroup, on_delete=models.CASCADE, related_name='projects')
+    title = models.CharField(max_length=160)
+    description = models.TextField(blank=True, default='')
+    due_date = models.DateField(null=True, blank=True)
+    progress_percent = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='not_started')
+    teacher_feedback = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Project: {self.title} ({self.group.name})"
+
 
 
 

@@ -459,19 +459,51 @@ urlpatterns = [
     # Attendance
     path('independent/classrooms/<int:classroom_id>/attendance/', independent_views.independent_attendance_view),
 
-    # Assessments & Marks Entry
+    # Assessments & Marks Entry & Test Scheduler
     path('independent/classrooms/<int:classroom_id>/assessments/', independent_views.independent_assessments_list_create),
     path('independent/assessments/<int:assessment_id>/grades/', independent_views.independent_assessment_grades_grid),
+    path('independent/teacher/test-scheduler/', independent_views.independent_test_scheduler),
 
     # Analytics & Early Warnings
     path('independent/classrooms/<int:classroom_id>/analytics/', independent_views.independent_classroom_analytics),
 
     # Homework & Submissions
+    path('independent/teacher/homework-dashboard/', independent_views.independent_teacher_homework_dashboard),
     path('independent/classrooms/<int:classroom_id>/homework/', independent_views.independent_homework_list_create),
+    path('independent/homework/<int:homework_id>/submissions/', independent_views.independent_homework_submissions),
     path('independent/homework/<int:homework_id>/submit/', independent_views.independent_homework_submit),
 
-    # Behaviour & Stickers
+    # Behaviour & Observation Records
     path('independent/classrooms/<int:classroom_id>/behaviours/', independent_views.independent_behaviour_views),
+    path('independent/behaviours/<int:record_id>/', independent_views.independent_behaviour_detail),
+    path('independent/teacher/behaviour-categories/', independent_views.independent_behaviour_categories),
+
+    # Parent Meeting Manager
+    path('independent/meetings/', independent_views.independent_meetings_list_create),
+    path('independent/meetings/<int:slot_id>/', independent_views.independent_meeting_detail),
+    path('independent/parent/meetings/', independent_views.independent_parent_meetings),
+    path('independent/parent/meetings/<int:slot_id>/book/', independent_views.independent_parent_book_meeting),
+
+    # Classroom Resource Library
+    path('independent/resources/folders/', independent_views.independent_resource_folders),
+    path('independent/resources/', independent_views.independent_resources_list_create),
+    path('independent/resources/<int:resource_id>/', independent_views.independent_resource_detail),
+    path('independent/resources/<int:resource_id>/clone/', independent_views.independent_resource_clone),
+
+    # Class Announcements & Noticeboard
+    path('independent/announcements/', independent_views.independent_announcements_list_create),
+    path('independent/announcements/<int:announcement_id>/', independent_views.independent_announcement_detail),
+    path('independent/announcements/<int:announcement_id>/mark-viewed/', independent_views.independent_announcement_mark_viewed),
+
+    # Seating Arrangement Manager
+    path('independent/classrooms/<int:classroom_id>/seating-plans/', independent_views.independent_seating_plans_list_create),
+    path('independent/seating-plans/<int:plan_id>/', independent_views.independent_seating_plan_detail),
+
+    # Classroom Group & Project Manager
+    path('independent/classrooms/<int:classroom_id>/groups/', independent_views.independent_groups_list_create),
+    path('independent/groups/<int:group_id>/', independent_views.independent_group_detail),
+    path('independent/classrooms/<int:classroom_id>/projects/', independent_views.independent_projects_list_create),
+    path('independent/projects/<int:project_id>/', independent_views.independent_project_detail),
 
     # Discussions & Doubts
     path('independent/classrooms/<int:classroom_id>/discussions/', independent_views.independent_discussion_list_create),

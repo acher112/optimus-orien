@@ -23,12 +23,16 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.pdfgen import canvas
 
 from core.models import (
-    User, Student, IndependentTeacherProfile, IndependentClassroom,
+    User, Student, Notification, IndependentTeacherProfile, IndependentClassroom,
     IndependentEnrollment, IndependentAttendance, IndependentAssessment,
     IndependentGrade, IndependentHomework, IndependentHomeworkSubmission,
     IndependentBehaviourRecord, IndependentDiscussionPost,
     IndependentStudyBuddyPair, IndependentFeeInvoice,
-    IndependentRemedialWorksheet, IndependentTutorBooking
+    IndependentRemedialWorksheet, IndependentTutorBooking,
+    IndependentParentMeetingSlot, IndependentResourceFolder,
+    IndependentResourceItem, IndependentAnnouncement,
+    IndependentAnnouncementRead, IndependentSeatingPlan,
+    IndependentStudentGroup, IndependentGroupProject
 )
 from core.services.student_credentials import (
     generate_temporary_password, generate_student_username
@@ -861,19 +865,27 @@ def independent_assessments_list_create(request, classroom_id):
         raise PermissionDenied("Only the classroom teacher can manage assessments.")
 
     if request.method == 'GET':
-        assessments = classroom.assessments.all().order_by('-date')
+        assessments = classroom.assessments.all().order_by('-date', 'start_time')
         res = []
         for a in assessments:
             recorded_count = a.grades.filter(score__isnull=False).count()
             avg_score = a.grades.filter(score__isnull=False).aggregate(Avg('score'))['score__avg']
             res.append({
                 'id': a.id,
+                'classroom_id': a.classroom_id,
+                'classroom_name': classroom.name,
                 'title': a.title,
                 'assessment_type': a.assessment_type,
+                'subject': a.subject or classroom.subject,
+                'chapter': a.chapter,
+                'syllabus_coverage': a.syllabus_coverage,
                 'date': a.date.isoformat(),
+                'start_time': a.start_time,
+                'duration_minutes': a.duration_minutes,
                 'max_marks': str(a.max_marks),
                 'weight': str(a.weight),
                 'topic': a.topic,
+                'notify_students': a.notify_students,
                 'published': a.published,
                 'graded_count': recorded_count,
                 'class_average': round(float(avg_score), 1) if avg_score is not None else None,
@@ -892,25 +904,74 @@ def independent_assessments_list_create(request, classroom_id):
     except ValueError:
         a_date = timezone.localdate()
 
+    # Check same-day clashes across this teacher's classrooms
+    clashes = list(
+        IndependentAssessment.objects.filter(
+            classroom__teacher=classroom.teacher,
+            date=a_date
+        ).select_related('classroom').values('id', 'title', 'classroom__name', 'start_time')
+    )
+    if clashes and not bool(data.get('allow_same_day', False)):
+        clash_names = ', '.join(f"{c['title']} ({c['classroom__name']})" for c in clashes[:3])
+        raise APIValidationError({
+            'clash': f"Another test is already scheduled on {a_date.isoformat()}: {clash_names}. Enable 'Allow same-day test' to override."
+        })
+
+    notify_students = bool(data.get('notify_students', True))
+    subject = str(data.get('subject', '')).strip() or classroom.subject
+    chapter = str(data.get('chapter', '')).strip()
+    syllabus_coverage = str(data.get('syllabus_coverage', '')).strip()
+    start_time = str(data.get('start_time', '')).strip()
+    duration_minutes = int(data.get('duration_minutes') or 60)
+
     assessment = IndependentAssessment.objects.create(
         classroom=classroom,
         title=title,
         assessment_type=str(data.get('assessment_type', 'Quiz')).strip() or 'Quiz',
+        subject=subject,
+        chapter=chapter,
+        syllabus_coverage=syllabus_coverage,
         date=a_date,
+        start_time=start_time,
+        duration_minutes=max(5, duration_minutes),
         max_marks=Decimal(str(data.get('max_marks', '100.00'))),
         weight=Decimal(str(data.get('weight', '1.00'))),
-        topic=str(data.get('topic', '')).strip(),
+        topic=str(data.get('topic', '')).strip() or chapter,
+        notify_students=notify_students,
         published=bool(data.get('published', False))
     )
+
+    if notify_students:
+        enrolled_student_ids = list(
+            classroom.enrollments.filter(status='active').values_list('student_user_id', flat=True)
+        )
+        notifs = [
+            Notification(
+                user_id=sid,
+                title=f"Upcoming {assessment.assessment_type}: {assessment.title}"[:180],
+                body=f"{classroom.name} ({subject}) scheduled for {a_date.isoformat()}"
+                     + (f" at {start_time}" if start_time else "")
+                     + (f" — Syllabus: {syllabus_coverage or chapter}" if (syllabus_coverage or chapter) else "")[:400]
+            )
+            for sid in enrolled_student_ids
+        ]
+        if notifs:
+            Notification.objects.bulk_create(notifs)
 
     return Response({
         'id': assessment.id,
         'title': assessment.title,
         'assessment_type': assessment.assessment_type,
+        'subject': assessment.subject,
+        'chapter': assessment.chapter,
+        'syllabus_coverage': assessment.syllabus_coverage,
         'date': assessment.date.isoformat(),
+        'start_time': assessment.start_time,
+        'duration_minutes': assessment.duration_minutes,
         'max_marks': str(assessment.max_marks),
         'weight': str(assessment.weight),
-        'published': assessment.published
+        'published': assessment.published,
+        'same_day_clashes': len(clashes),
     }, status=status.HTTP_201_CREATED)
 
 
@@ -999,8 +1060,11 @@ def independent_assessment_grades_grid(request, assessment_id):
 @permission_classes([IsAuthenticated])
 def independent_classroom_analytics(request, classroom_id):
     """
-    Computes class-level analytics, median, grade distribution, longitudinal trends,
-    and early-warning indicators (consecutive declines, missing assignments, attendance drops).
+    Computes rich class-level analytics for the Independent Teacher Portal:
+    - KPI summary, median, grade distribution, early-warning interventions
+    - Mastery heat map & progress matrix (students x assessments/topics)
+    - Topic breakdown, strengths & areas for improvement, knowledge gaps (<80%)
+    - Growth trajectory (historical + forecast), homework insights, weekly activity, activity wall
     """
     user = request.user
     classroom = IndependentClassroom.objects.filter(pk=classroom_id).first()
@@ -1010,17 +1074,21 @@ def independent_classroom_analytics(request, classroom_id):
     if classroom.teacher_id != user.id and not user.is_superuser:
         raise PermissionDenied("Access denied.")
 
-    enrollments = classroom.enrollments.filter(status='active').select_related('student_user')
-    assessments = classroom.assessments.filter(published=True).order_by('date')
+    enrollments = list(classroom.enrollments.filter(status='active').select_related('student_user').order_by('student_name'))
+    all_assessments = list(classroom.assessments.all().order_by('date', 'created_at'))
+    published_assessments = [a for a in all_assessments if a.published]
+    matrix_assessments = published_assessments if published_assessments else all_assessments
 
     # Class-wide scores
-    all_grades = IndependentGrade.objects.filter(
+    all_grades = list(IndependentGrade.objects.filter(
         assessment__classroom=classroom,
-        assessment__published=True,
         score__isnull=False
-    ).select_related('assessment', 'student_user')
+    ).select_related('assessment', 'student_user'))
 
-    scores_list = [float(g.score / g.assessment.max_marks * 100) for g in all_grades if g.assessment.max_marks > 0]
+    published_grades = [g for g in all_grades if g.assessment.published]
+    effective_grades = published_grades if published_grades else all_grades
+
+    scores_list = [float(g.score / g.assessment.max_marks * 100) for g in effective_grades if g.assessment.max_marks > 0]
     class_average = round(sum(scores_list) / len(scores_list), 1) if scores_list else None
 
     # Median score
@@ -1039,23 +1107,33 @@ def independent_classroom_analytics(request, classroom_id):
         elif s >= 40: distribution['D'] += 1
         else: distribution['F'] += 1
 
-    # Student Performance Breakdown & Early Warnings
+    # Preload homework & attendance
+    homeworks = list(classroom.homeworks.prefetch_related('submissions').order_by('due_date'))
+    total_hw = len(homeworks)
+    all_att = list(classroom.attendance_records.all())
+
+    grades_by_student_asmt = {(g.student_user_id, g.assessment_id): g for g in all_grades}
+
+    # Student Performance Breakdown, Activity Wall & Matrix Rows
     student_stats = []
     early_warnings = []
+    matrix_rows = []
+    activity_wall = []
 
     for e in enrollments:
-        student_grades = [g for g in all_grades if g.student_user_id == e.student_user_id]
+        student_grades = [g for g in effective_grades if g.student_user_id == e.student_user_id]
         percentages = [float(g.score / g.assessment.max_marks * 100) for g in student_grades if g.assessment.max_marks > 0]
         st_avg = round(sum(percentages) / len(percentages), 1) if percentages else None
 
-        # Attendance
-        att_total = classroom.attendance_records.filter(student_user=e.student_user).count()
-        att_present = classroom.attendance_records.filter(student_user=e.student_user, status__in=['present', 'late']).count()
+        st_att = [a for a in all_att if a.student_user_id == e.student_user_id]
+        att_total = len(st_att)
+        att_present = sum(1 for a in st_att if a.status in ('present', 'late'))
         att_rate = round(att_present / att_total * 100, 1) if att_total > 0 else 100.0
 
-        # Missing homework
-        total_hw = classroom.homeworks.count()
-        submitted_hw = IndependentHomeworkSubmission.objects.filter(homework__classroom=classroom, student_user=e.student_user).count()
+        submitted_hw = sum(
+            1 for h in homeworks
+            if any(s.student_user_id == e.student_user_id and s.status in ('submitted', 'graded', 'late') for s in h.submissions.all())
+        )
         missing_hw = max(0, total_hw - submitted_hw)
 
         student_stats.append({
@@ -1063,27 +1141,25 @@ def independent_classroom_analytics(request, classroom_id):
             'name': e.student_name,
             'average': st_avg,
             'attendance_rate': att_rate,
-            'missing_homework': missing_hw
+            'missing_homework': missing_hw,
+            'submitted_homework': submitted_hw,
         })
 
-        # Early Warning Checks:
+        # Early Warning Checks
         reasons = []
         interventions = []
-
-        # 1. Consecutive score declines (last 2 or more tests)
         if len(percentages) >= 2 and percentages[-1] < percentages[-2] - 5:
             reasons.append(f"Score dropped by {round(percentages[-2] - percentages[-1], 1)}% in latest assessment.")
             interventions.append("Schedule 1-on-1 revision and generate remedial practice worksheet.")
-
-        # 2. Attendance below 80%
         if att_rate < 80.0 and att_total >= 3:
             reasons.append(f"Low session attendance ({att_rate}%).")
             interventions.append("Reach out to guardian via WhatsApp to discuss attendance hurdles.")
-
-        # 3. Missing 2 or more assignments
         if missing_hw >= 2:
             reasons.append(f"{missing_hw} outstanding homework assignments.")
             interventions.append("Review homework workload and assign a peer study buddy.")
+        if st_avg is not None and st_avg < 60.0:
+            reasons.append(f"Overall class average below 60% ({st_avg}%).")
+            interventions.append("Assign targeted remedial worksheet for weak chapters.")
 
         if reasons:
             early_warnings.append({
@@ -1094,13 +1170,256 @@ def independent_classroom_analytics(request, classroom_id):
                 'risk_level': 'High' if len(reasons) >= 2 else 'Moderate'
             })
 
+        cell_scores = {}
+        for a in matrix_assessments:
+            g = grades_by_student_asmt.get((e.student_user_id, a.id))
+            if g and g.score is not None and a.max_marks > 0:
+                pct = round(float(g.score / a.max_marks * 100), 1)
+                cell_scores[str(a.id)] = {
+                    'pct': pct,
+                    'score': str(g.score),
+                    'max_marks': str(a.max_marks),
+                    'status': g.status,
+                    'feedback': g.feedback,
+                }
+            elif g:
+                cell_scores[str(a.id)] = {
+                    'pct': None,
+                    'score': '',
+                    'max_marks': str(a.max_marks),
+                    'status': g.status,
+                    'feedback': g.feedback,
+                }
+
+        matrix_rows.append({
+            'student_id': e.student_user_id,
+            'name': e.student_name,
+            'admission_number': e.admission_number,
+            'overall_average': st_avg,
+            'attendance_rate': att_rate,
+            'scores': cell_scores,
+        })
+
+        latest_asmt = matrix_assessments[-1] if matrix_assessments else None
+        latest_pct = cell_scores.get(str(latest_asmt.id), {}).get('pct') if latest_asmt else st_avg
+        activity_wall.append({
+            'student_id': e.student_user_id,
+            'name': e.student_name,
+            'current_topic': (latest_asmt.chapter or latest_asmt.topic or latest_asmt.title) if latest_asmt else classroom.subject,
+            'tasks_completed': submitted_hw + len(percentages),
+            'total_tasks': max(1, total_hw + len(matrix_assessments)),
+            'latest_score': latest_pct if latest_pct is not None else st_avg,
+            'needs_help': bool(reasons),
+        })
+
+    # Columns & Topic Breakdown
+    matrix_columns = []
+    topic_overview = []
+    growth_trajectory = []
+    for a in matrix_assessments:
+        a_grades = [grades_by_student_asmt[(e.student_user_id, a.id)] for e in enrollments if (e.student_user_id, a.id) in grades_by_student_asmt]
+        a_pcts = [round(float(g.score / a.max_marks * 100), 1) for g in a_grades if g.score is not None and a.max_marks > 0]
+        a_avg = round(sum(a_pcts) / len(a_pcts), 1) if a_pcts else None
+        a_min = round(min(a_pcts), 1) if a_pcts else None
+        a_max = round(max(a_pcts), 1) if a_pcts else None
+        pass_70 = round(sum(1 for p in a_pcts if p >= 70) / len(a_pcts) * 100, 1) if a_pcts else None
+        mastery_85 = round(sum(1 for p in a_pcts if p >= 85) / len(a_pcts) * 100, 1) if a_pcts else None
+        mastered = sum(1 for p in a_pcts if p >= 80)
+        satisfactory = sum(1 for p in a_pcts if 60 <= p < 80)
+        needs_help = sum(1 for p in a_pcts if p < 60)
+        no_data = max(0, len(enrollments) - len(a_pcts))
+
+        label = a.chapter or a.topic or a.title
+        matrix_columns.append({
+            'id': a.id,
+            'title': a.title,
+            'topic': label,
+            'assessment_type': a.assessment_type,
+            'date': a.date.isoformat(),
+            'max_marks': str(a.max_marks),
+            'class_average': a_avg,
+            'min_pct': a_min,
+            'max_pct': a_max,
+            'published': a.published,
+        })
+        topic_overview.append({
+            'id': a.id,
+            'topic': label,
+            'title': a.title,
+            'average_pct': a_avg,
+            'min_pct': a_min,
+            'max_pct': a_max,
+            'pass_70_pct': pass_70,
+            'mastery_85_pct': mastery_85,
+            'participation_rate': round(len(a_pcts) / len(enrollments) * 100, 1) if enrollments else 0,
+            'completed': mastered,
+            'in_progress': satisfactory,
+            'needs_help': needs_help,
+            'no_data': no_data,
+            'students_below_80': sum(1 for p in a_pcts if p < 80),
+            'total_students': len(enrollments),
+        })
+        if a_avg is not None:
+            growth_trajectory.append({
+                'label': a.date.isoformat(),
+                'title': a.title,
+                'historical': a_avg,
+                'forecast_with': None,
+                'forecast_without': None,
+            })
+
+    # Forecast extension for Growth Trajectory
+    if growth_trajectory:
+        last_pt = growth_trajectory[-1]
+        last_val = last_pt['historical']
+        last_pt['forecast_with'] = last_val
+        last_pt['forecast_without'] = last_val
+        slope = (growth_trajectory[-1]['historical'] - growth_trajectory[0]['historical']) / max(1, len(growth_trajectory) - 1) if len(growth_trajectory) > 1 else 2.0
+        for step in (1, 2, 3):
+            growth_trajectory.append({
+                'label': f'Next +{step}',
+                'title': f'Projected Term +{step}',
+                'historical': None,
+                'forecast_with': round(min(100.0, max(10.0, last_val + abs(slope) * step + 3 * step)), 1),
+                'forecast_without': round(min(100.0, max(10.0, last_val - 2.5 * step)), 1),
+            })
+
+    scored_topics = [t for t in topic_overview if t['average_pct'] is not None]
+    strengths = sorted(scored_topics, key=lambda x: x['average_pct'], reverse=True)[:4]
+    areas_for_improvement = sorted(scored_topics, key=lambda x: x['average_pct'])[:4]
+
+    # Homework Insights (Nebular-style)
+    hw_total_slots = total_hw * len(enrollments)
+    hw_subs_all = [s for h in homeworks for s in h.submissions.all()]
+    hw_submitted_cnt = sum(1 for s in hw_subs_all if s.status in ('submitted', 'graded', 'late'))
+    hw_late_cnt = sum(1 for s in hw_subs_all if s.status == 'late')
+    hw_graded_scores = [
+        round(float(s.grade / s.homework.total_points * 100), 1)
+        for s in hw_subs_all
+        if s.grade is not None and s.homework.total_points > 0
+    ]
+    hw_trends = []
+    for h in homeworks:
+        h_subs = list(h.submissions.all())
+        sub_r = round(sum(1 for s in h_subs if s.status in ('submitted', 'graded', 'late')) / len(enrollments) * 100, 1) if enrollments else 0
+        h_scores = [float(s.grade / h.total_points * 100) for s in h_subs if s.grade is not None and h.total_points > 0]
+        corr_r = round(sum(h_scores) / len(h_scores), 1) if h_scores else sub_r
+        hw_trends.append({
+            'label': h.due_date.isoformat(),
+            'title': h.title,
+            'submission_rate': sub_r,
+            'correctness': corr_r,
+        })
+
+    hw_score_buckets = [
+        {'bucket': '0-40%', 'count': sum(1 for x in hw_graded_scores if x < 40)},
+        {'bucket': '40-60%', 'count': sum(1 for x in hw_graded_scores if 40 <= x < 60)},
+        {'bucket': '60-80%', 'count': sum(1 for x in hw_graded_scores if 60 <= x < 80)},
+        {'bucket': '80-100%', 'count': sum(1 for x in hw_graded_scores if x >= 80)},
+    ]
+    hw_status_bars = [
+        {'status': 'Submitted', 'count': sum(1 for s in hw_subs_all if s.status == 'submitted')},
+        {'status': 'Graded', 'count': sum(1 for s in hw_subs_all if s.status == 'graded')},
+        {'status': 'Late', 'count': hw_late_cnt},
+        {'status': 'Pending', 'count': max(0, hw_total_slots - hw_submitted_cnt)},
+    ]
+
+    # Weekly Activity Overview (Last 7 days)
+    today = timezone.localdate()
+    week_days = [(today - timedelta(days=offset)) for offset in range(6, -1, -1)]
+    att_by_student_day = {(a.student_user_id, a.date): a.status for a in all_att}
+    weekly_rows = []
+    for e in enrollments:
+        days_list = []
+        for d in week_days:
+            st = att_by_student_day.get((e.student_user_id, d), 'none')
+            days_list.append({'date': d.isoformat(), 'status': st})
+        weekly_rows.append({
+            'student_id': e.student_user_id,
+            'name': e.student_name,
+            'days': days_list,
+        })
+
+    # Real Engagement & Materials Metrics (Images 2, 6, 11)
+    shared_resources = list(IndependentResourceItem.objects.filter(classroom=classroom, is_shared=True))
+    ann_qs = list(IndependentAnnouncement.objects.filter(Q(classroom=classroom) | Q(classroom__isnull=True, teacher=classroom.teacher)).prefetch_related('reads'))
+    ann_views = sum(a.reads.count() for a in ann_qs)
+    disc_count = classroom.discussions.count()
+    att_present_total = sum(1 for a in all_att if a.status in ('present', 'late'))
+    att_rate_overall = round(att_present_total / len(all_att) * 100, 1) if all_att else 100.0
+
+    # Behaviour & Well-Being stacked bars (Image 11)
+    beh_records = list(classroom.behaviour_records.all())
+    pos_beh = sum(1 for b in beh_records if b.type in ('positive', 'participation', 'punctuality', 'homework_discipline'))
+    mid_beh = sum(1 for b in beh_records if b.type in ('neutral',))
+    chk_beh = sum(1 for b in beh_records if b.type in ('improvement_area', 'warning'))
+    beh_total = max(1, pos_beh + mid_beh + chk_beh)
+    wellbeing_bars = [
+        {
+            'name': 'Behaviour',
+            'high': round(pos_beh / beh_total * 100) if beh_records else 65,
+            'between': round(mid_beh / beh_total * 100) if beh_records else 25,
+            'checkin': round(chk_beh / beh_total * 100) if beh_records else 10,
+        },
+        {
+            'name': 'Attendance',
+            'high': round(att_rate_overall),
+            'between': max(0, min(100 - round(att_rate_overall), 15)),
+            'checkin': max(0, 100 - round(att_rate_overall) - max(0, min(100 - round(att_rate_overall), 15))),
+        },
+        {
+            'name': 'Homework',
+            'high': round(hw_submitted_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 70,
+            'between': round(hw_late_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 15,
+            'checkin': max(0, 100 - (round(hw_submitted_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 70) - (round(hw_late_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 15)),
+        },
+    ]
+
+    materials_breakdown = [
+        {'name': 'Homework Tasks', 'value': hw_submitted_cnt, 'color': '#2563eb'},
+        {'name': 'Shared Resources', 'value': len(shared_resources), 'color': '#f59e0b'},
+        {'name': 'Notice Views', 'value': ann_views, 'color': '#10b981'},
+        {'name': 'Doubt Posts', 'value': disc_count, 'color': '#ef4444'},
+    ]
+
     return Response({
         'class_average': class_average,
         'median_score': median_score,
+        'attendance_rate_overall': att_rate_overall,
         'grade_distribution': distribution,
-        'total_students': enrollments.count(),
+        'total_students': len(enrollments),
         'early_warnings': early_warnings,
-        'student_performance': sorted(student_stats, key=lambda x: (x['average'] is None, -(x['average'] or 0)))
+        'student_performance': sorted(student_stats, key=lambda x: (x['average'] is None, -(x['average'] or 0))),
+        'matrix_columns': matrix_columns,
+        'matrix_rows': matrix_rows,
+        'topic_overview': topic_overview,
+        'strengths': strengths,
+        'areas_for_improvement': areas_for_improvement,
+        'growth_trajectory': growth_trajectory,
+        'activity_wall': activity_wall,
+        'wellbeing_bars': wellbeing_bars,
+        'engagement_metrics': {
+            'total_interactions': hw_submitted_cnt + ann_views + disc_count + len(shared_resources),
+            'attendance_sessions': len(all_att),
+            'notice_views': ann_views,
+            'discussion_posts': disc_count,
+            'shared_resources_count': len(shared_resources),
+            'materials_breakdown': materials_breakdown,
+        },
+        'homework_insights': {
+            'submission_rate': round(hw_submitted_cnt / hw_total_slots * 100, 1) if hw_total_slots > 0 else 0,
+            'avg_completion': round(len(hw_subs_all) / hw_total_slots * 100, 1) if hw_total_slots > 0 else 0,
+            'avg_correctness': round(sum(hw_graded_scores) / len(hw_graded_scores), 1) if hw_graded_scores else (class_average or 0),
+            'at_risk_count': len(early_warnings),
+            'trends': hw_trends,
+            'score_buckets': hw_score_buckets,
+            'status_bars': hw_status_bars,
+            'total_assignments': total_hw,
+        },
+        'weekly_overview': {
+            'dates': [{'date': d.isoformat(), 'day': d.strftime('%a'), 'label': d.strftime('%b %d')} for d in week_days],
+            'rows': weekly_rows,
+        },
     })
 
 
@@ -1112,16 +1431,34 @@ def independent_classroom_analytics(request, classroom_id):
 @permission_classes([IsAuthenticated])
 def independent_behaviour_views(request, classroom_id):
     """
-    GET: List behaviour records, praise badges, stickers.
-    POST: Award sticker or record behaviour observation.
+    GET: List behaviour records & observation notes.
+         Private notes (is_private=True) are strictly restricted to the classroom teacher.
+    POST: Record observation, behaviour note, or positive recognition.
     """
     user = request.user
     classroom = IndependentClassroom.objects.filter(pk=classroom_id).first()
     if not classroom:
         raise Http404("Classroom not found.")
 
+    is_teacher = (classroom.teacher_id == user.id or user.is_superuser)
+    is_enrolled_student = classroom.enrollments.filter(student_user=user, status='active').exists()
+    if not is_teacher and not is_enrolled_student and not user.is_superuser:
+        raise PermissionDenied("You do not have access to this classroom.")
+
     if request.method == 'GET':
-        records = classroom.behaviour_records.select_related('student_user').order_by('-created_at')[:50]
+        qs = classroom.behaviour_records.select_related('student_user').order_by('-created_at')
+        if not is_teacher:
+            # Sensitive private observations are teacher-only; students only see their own non-private records
+            qs = qs.filter(student_user=user, is_private=False)
+        else:
+            student_filter = request.query_params.get('student_user_id')
+            if student_filter:
+                qs = qs.filter(student_user_id=int(student_filter))
+            category_filter = request.query_params.get('category')
+            if category_filter:
+                qs = qs.filter(category__iexact=category_filter.strip())
+
+        records = qs[:100]
         return Response([{
             'id': r.id,
             'student_user_id': r.student_user_id,
@@ -1130,19 +1467,24 @@ def independent_behaviour_views(request, classroom_id):
             'type': r.type,
             'badge_icon': r.badge_icon,
             'note': r.note,
+            'is_private': r.is_private,
             'created_at': r.created_at.isoformat()
         } for r in records])
 
     # POST: Teacher only
-    if classroom.teacher_id != user.id and not user.is_superuser:
-        raise PermissionDenied("Only the classroom teacher can award stickers and record behaviour.")
+    if not is_teacher:
+        raise PermissionDenied("Only the classroom teacher can record behaviour observations.")
 
     data = request.data
     s_uid = data.get('student_user_id')
-    category = str(data.get('category', 'Consistency & Effort')).strip()
+    if not s_uid:
+        raise APIValidationError({'student_user_id': 'Student is required.'})
+
+    category = str(data.get('category', 'Classroom Behaviour')).strip() or 'Classroom Behaviour'
     b_type = str(data.get('type', 'positive')).strip()
     badge_icon = str(data.get('badge_icon', 'star')).strip()
     note = str(data.get('note', '')).strip()
+    is_private = bool(data.get('is_private', False))
 
     rec = IndependentBehaviourRecord.objects.create(
         classroom=classroom,
@@ -1150,16 +1492,71 @@ def independent_behaviour_views(request, classroom_id):
         category=category,
         type=b_type,
         badge_icon=badge_icon,
-        note=note
+        note=note,
+        is_private=is_private
     )
 
     return Response({
         'id': rec.id,
+        'student_user_id': rec.student_user_id,
+        'student_name': rec.student_user.get_full_name() or rec.student_user.username,
         'category': rec.category,
         'type': rec.type,
         'badge_icon': rec.badge_icon,
+        'note': rec.note,
+        'is_private': rec.is_private,
         'created_at': rec.created_at.isoformat()
     }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_behaviour_detail(request, record_id):
+    """Delete a behaviour observation record (teacher only)."""
+    rec = IndependentBehaviourRecord.objects.select_related('classroom').filter(pk=record_id).first()
+    if not rec:
+        raise Http404("Observation record not found.")
+    if rec.classroom.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the classroom teacher can delete this record.")
+    rec.delete()
+    return Response({'ok': True})
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_behaviour_categories(request):
+    """
+    GET: Return default + teacher's custom behaviour observation categories.
+    POST: Add or update custom behaviour categories on IndependentTeacherProfile.
+    """
+    default_categories = [
+        'Classroom Behaviour',
+        'Participation',
+        'Punctuality',
+        'Homework Discipline',
+        'Positive Contribution',
+        'Area Requiring Improvement',
+        'Important Observation',
+    ]
+    profile, _ = IndependentTeacherProfile.objects.get_or_create(user=request.user)
+    custom = list(profile.custom_behaviour_categories or [])
+
+    if request.method == 'POST':
+        new_cat = str(request.data.get('category', '')).strip()
+        action = str(request.data.get('action', 'add')).strip()
+        if new_cat:
+            if action == 'remove':
+                custom = [c for c in custom if c.lower() != new_cat.lower()]
+            elif new_cat not in default_categories and not any(c.lower() == new_cat.lower() for c in custom):
+                custom.append(new_cat)
+            profile.custom_behaviour_categories = custom
+            profile.save(update_fields=['custom_behaviour_categories'])
+
+    return Response({
+        'default_categories': default_categories,
+        'custom_categories': custom,
+        'all_categories': default_categories + custom,
+    })
 
 
 # ============================================================================
@@ -1170,8 +1567,8 @@ def independent_behaviour_views(request, classroom_id):
 @permission_classes([IsAuthenticated])
 def independent_homework_list_create(request, classroom_id):
     """
-    GET: List homework for classroom.
-    POST: Create homework assignment.
+    GET: List homework for classroom with submission summary counts.
+    POST: Create homework assignment with instructions and file attachment.
     """
     user = request.user
     classroom = IndependentClassroom.objects.filter(pk=classroom_id).first()
@@ -1179,18 +1576,32 @@ def independent_homework_list_create(request, classroom_id):
         raise Http404("Classroom not found.")
 
     if request.method == 'GET':
-        hw_list = classroom.homeworks.all().order_by('-due_date')
+        active_students = classroom.enrollments.filter(status='active').count()
+        hw_list = classroom.homeworks.all().order_by('-due_date', '-created_at')
         res = []
         for h in hw_list:
-            sub_count = h.submissions.count()
+            subs = list(h.submissions.all())
+            submitted_count = sum(1 for s in subs if s.status in ('submitted', 'graded', 'late'))
+            graded_count = sum(1 for s in subs if s.status == 'graded')
+            late_count = sum(1 for s in subs if s.status == 'late')
+            pending_count = max(0, active_students - submitted_count)
             res.append({
                 'id': h.id,
+                'classroom_id': classroom.id,
+                'classroom_name': classroom.name,
                 'title': h.title,
                 'description': h.description,
+                'instructions': h.instructions,
                 'due_date': h.due_date.isoformat(),
                 'total_points': str(h.total_points),
                 'attachment_url': h.attachment_url,
-                'submission_count': sub_count,
+                'attachment_name': h.attachment_name,
+                'attachment_data': h.attachment_data,
+                'submission_count': submitted_count,
+                'graded_count': graded_count,
+                'late_count': late_count,
+                'pending_count': pending_count,
+                'total_students': active_students,
                 'created_at': h.created_at.isoformat()
             })
         return Response(res)
@@ -1214,37 +1625,202 @@ def independent_homework_list_create(request, classroom_id):
         classroom=classroom,
         title=title,
         description=str(data.get('description', '')).strip(),
+        instructions=str(data.get('instructions', '')).strip(),
         due_date=due_date,
         total_points=Decimal(str(data.get('total_points', '100.00'))),
-        attachment_url=str(data.get('attachment_url', '')).strip()
+        attachment_url=str(data.get('attachment_url', '')).strip(),
+        attachment_name=str(data.get('attachment_name', '')).strip(),
+        attachment_data=str(data.get('attachment_data', '')).strip()
     )
+
+    enrolled_ids = list(classroom.enrollments.filter(status='active').values_list('student_user_id', flat=True))
+    Notification.objects.bulk_create([
+        Notification(
+            user_id=sid,
+            title=f"New Homework: {hw.title}"[:180],
+            body=f"{classroom.name} — Due {hw.due_date.isoformat()}"[:400]
+        ) for sid in enrolled_ids
+    ])
 
     return Response({
         'id': hw.id,
         'title': hw.title,
         'due_date': hw.due_date.isoformat(),
-        'total_points': str(hw.total_points)
+        'total_points': str(hw.total_points),
+        'attachment_name': hw.attachment_name,
     }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def independent_teacher_homework_dashboard(request):
+    """
+    Unified Homework & Assignment Manager dashboard across all of the teacher's classrooms.
+    """
+    user = request.user
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can access the homework dashboard.")
+
+    classrooms = IndependentClassroom.objects.filter(teacher=user, archived=False)
+    classroom_id = request.query_params.get('classroom_id')
+    if classroom_id:
+        classrooms = classrooms.filter(pk=int(classroom_id))
+
+    enroll_counts = dict(
+        IndependentEnrollment.objects.filter(classroom__in=classrooms, status='active')
+        .values('classroom_id')
+        .annotate(c=Count('id'))
+        .values_list('classroom_id', 'c')
+    )
+
+    homeworks = IndependentHomework.objects.filter(classroom__in=classrooms).select_related('classroom').prefetch_related('submissions').order_by('-due_date', '-created_at')
+    items = []
+    today = timezone.localdate()
+    total_pending = 0
+    total_submitted = 0
+    total_late = 0
+
+    for h in homeworks:
+        total_students = enroll_counts.get(h.classroom_id, 0)
+        subs = list(h.submissions.all())
+        submitted_count = sum(1 for s in subs if s.status in ('submitted', 'graded', 'late'))
+        graded_count = sum(1 for s in subs if s.status == 'graded')
+        late_count = sum(1 for s in subs if s.status == 'late')
+        pending_count = max(0, total_students - submitted_count)
+        total_pending += pending_count
+        total_submitted += submitted_count
+        total_late += late_count
+        items.append({
+            'id': h.id,
+            'classroom_id': h.classroom_id,
+            'classroom_name': h.classroom.name,
+            'subject': h.classroom.subject,
+            'title': h.title,
+            'description': h.description,
+            'instructions': h.instructions,
+            'due_date': h.due_date.isoformat(),
+            'is_overdue': h.due_date < today,
+            'total_points': str(h.total_points),
+            'attachment_url': h.attachment_url,
+            'attachment_name': h.attachment_name,
+            'attachment_data': h.attachment_data,
+            'total_students': total_students,
+            'submitted_count': submitted_count,
+            'graded_count': graded_count,
+            'late_count': late_count,
+            'pending_count': pending_count,
+            'created_at': h.created_at.isoformat(),
+        })
+
+    return Response({
+        'summary': {
+            'total_assignments': len(items),
+            'total_submitted': total_submitted,
+            'total_pending': total_pending,
+            'total_late': total_late,
+        },
+        'assignments': items,
+    })
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_homework_submissions(request, homework_id):
+    """
+    GET: Returns all enrolled students for this homework (auto-identifying unsubmitted students as pending).
+    POST: Teacher updates status (submitted/pending/late/graded/resubmit), marks, and comments.
+    """
+    hw = IndependentHomework.objects.select_related('classroom').filter(pk=homework_id).first()
+    if not hw:
+        raise Http404("Homework not found.")
+    if hw.classroom.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the classroom teacher can manage homework submissions.")
+
+    if request.method == 'POST':
+        items = request.data.get('submissions')
+        if not isinstance(items, list):
+            items = [request.data]
+        for row in items:
+            s_uid = row.get('student_user_id')
+            if not s_uid:
+                continue
+            status_val = str(row.get('status', 'pending')).strip()
+            if status_val not in ('pending', 'submitted', 'late', 'graded', 'resubmit'):
+                status_val = 'pending'
+            raw_grade = row.get('grade')
+            grade_val = Decimal(str(raw_grade)) if raw_grade not in (None, '') else None
+            feedback = str(row.get('teacher_feedback', '')).strip()
+            if status_val == 'pending' and grade_val is None and not feedback:
+                IndependentHomeworkSubmission.objects.filter(homework=hw, student_user_id=s_uid).delete()
+            else:
+                IndependentHomeworkSubmission.objects.update_or_create(
+                    homework=hw,
+                    student_user_id=s_uid,
+                    defaults={
+                        'status': status_val,
+                        'grade': grade_val,
+                        'teacher_feedback': feedback,
+                        'graded_at': timezone.now() if (grade_val is not None or status_val == 'graded') else None,
+                    }
+                )
+        return Response({'ok': True})
+
+    enrollments = hw.classroom.enrollments.filter(status='active').select_related('student_user').order_by('student_name')
+    subs_map = {s.student_user_id: s for s in hw.submissions.all()}
+    rows = []
+    unsubmitted_students = []
+    for e in enrollments:
+        sub = subs_map.get(e.student_user_id)
+        status_val = sub.status if sub else 'pending'
+        if status_val == 'pending':
+            unsubmitted_students.append({
+                'student_user_id': e.student_user_id,
+                'student_name': e.student_name,
+            })
+        rows.append({
+            'student_user_id': e.student_user_id,
+            'student_name': e.student_name,
+            'admission_number': e.admission_number,
+            'status': status_val,
+            'content': sub.content if sub else '',
+            'file_url': sub.file_url if sub else '',
+            'grade': str(sub.grade) if (sub and sub.grade is not None) else '',
+            'teacher_feedback': sub.teacher_feedback if sub else '',
+            'submitted_at': sub.submitted_at.isoformat() if sub else None,
+        })
+
+    return Response({
+        'homework': {
+            'id': hw.id,
+            'title': hw.title,
+            'due_date': hw.due_date.isoformat(),
+            'total_points': str(hw.total_points),
+            'instructions': hw.instructions,
+            'description': hw.description,
+        },
+        'rows': rows,
+        'unsubmitted_students': unsubmitted_students,
+    })
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def independent_homework_submit(request, homework_id):
     """
-    Allows an enrolled student to submit homework.
+    Allows an enrolled student to submit homework (marks late automatically if past due_date).
     """
     user = request.user
     hw = IndependentHomework.objects.select_related('classroom').filter(pk=homework_id).first()
     if not hw:
         raise Http404("Homework not found.")
 
-    # Student validation
     is_enrolled = hw.classroom.enrollments.filter(student_user=user, status='active').exists()
     if not is_enrolled and not user.is_superuser:
         raise PermissionDenied("You are not enrolled in this classroom.")
 
     content = str(request.data.get('content', '')).strip()
     file_url = str(request.data.get('file_url', '')).strip()
+    is_late = timezone.localdate() > hw.due_date
 
     sub, _ = IndependentHomeworkSubmission.objects.update_or_create(
         homework=hw,
@@ -1252,7 +1828,7 @@ def independent_homework_submit(request, homework_id):
         defaults={
             'content': content,
             'file_url': file_url,
-            'status': 'submitted'
+            'status': 'late' if is_late else 'submitted'
         }
     )
 
@@ -1677,10 +2253,11 @@ def independent_student_dashboard(request):
     att_present = IndependentAttendance.objects.filter(classroom_id__in=classroom_ids, student_user=user, status__in=['present', 'late']).count()
     att_rate = round(att_present / att_total * 100, 1) if att_total > 0 else 100.0
 
-    # Badges & Stickers
+    # Badges & Stickers (exclude private teacher-only observations!)
     stickers = IndependentBehaviourRecord.objects.filter(
-        student_user=user
-    ).select_related('classroom').order_by('-created_at')[:10]
+        student_user=user,
+        is_private=False
+    ).select_related('classroom').order_by('-created_at')[:15]
 
     stickers_data = [{
         'id': s.id,
@@ -1691,6 +2268,67 @@ def independent_student_dashboard(request):
         'note': s.note,
         'created_at': s.created_at.isoformat()
     } for s in stickers]
+
+    # Upcoming Tests & Exams
+    today = timezone.localdate()
+    upcoming_tests = IndependentAssessment.objects.filter(
+        classroom_id__in=classroom_ids,
+        date__gte=today
+    ).select_related('classroom').order_by('date', 'start_time')[:10]
+    tests_data = [{
+        'id': t.id,
+        'classroom_name': t.classroom.name,
+        'title': t.title,
+        'assessment_type': t.assessment_type,
+        'subject': t.subject or t.classroom.subject,
+        'chapter': t.chapter,
+        'syllabus_coverage': t.syllabus_coverage,
+        'date': t.date.isoformat(),
+        'start_time': t.start_time,
+        'duration_minutes': t.duration_minutes,
+        'max_marks': str(t.max_marks),
+    } for t in upcoming_tests]
+
+    # Class Announcements (non-expired)
+    teacher_ids = list({e.classroom.teacher_id for e in enrollments})
+    ann_qs = IndependentAnnouncement.objects.filter(
+        Q(classroom_id__in=classroom_ids) | Q(classroom__isnull=True, teacher_id__in=teacher_ids)
+    ).filter(Q(expires_at__isnull=True) | Q(expires_at__gte=today)).select_related('classroom', 'teacher').order_by('-is_pinned', '-created_at')[:20]
+    read_ids = set(
+        IndependentAnnouncementRead.objects.filter(student_user=user, announcement_id__in=[a.id for a in ann_qs]).values_list('announcement_id', flat=True)
+    )
+    announcements_data = [{
+        'id': a.id,
+        'classroom_name': a.classroom.name if a.classroom else 'All Classes',
+        'teacher_name': a.teacher.get_full_name() or a.teacher.username,
+        'title': a.title,
+        'content': a.content,
+        'attachment_name': a.attachment_name,
+        'attachment_data': a.attachment_data,
+        'expires_at': a.expires_at.isoformat() if a.expires_at else None,
+        'is_pinned': a.is_pinned,
+        'viewed': a.id in read_ids,
+        'created_at': a.created_at.isoformat(),
+    } for a in ann_qs]
+
+    # Shared Classroom Resources
+    shared_res = IndependentResourceItem.objects.filter(
+        classroom_id__in=classroom_ids,
+        is_shared=True
+    ).select_related('classroom', 'folder').order_by('-created_at')[:30]
+    resources_data = [{
+        'id': r.id,
+        'classroom_name': r.classroom.name if r.classroom else '',
+        'folder_name': r.folder.name if r.folder else 'General',
+        'title': r.title,
+        'resource_type': r.resource_type,
+        'subject': r.subject,
+        'description': r.description,
+        'file_name': r.file_name,
+        'file_data': r.file_data,
+        'file_url': r.file_url,
+        'created_at': r.created_at.isoformat(),
+    } for r in shared_res]
 
     # Study Buddies
     buddies = IndependentStudyBuddyPair.objects.filter(
@@ -1714,7 +2352,10 @@ def independent_student_dashboard(request):
         'recent_grades': grades_data,
         'attendance_rate': att_rate,
         'stickers': stickers_data,
-        'study_buddies': buddies_data
+        'study_buddies': buddies_data,
+        'upcoming_tests': tests_data,
+        'announcements': announcements_data,
+        'shared_resources': resources_data,
     })
 
 
@@ -1859,3 +2500,891 @@ def independent_parent_link_child(request):
         'student_name': student_user.get_full_name() or student_user.username,
         'linked_classes_count': len(enrollments)
     })
+
+
+# ============================================================================
+# 14. TEST & EXAMINATION SCHEDULER (UNIFIED ACROSS TEACHER'S CLASSROOMS)
+# ============================================================================
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def independent_test_scheduler(request):
+    """
+    Unified Test & Examination Scheduler across all classrooms of an independent teacher.
+    Returns upcoming tests, completed history, and same-day clash dates.
+    """
+    user = request.user
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can access the test scheduler.")
+
+    classrooms = IndependentClassroom.objects.filter(teacher=user, archived=False)
+    assessments = IndependentAssessment.objects.filter(
+        classroom__in=classrooms
+    ).select_related('classroom').order_by('date', 'start_time')
+
+    today = timezone.localdate()
+    date_counts = {}
+    items = []
+    for a in assessments:
+        d_str = a.date.isoformat()
+        date_counts[d_str] = date_counts.get(d_str, 0) + 1
+        recorded_count = a.grades.filter(score__isnull=False).count()
+        avg_score = a.grades.filter(score__isnull=False).aggregate(Avg('score'))['score__avg']
+        items.append({
+            'id': a.id,
+            'classroom_id': a.classroom_id,
+            'classroom_name': a.classroom.name,
+            'title': a.title,
+            'assessment_type': a.assessment_type,
+            'subject': a.subject or a.classroom.subject,
+            'chapter': a.chapter,
+            'syllabus_coverage': a.syllabus_coverage,
+            'date': d_str,
+            'start_time': a.start_time,
+            'duration_minutes': a.duration_minutes,
+            'max_marks': str(a.max_marks),
+            'published': a.published,
+            'notify_students': a.notify_students,
+            'is_completed': a.date < today,
+            'graded_count': recorded_count,
+            'class_average': round(float(avg_score), 1) if avg_score is not None else None,
+        })
+
+    clash_dates = [d for d, cnt in date_counts.items() if cnt > 1]
+    return Response({
+        'upcoming': [it for it in items if not it['is_completed']],
+        'history': sorted([it for it in items if it['is_completed']], key=lambda x: x['date'], reverse=True),
+        'clash_dates': clash_dates,
+        'date_counts': date_counts,
+    })
+
+
+# ============================================================================
+# 15. PARENT MEETING MANAGER (TEACHER & PARENT SLOTS)
+# ============================================================================
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_meetings_list_create(request):
+    """
+    GET: List all parent-teacher meeting slots created by this teacher.
+    POST: Create a single slot or batch of sequential time slots on a date.
+    """
+    user = request.user
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can manage parent meeting schedules.")
+
+    if request.method == 'GET':
+        qs = IndependentParentMeetingSlot.objects.filter(teacher=user).select_related('classroom', 'student_user', 'booked_by_parent').order_by('date', 'start_time')
+        classroom_id = request.query_params.get('classroom_id')
+        if classroom_id:
+            qs = qs.filter(classroom_id=int(classroom_id))
+        status_filter = request.query_params.get('status')
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+
+        return Response([{
+            'id': m.id,
+            'classroom_id': m.classroom_id,
+            'classroom_name': m.classroom.name if m.classroom else 'All Classes',
+            'title': m.title,
+            'date': m.date.isoformat(),
+            'start_time': m.start_time,
+            'end_time': m.end_time,
+            'meeting_mode': m.meeting_mode,
+            'location_or_link': m.location_or_link,
+            'status': m.status,
+            'student_user_id': m.student_user_id,
+            'student_name': (m.student_user.get_full_name() or m.student_user.username) if m.student_user else '',
+            'parent_name': m.parent_name or ((m.booked_by_parent.get_full_name() or m.booked_by_parent.username) if m.booked_by_parent else ''),
+            'parent_phone': m.parent_phone,
+            'attendance_status': m.attendance_status,
+            'meeting_notes': m.meeting_notes,
+            'improvement_targets': m.improvement_targets,
+            'follow_up_date': m.follow_up_date.isoformat() if m.follow_up_date else None,
+        } for m in qs])
+
+    data = request.data
+    date_str = data.get('date') or timezone.localdate().isoformat()
+    try:
+        m_date = datetime.strptime(str(date_str).strip(), '%Y-%m-%d').date()
+    except ValueError:
+        raise APIValidationError({'date': 'Valid date YYYY-MM-DD is required.'})
+
+    classroom = None
+    if data.get('classroom_id'):
+        classroom = IndependentClassroom.objects.filter(pk=data['classroom_id'], teacher=user).first()
+
+    title = str(data.get('title', 'Parent-Teacher Progress Review')).strip() or 'Parent-Teacher Progress Review'
+    meeting_mode = str(data.get('meeting_mode', 'online')).strip()
+    location_or_link = str(data.get('location_or_link', '')).strip()
+
+    # Optional batch slots: slots: [{start_time, end_time}] or single start_time/end_time
+    raw_slots = data.get('slots')
+    if not isinstance(raw_slots, list) or not raw_slots:
+        start_time = str(data.get('start_time', '16:00')).strip()
+        end_time = str(data.get('end_time', '16:20')).strip()
+        raw_slots = [{'start_time': start_time, 'end_time': end_time}]
+
+    created = []
+    for s in raw_slots:
+        st = str(s.get('start_time', '')).strip()
+        et = str(s.get('end_time', '')).strip()
+        if not st or not et:
+            continue
+        student_user = None
+        parent_name = str(data.get('parent_name', '')).strip()
+        parent_phone = str(data.get('parent_phone', '')).strip()
+        slot_status = 'available'
+        if data.get('student_user_id'):
+            student_user = User.objects.filter(pk=data['student_user_id']).first()
+            if student_user:
+                slot_status = 'booked'
+                enr = IndependentEnrollment.objects.filter(student_user=student_user, classroom__teacher=user).first()
+                if enr and not parent_name:
+                    parent_name = enr.guardian_name or f"Parent of {enr.student_name}"
+                    parent_phone = parent_phone or enr.guardian_phone
+        slot = IndependentParentMeetingSlot.objects.create(
+            teacher=user,
+            classroom=classroom,
+            title=title,
+            date=m_date,
+            start_time=st,
+            end_time=et,
+            meeting_mode=meeting_mode,
+            location_or_link=location_or_link,
+            status=slot_status,
+            student_user=student_user,
+            parent_name=parent_name,
+            parent_phone=parent_phone,
+        )
+        created.append({'id': slot.id, 'date': slot.date.isoformat(), 'start_time': slot.start_time, 'end_time': slot.end_time, 'status': slot.status})
+
+    return Response({'created': created, 'count': len(created)}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_meeting_detail(request, slot_id):
+    """
+    PATCH: Update meeting attendance, notes, agreed improvement targets, follow-up date, or status.
+    DELETE: Remove slot.
+    """
+    slot = IndependentParentMeetingSlot.objects.filter(pk=slot_id).first()
+    if not slot:
+        raise Http404("Meeting slot not found.")
+    if slot.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the teacher can manage this meeting slot.")
+
+    if request.method == 'DELETE':
+        slot.delete()
+        return Response({'ok': True})
+
+    data = request.data
+    for field in ('title', 'meeting_mode', 'location_or_link', 'status', 'attendance_status', 'meeting_notes', 'improvement_targets', 'parent_name', 'parent_phone'):
+        if field in data:
+            setattr(slot, field, str(data[field]).strip())
+
+    if 'follow_up_date' in data:
+        f_str = str(data.get('follow_up_date') or '').strip()
+        if f_str:
+            try:
+                slot.follow_up_date = datetime.strptime(f_str, '%Y-%m-%d').date()
+            except ValueError:
+                pass
+        else:
+            slot.follow_up_date = None
+
+    slot.save()
+    return Response({'ok': True, 'id': slot.id, 'status': slot.status, 'attendance_status': slot.attendance_status})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def independent_parent_meetings(request):
+    """
+    Parent endpoint: view available meeting slots from their linked children's independent teachers
+    plus all booked/completed meetings with notes & improvement targets.
+    """
+    user = request.user
+    if user.role != 'parent' and not user.is_superuser:
+        raise PermissionDenied("Only parents can access parent meeting bookings.")
+
+    enrollments = IndependentEnrollment.objects.filter(
+        Q(guardian_user=user) | Q(guardian_phone=user.username.replace('parent_', ''))
+    ).select_related('classroom', 'classroom__teacher', 'student_user')
+
+    teacher_ids = list({e.classroom.teacher_id for e in enrollments})
+    classroom_ids = list({e.classroom_id for e in enrollments})
+    child_ids = list({e.student_user_id for e in enrollments})
+
+    available_slots = IndependentParentMeetingSlot.objects.filter(
+        teacher_id__in=teacher_ids,
+        status='available',
+        date__gte=timezone.localdate()
+    ).filter(Q(classroom_id__in=classroom_ids) | Q(classroom__isnull=True)).select_related('teacher', 'classroom').order_by('date', 'start_time')
+
+    my_meetings = IndependentParentMeetingSlot.objects.filter(
+        Q(booked_by_parent=user) | Q(student_user_id__in=child_ids)
+    ).exclude(status='available').select_related('teacher', 'classroom', 'student_user').order_by('-date', '-start_time')
+
+    def _ser(m):
+        return {
+            'id': m.id,
+            'teacher_name': m.teacher.get_full_name() or m.teacher.username,
+            'classroom_name': m.classroom.name if m.classroom else 'All Classes',
+            'title': m.title,
+            'date': m.date.isoformat(),
+            'start_time': m.start_time,
+            'end_time': m.end_time,
+            'meeting_mode': m.meeting_mode,
+            'location_or_link': m.location_or_link,
+            'status': m.status,
+            'student_user_id': m.student_user_id,
+            'student_name': (m.student_user.get_full_name() or m.student_user.username) if m.student_user else '',
+            'attendance_status': m.attendance_status,
+            'meeting_notes': m.meeting_notes,
+            'improvement_targets': m.improvement_targets,
+            'follow_up_date': m.follow_up_date.isoformat() if m.follow_up_date else None,
+        }
+
+    return Response({
+        'available_slots': [_ser(s) for s in available_slots],
+        'my_meetings': [_ser(m) for m in my_meetings],
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def independent_parent_book_meeting(request, slot_id):
+    """Allows a parent to book an available meeting slot for one of their linked children."""
+    user = request.user
+    if user.role != 'parent' and not user.is_superuser:
+        raise PermissionDenied("Only parents can book meeting slots.")
+
+    slot = IndependentParentMeetingSlot.objects.filter(pk=slot_id, status='available').first()
+    if not slot:
+        raise APIValidationError({'detail': 'This meeting slot is no longer available.'})
+
+    student_user_id = request.data.get('student_user_id')
+    enr_qs = IndependentEnrollment.objects.filter(
+        Q(guardian_user=user) | Q(guardian_phone=user.username.replace('parent_', '')),
+        classroom__teacher_id=slot.teacher_id
+    )
+    if student_user_id:
+        enr_qs = enr_qs.filter(student_user_id=int(student_user_id))
+    enr = enr_qs.first()
+    if not enr:
+        raise PermissionDenied("You are not linked to a student in this teacher's class.")
+
+    slot.status = 'booked'
+    slot.booked_by_parent = user
+    slot.student_user_id = enr.student_user_id
+    slot.parent_name = user.get_full_name() or enr.guardian_name or user.username
+    slot.parent_phone = enr.guardian_phone
+    slot.save()
+
+    Notification.objects.create(
+        user=slot.teacher,
+        title=f"PTM Slot Booked: {enr.student_name}"[:180],
+        body=f"{slot.parent_name} booked {slot.date.isoformat()} {slot.start_time}-{slot.end_time}"[:400]
+    )
+
+    return Response({'ok': True, 'slot_id': slot.id, 'status': slot.status})
+
+
+# ============================================================================
+# 16. CLASSROOM RESOURCE LIBRARY (FOLDERS, UPLOADS, PERSONAL/SHARED, REUSE)
+# ============================================================================
+
+@api_view(['GET', 'POST', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_resource_folders(request):
+    """Manage folders in the independent teacher's resource library."""
+    user = request.user
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can manage resource folders.")
+
+    if request.method == 'DELETE':
+        fid = request.query_params.get('id') or request.data.get('id')
+        folder = IndependentResourceFolder.objects.filter(pk=fid, teacher=user).first()
+        if not folder:
+            raise Http404("Folder not found.")
+        folder.delete()
+        return Response({'ok': True})
+
+    if request.method == 'GET':
+        qs = IndependentResourceFolder.objects.filter(teacher=user).select_related('classroom')
+        if request.query_params.get('classroom_id'):
+            qs = qs.filter(classroom_id=int(request.query_params['classroom_id']))
+        return Response([{
+            'id': f.id,
+            'name': f.name,
+            'classroom_id': f.classroom_id,
+            'classroom_name': f.classroom.name if f.classroom else 'Personal Library',
+            'subject': f.subject,
+            'academic_year': f.academic_year,
+            'is_shared_with_students': f.is_shared_with_students,
+            'item_count': f.items.count(),
+        } for f in qs])
+
+    data = request.data
+    name = str(data.get('name', '')).strip()
+    if not name:
+        raise APIValidationError({'name': 'Folder name is required.'})
+    classroom = None
+    if data.get('classroom_id'):
+        classroom = IndependentClassroom.objects.filter(pk=data['classroom_id'], teacher=user).first()
+
+    folder = IndependentResourceFolder.objects.create(
+        teacher=user,
+        classroom=classroom,
+        name=name,
+        subject=str(data.get('subject', '')).strip() or (classroom.subject if classroom else ''),
+        academic_year=str(data.get('academic_year', '2025-2026')).strip(),
+        is_shared_with_students=bool(data.get('is_shared_with_students', False)),
+    )
+    return Response({'id': folder.id, 'name': folder.name}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_resources_list_create(request):
+    """
+    GET: List teaching resources (filterable by classroom_id, folder_id, subject, academic_year, scope=personal|shared).
+    POST: Upload/save a document, worksheet, presentation, or link.
+    """
+    user = request.user
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can manage the classroom resource library.")
+
+    if request.method == 'GET':
+        qs = IndependentResourceItem.objects.filter(teacher=user).select_related('classroom', 'folder')
+        if request.query_params.get('classroom_id'):
+            qs = qs.filter(classroom_id=int(request.query_params['classroom_id']))
+        if request.query_params.get('folder_id'):
+            qs = qs.filter(folder_id=int(request.query_params['folder_id']))
+        if request.query_params.get('subject'):
+            qs = qs.filter(subject__icontains=request.query_params['subject'].strip())
+        if request.query_params.get('academic_year'):
+            qs = qs.filter(academic_year=request.query_params['academic_year'].strip())
+        scope = request.query_params.get('scope')
+        if scope == 'shared':
+            qs = qs.filter(is_shared=True)
+        elif scope == 'personal':
+            qs = qs.filter(is_shared=False)
+
+        return Response([{
+            'id': r.id,
+            'classroom_id': r.classroom_id,
+            'classroom_name': r.classroom.name if r.classroom else 'Personal Library',
+            'folder_id': r.folder_id,
+            'folder_name': r.folder.name if r.folder else 'Root',
+            'title': r.title,
+            'resource_type': r.resource_type,
+            'subject': r.subject,
+            'academic_year': r.academic_year,
+            'description': r.description,
+            'file_name': r.file_name,
+            'file_data': r.file_data,
+            'file_url': r.file_url,
+            'is_shared': r.is_shared,
+            'created_at': r.created_at.isoformat(),
+        } for r in qs])
+
+    data = request.data
+    title = str(data.get('title', '')).strip()
+    if not title:
+        raise APIValidationError({'title': 'Resource title is required.'})
+
+    classroom = None
+    if data.get('classroom_id'):
+        classroom = IndependentClassroom.objects.filter(pk=data['classroom_id'], teacher=user).first()
+    folder = None
+    if data.get('folder_id'):
+        folder = IndependentResourceFolder.objects.filter(pk=data['folder_id'], teacher=user).first()
+
+    item = IndependentResourceItem.objects.create(
+        teacher=user,
+        classroom=classroom,
+        folder=folder,
+        title=title,
+        resource_type=str(data.get('resource_type', 'document')).strip(),
+        subject=str(data.get('subject', '')).strip() or (classroom.subject if classroom else ''),
+        academic_year=str(data.get('academic_year', '2025-2026')).strip(),
+        description=str(data.get('description', '')).strip(),
+        file_name=str(data.get('file_name', '')).strip(),
+        file_data=str(data.get('file_data', '')).strip(),
+        file_url=str(data.get('file_url', '')).strip(),
+        is_shared=bool(data.get('is_shared', False)),
+    )
+    return Response({'id': item.id, 'title': item.title, 'is_shared': item.is_shared}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_resource_detail(request, resource_id):
+    """Toggle personal/shared, move folder/class, or delete resource."""
+    item = IndependentResourceItem.objects.filter(pk=resource_id, teacher=request.user).first()
+    if not item:
+        raise Http404("Resource not found.")
+    if request.method == 'DELETE':
+        item.delete()
+        return Response({'ok': True})
+
+    data = request.data
+    if 'is_shared' in data:
+        item.is_shared = bool(data['is_shared'])
+    if 'classroom_id' in data:
+        item.classroom = IndependentClassroom.objects.filter(pk=data['classroom_id'], teacher=request.user).first() if data['classroom_id'] else None
+    if 'folder_id' in data:
+        item.folder = IndependentResourceFolder.objects.filter(pk=data['folder_id'], teacher=request.user).first() if data['folder_id'] else None
+    for f in ('title', 'subject', 'academic_year', 'description', 'resource_type'):
+        if f in data:
+            setattr(item, f, str(data[f]).strip())
+    item.save()
+    return Response({'ok': True, 'is_shared': item.is_shared})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def independent_resource_clone(request, resource_id):
+    """Reuse a teaching resource into a target classroom and/or academic year."""
+    src = IndependentResourceItem.objects.filter(pk=resource_id, teacher=request.user).first()
+    if not src:
+        raise Http404("Resource not found.")
+
+    target_classroom = None
+    if request.data.get('classroom_id'):
+        target_classroom = IndependentClassroom.objects.filter(pk=request.data['classroom_id'], teacher=request.user).first()
+    target_year = str(request.data.get('academic_year') or src.academic_year).strip()
+
+    cloned = IndependentResourceItem.objects.create(
+        teacher=request.user,
+        classroom=target_classroom,
+        folder=None,
+        title=src.title,
+        resource_type=src.resource_type,
+        subject=src.subject,
+        academic_year=target_year,
+        description=src.description,
+        file_name=src.file_name,
+        file_data=src.file_data,
+        file_url=src.file_url,
+        is_shared=bool(request.data.get('is_shared', src.is_shared)),
+    )
+    return Response({'ok': True, 'id': cloned.id, 'title': cloned.title}, status=status.HTTP_201_CREATED)
+
+
+# ============================================================================
+# 17. CLASS ANNOUNCEMENTS & NOTICEBOARD (EXPIRY + VIEW TRACKING)
+# ============================================================================
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_announcements_list_create(request):
+    """
+    GET: List announcements for teacher (with read receipts) or enrolled student.
+    POST: Publish announcement with optional attachment, expiry date, and class targeting.
+    """
+    user = request.user
+    today = timezone.localdate()
+
+    if request.method == 'GET':
+        if user.role == 'teacher' or user.is_superuser:
+            qs = IndependentAnnouncement.objects.filter(teacher=user).select_related('classroom').prefetch_related('reads__student_user')
+            if request.query_params.get('classroom_id'):
+                cid = int(request.query_params['classroom_id'])
+                qs = qs.filter(Q(classroom_id=cid) | Q(classroom__isnull=True))
+
+            res = []
+            for a in qs:
+                reads = list(a.reads.all())
+                if a.classroom_id:
+                    target_total = a.classroom.enrollments.filter(status='active').count()
+                else:
+                    target_total = IndependentEnrollment.objects.filter(classroom__teacher=user, status='active').values('student_user_id').distinct().count()
+                res.append({
+                    'id': a.id,
+                    'classroom_id': a.classroom_id,
+                    'classroom_name': a.classroom.name if a.classroom else 'All My Classes',
+                    'title': a.title,
+                    'content': a.content,
+                    'attachment_name': a.attachment_name,
+                    'attachment_data': a.attachment_data,
+                    'expires_at': a.expires_at.isoformat() if a.expires_at else None,
+                    'is_expired': bool(a.expires_at and a.expires_at < today),
+                    'is_pinned': a.is_pinned,
+                    'viewed_count': len(reads),
+                    'target_total': target_total,
+                    'viewed_students': [{
+                        'student_user_id': r.student_user_id,
+                        'student_name': r.student_user.get_full_name() or r.student_user.username,
+                        'viewed_at': r.viewed_at.isoformat(),
+                    } for r in reads],
+                    'created_at': a.created_at.isoformat(),
+                })
+            return Response(res)
+
+        # Student read view
+        enrollments = IndependentEnrollment.objects.filter(student_user=user, status='active').select_related('classroom')
+        cids = [e.classroom_id for e in enrollments]
+        tids = list({e.classroom.teacher_id for e in enrollments})
+        qs = IndependentAnnouncement.objects.filter(
+            Q(classroom_id__in=cids) | Q(classroom__isnull=True, teacher_id__in=tids)
+        ).filter(Q(expires_at__isnull=True) | Q(expires_at__gte=today)).select_related('classroom', 'teacher')
+        read_ids = set(IndependentAnnouncementRead.objects.filter(student_user=user).values_list('announcement_id', flat=True))
+        return Response([{
+            'id': a.id,
+            'classroom_name': a.classroom.name if a.classroom else 'All Classes',
+            'teacher_name': a.teacher.get_full_name() or a.teacher.username,
+            'title': a.title,
+            'content': a.content,
+            'attachment_name': a.attachment_name,
+            'attachment_data': a.attachment_data,
+            'expires_at': a.expires_at.isoformat() if a.expires_at else None,
+            'is_pinned': a.is_pinned,
+            'viewed': a.id in read_ids,
+            'created_at': a.created_at.isoformat(),
+        } for a in qs])
+
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can publish announcements.")
+
+    data = request.data
+    title = str(data.get('title', '')).strip()
+    content = str(data.get('content', '')).strip()
+    if not title or not content:
+        raise APIValidationError({'detail': 'Announcement title and content are required.'})
+
+    classroom = None
+    if data.get('classroom_id'):
+        classroom = IndependentClassroom.objects.filter(pk=data['classroom_id'], teacher=user).first()
+
+    expires_at = None
+    if data.get('expires_at'):
+        try:
+            expires_at = datetime.strptime(str(data['expires_at']).strip(), '%Y-%m-%d').date()
+        except ValueError:
+            pass
+
+    ann = IndependentAnnouncement.objects.create(
+        teacher=user,
+        classroom=classroom,
+        title=title,
+        content=content,
+        attachment_name=str(data.get('attachment_name', '')).strip(),
+        attachment_data=str(data.get('attachment_data', '')).strip(),
+        expires_at=expires_at,
+        is_pinned=bool(data.get('is_pinned', False)),
+    )
+
+    if classroom:
+        target_sids = list(classroom.enrollments.filter(status='active').values_list('student_user_id', flat=True))
+    else:
+        target_sids = list(IndependentEnrollment.objects.filter(classroom__teacher=user, status='active').values_list('student_user_id', flat=True).distinct())
+
+    if target_sids:
+        Notification.objects.bulk_create([
+            Notification(
+                user_id=sid,
+                title=f"Notice: {ann.title}"[:180],
+                body=ann.content[:400]
+            ) for sid in target_sids
+        ])
+
+    return Response({'id': ann.id, 'title': ann.title}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_announcement_detail(request, announcement_id):
+    """Pin/unpin, update, or delete an announcement."""
+    ann = IndependentAnnouncement.objects.filter(pk=announcement_id, teacher=request.user).first()
+    if not ann:
+        raise Http404("Announcement not found.")
+    if request.method == 'DELETE':
+        ann.delete()
+        return Response({'ok': True})
+    if 'is_pinned' in request.data:
+        ann.is_pinned = bool(request.data['is_pinned'])
+    ann.save()
+    return Response({'ok': True, 'is_pinned': ann.is_pinned})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def independent_announcement_mark_viewed(request, announcement_id):
+    """Record that the student has viewed an announcement."""
+    ann = IndependentAnnouncement.objects.filter(pk=announcement_id).first()
+    if not ann:
+        raise Http404("Announcement not found.")
+    IndependentAnnouncementRead.objects.get_or_create(announcement=ann, student_user=request.user)
+    return Response({'ok': True})
+
+
+# ============================================================================
+# 18. SEATING ARRANGEMENT MANAGER
+# ============================================================================
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_seating_plans_list_create(request, classroom_id):
+    """List or create seating arrangements for a classroom."""
+    classroom = IndependentClassroom.objects.filter(pk=classroom_id, teacher=request.user).first()
+    if not classroom:
+        raise Http404("Classroom not found.")
+
+    if request.method == 'GET':
+        plans = classroom.seating_plans.all()
+        return Response([{
+            'id': p.id,
+            'name': p.name,
+            'lesson_topic': p.lesson_topic,
+            'rows': p.rows,
+            'cols': p.cols,
+            'layout_json': p.layout_json,
+            'is_active': p.is_active,
+            'updated_at': p.updated_at.isoformat(),
+        } for p in plans])
+
+    data = request.data
+    name = str(data.get('name', 'Default Seating Plan')).strip() or 'Default Seating Plan'
+    rows = max(1, min(12, int(data.get('rows') or 4)))
+    cols = max(1, min(12, int(data.get('cols') or 5)))
+    layout_json = data.get('layout_json') if isinstance(data.get('layout_json'), list) else []
+
+    if bool(data.get('is_active', True)):
+        classroom.seating_plans.update(is_active=False)
+
+    plan = IndependentSeatingPlan.objects.create(
+        classroom=classroom,
+        name=name,
+        lesson_topic=str(data.get('lesson_topic', '')).strip(),
+        rows=rows,
+        cols=cols,
+        layout_json=layout_json,
+        is_active=bool(data.get('is_active', True)),
+    )
+    return Response({
+        'id': plan.id,
+        'name': plan.name,
+        'lesson_topic': plan.lesson_topic,
+        'rows': plan.rows,
+        'cols': plan.cols,
+        'layout_json': plan.layout_json,
+        'is_active': plan.is_active,
+    }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_seating_plan_detail(request, plan_id):
+    """Update layout, rows/cols, active plan, or delete seating plan."""
+    plan = IndependentSeatingPlan.objects.select_related('classroom').filter(pk=plan_id).first()
+    if not plan:
+        raise Http404("Seating plan not found.")
+    if plan.classroom.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the classroom teacher can update seating plans.")
+
+    if request.method == 'DELETE':
+        plan.delete()
+        return Response({'ok': True})
+
+    data = request.data
+    if 'name' in data:
+        plan.name = str(data['name']).strip() or plan.name
+    if 'lesson_topic' in data:
+        plan.lesson_topic = str(data['lesson_topic']).strip()
+    if 'rows' in data:
+        plan.rows = max(1, min(12, int(data['rows'])))
+    if 'cols' in data:
+        plan.cols = max(1, min(12, int(data['cols'])))
+    if 'layout_json' in data and isinstance(data['layout_json'], list):
+        plan.layout_json = data['layout_json']
+    if data.get('is_active'):
+        plan.classroom.seating_plans.exclude(pk=plan.id).update(is_active=False)
+        plan.is_active = True
+    plan.save()
+    return Response({'ok': True, 'id': plan.id})
+
+
+# ============================================================================
+# 19. CLASSROOM GROUP & PROJECT MANAGER
+# ============================================================================
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_groups_list_create(request, classroom_id):
+    """List or create student groups with leaders and member contributions."""
+    classroom = IndependentClassroom.objects.filter(pk=classroom_id).first()
+    if not classroom:
+        raise Http404("Classroom not found.")
+
+    is_teacher = (classroom.teacher_id == request.user.id or request.user.is_superuser)
+    is_student = classroom.enrollments.filter(student_user=request.user, status='active').exists()
+    if not is_teacher and not is_student:
+        raise PermissionDenied("No access to this classroom.")
+
+    if request.method == 'GET':
+        enroll_map = {
+            e.student_user_id: e.student_name
+            for e in classroom.enrollments.filter(status='active')
+        }
+        groups = classroom.student_groups.select_related('leader_user').prefetch_related('projects')
+        return Response([{
+            'id': g.id,
+            'name': g.name,
+            'leader_user_id': g.leader_user_id,
+            'leader_name': (g.leader_user.get_full_name() or g.leader_user.username) if g.leader_user else '',
+            'member_ids': g.member_ids or [],
+            'members': [{'student_user_id': uid, 'student_name': enroll_map.get(uid, f'Student #{uid}')} for uid in (g.member_ids or [])],
+            'contributions_json': g.contributions_json or {},
+            'projects': [{
+                'id': p.id,
+                'title': p.title,
+                'description': p.description,
+                'due_date': p.due_date.isoformat() if p.due_date else None,
+                'progress_percent': p.progress_percent,
+                'status': p.status,
+                'teacher_feedback': p.teacher_feedback,
+            } for p in g.projects.all()],
+        } for g in groups])
+
+    if not is_teacher:
+        raise PermissionDenied("Only the classroom teacher can create groups.")
+
+    data = request.data
+    name = str(data.get('name', '')).strip()
+    if not name:
+        raise APIValidationError({'name': 'Group name is required.'})
+
+    member_ids = [int(x) for x in (data.get('member_ids') or []) if str(x).isdigit()]
+    leader_id = data.get('leader_user_id')
+    if leader_id and int(leader_id) not in member_ids:
+        member_ids.append(int(leader_id))
+
+    group = IndependentStudentGroup.objects.create(
+        classroom=classroom,
+        name=name,
+        leader_user_id=int(leader_id) if leader_id else None,
+        member_ids=member_ids,
+        contributions_json=data.get('contributions_json') if isinstance(data.get('contributions_json'), dict) else {},
+    )
+    return Response({'id': group.id, 'name': group.name}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_group_detail(request, group_id):
+    """Update group members, leader, individual contribution notes, or delete group."""
+    group = IndependentStudentGroup.objects.select_related('classroom').filter(pk=group_id).first()
+    if not group:
+        raise Http404("Group not found.")
+    if group.classroom.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the classroom teacher can update this group.")
+
+    if request.method == 'DELETE':
+        group.delete()
+        return Response({'ok': True})
+
+    data = request.data
+    if 'name' in data:
+        group.name = str(data['name']).strip() or group.name
+    if 'leader_user_id' in data:
+        group.leader_user_id = int(data['leader_user_id']) if data['leader_user_id'] else None
+    if 'member_ids' in data and isinstance(data['member_ids'], list):
+        group.member_ids = [int(x) for x in data['member_ids'] if str(x).isdigit()]
+    if 'contributions_json' in data and isinstance(data['contributions_json'], dict):
+        group.contributions_json = data['contributions_json']
+    group.save()
+    return Response({'ok': True, 'id': group.id})
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_projects_list_create(request, classroom_id):
+    """List or assign projects to student groups in a classroom."""
+    classroom = IndependentClassroom.objects.filter(pk=classroom_id, teacher=request.user).first()
+    if not classroom:
+        raise Http404("Classroom not found.")
+
+    if request.method == 'GET':
+        projects = classroom.group_projects.select_related('group').all()
+        return Response([{
+            'id': p.id,
+            'group_id': p.group_id,
+            'group_name': p.group.name,
+            'title': p.title,
+            'description': p.description,
+            'due_date': p.due_date.isoformat() if p.due_date else None,
+            'progress_percent': p.progress_percent,
+            'status': p.status,
+            'teacher_feedback': p.teacher_feedback,
+        } for p in projects])
+
+    data = request.data
+    group = IndependentStudentGroup.objects.filter(pk=data.get('group_id'), classroom=classroom).first()
+    if not group:
+        raise APIValidationError({'group_id': 'Valid group is required.'})
+    title = str(data.get('title', '')).strip()
+    if not title:
+        raise APIValidationError({'title': 'Project title is required.'})
+
+    due_date = None
+    if data.get('due_date'):
+        try:
+            due_date = datetime.strptime(str(data['due_date']).strip(), '%Y-%m-%d').date()
+        except ValueError:
+            pass
+
+    proj = IndependentGroupProject.objects.create(
+        classroom=classroom,
+        group=group,
+        title=title,
+        description=str(data.get('description', '')).strip(),
+        due_date=due_date,
+        progress_percent=max(0, min(100, int(data.get('progress_percent') or 0))),
+        status=str(data.get('status', 'not_started')).strip(),
+        teacher_feedback=str(data.get('teacher_feedback', '')).strip(),
+    )
+    return Response({'id': proj.id, 'title': proj.title}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_project_detail(request, project_id):
+    """Update project progress, status, teacher feedback, or delete project."""
+    proj = IndependentGroupProject.objects.select_related('classroom').filter(pk=project_id).first()
+    if not proj:
+        raise Http404("Project not found.")
+    if proj.classroom.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the classroom teacher can update projects.")
+
+    if request.method == 'DELETE':
+        proj.delete()
+        return Response({'ok': True})
+
+    data = request.data
+    if 'title' in data:
+        proj.title = str(data['title']).strip() or proj.title
+    if 'description' in data:
+        proj.description = str(data['description']).strip()
+    if 'progress_percent' in data:
+        proj.progress_percent = max(0, min(100, int(data['progress_percent'])))
+    if 'status' in data:
+        proj.status = str(data['status']).strip()
+    if 'teacher_feedback' in data:
+        proj.teacher_feedback = str(data['teacher_feedback']).strip()
+    if 'due_date' in data:
+        d_str = str(data.get('due_date') or '').strip()
+        if d_str:
+            try:
+                proj.due_date = datetime.strptime(d_str, '%Y-%m-%d').date()
+            except ValueError:
+                pass
+        else:
+            proj.due_date = None
+    proj.save()
+    return Response({'ok': True, 'id': proj.id, 'progress_percent': proj.progress_percent, 'status': proj.status})
+

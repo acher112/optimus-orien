@@ -4,9 +4,30 @@ import {
   Award, MessageSquare, DollarSign, Sparkles, Printer, Download,
   Phone, Send, RefreshCw, X, Check, Copy, AlertCircle, FileText,
   SlidersHorizontal, ChevronRight, UserCheck, ShieldAlert, ArrowLeft,
-  Wifi, WifiOff, Star, HelpCircle, Palette
+  Wifi, WifiOff, Star, HelpCircle, Palette, ClipboardList, FolderOpen, Megaphone, Grid, FolderKanban
 } from 'lucide-react';
 import { request, type User } from './api';
+import {
+  HomeworkSubmissionsModal,
+  HomeworkHubView,
+  TestSchedulerView,
+  ParentMeetingManagerView,
+  ResourceLibraryView,
+  AnnouncementsNoticeboardView,
+  readFileAsDataUri,
+} from './independent/TeacherWorkspaceHubs';
+import {
+  BehaviourObservationsTab,
+  SeatingArrangementTab,
+  GroupProjectManagerTab,
+} from './independent/ClassroomAdvancedTabs';
+import {
+  ClassroomOverviewAnalyticsView,
+  ClassProgressMatrixView,
+  HomeworkInsightsView,
+  KnowledgeGapsAndTopicsView,
+  WeeklyAndTimelineView,
+} from './independent/TeacherVisualAnalytics';
 
 interface Props {
   user: User;
@@ -15,12 +36,20 @@ interface Props {
 }
 
 export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onNavigate }) => {
-  // Main view state: 'classrooms' | 'classroom_detail' | 'tutor_profile' | 'billing'
-  const [view, setView] = useState<'classrooms' | 'classroom_detail' | 'tutor_profile' | 'billing'>('classrooms');
+  // Main view state
+  const [view, setView] = useState<
+    'classrooms' | 'classroom_detail' | 'homework_hub' | 'test_scheduler' |
+    'meetings' | 'resources' | 'announcements' | 'tutor_profile' | 'billing'
+  >('classrooms');
   const [classrooms, setClassrooms] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedClassroom, setSelectedClassroom] = useState<any>(null);
-  const [classTab, setClassTab] = useState<'students' | 'attendance' | 'assessments' | 'analytics' | 'homework' | 'discussions' | 'stickers' | 'worksheets'>('students');
+  const [classTab, setClassTab] = useState<
+    'analytics' | 'progress_grid' | 'homework_insights' | 'gaps' | 'weekly' |
+    'students' | 'attendance' | 'assessments' | 'homework' |
+    'discussions' | 'stickers' | 'seating' | 'groups' | 'worksheets'
+  >('analytics');
+  const [activeHomeworkId, setActiveHomeworkId] = useState<number | null>(null);
 
   // Modals
   const [showCreateClassModal, setShowCreateClassModal] = useState(false);
@@ -103,18 +132,23 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
     }
   };
 
-  // Fetch Classrooms
+  // Fetch Classrooms (and auto-open first classroom into visual dashboard if none selected)
   const fetchClassrooms = useCallback(async () => {
     try {
       setLoading(true);
       const res: any = await request('independent/classrooms/');
-      setClassrooms(res || []);
+      const list = res || [];
+      setClassrooms(list);
+      if (list.length > 0 && !selectedClassroom) {
+        setSelectedClassroom(list[0]);
+        setView('classroom_detail');
+      }
     } catch (err: any) {
       notify(err?.message || 'Failed to load independent classrooms.');
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [notify, selectedClassroom]);
 
   useEffect(() => {
     fetchClassrooms();
@@ -133,7 +167,18 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   // Fetch Classroom Sub-Tabs
   const fetchTabContent = useCallback(async (clsId: number, tab: string) => {
     try {
-      if (tab === 'students') {
+      if (['analytics', 'progress_grid', 'homework_insights', 'gaps', 'weekly'].includes(tab)) {
+        const [aRes, asmtRes, hwRes, stRes]: any = await Promise.all([
+          request(`independent/classrooms/${clsId}/analytics/`),
+          request(`independent/classrooms/${clsId}/assessments/`),
+          request(`independent/classrooms/${clsId}/homework/`),
+          request(`independent/classrooms/${clsId}/students/`),
+        ]);
+        setAnalyticsData(aRes);
+        setAssessmentsList(asmtRes || []);
+        setHomeworkList(hwRes || []);
+        setStudentsList(stRes || []);
+      } else if (tab === 'students') {
         const res: any = await request(`independent/classrooms/${clsId}/students/`);
         setStudentsList(res || []);
       } else if (tab === 'attendance') {
@@ -145,9 +190,6 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
         if (res && res.length > 0 && !activeAssessment) {
           loadGradesGrid(res[0].id);
         }
-      } else if (tab === 'analytics') {
-        const res: any = await request(`independent/classrooms/${clsId}/analytics/`);
-        setAnalyticsData(res);
       } else if (tab === 'homework') {
         const res: any = await request(`independent/classrooms/${clsId}/homework/`);
         setHomeworkList(res || []);
@@ -371,6 +413,44 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           </div>
         </div>
 
+        {/* Teacher Pro Workspace Tool Switcher */}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {[
+            { id: 'classrooms', label: 'My Classrooms', icon: BookOpen },
+            { id: 'homework_hub', label: 'Homework Manager', icon: ClipboardList },
+            { id: 'test_scheduler', label: 'Test & Exam Scheduler', icon: Calendar },
+            { id: 'meetings', label: 'Parent Meetings', icon: Users },
+            { id: 'resources', label: 'Resource Library', icon: FolderOpen },
+            { id: 'announcements', label: 'Announcements', icon: Megaphone },
+          ].map(item => {
+            const Icon = item.icon;
+            const active = view === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setView(item.id as any)}
+                style={{
+                  background: active ? 'var(--brand-primary, #4f46e5)' : '#ffffff',
+                  color: active ? 'var(--brand-primary-contrast, #ffffff)' : 'var(--portal-text-color, #334155)',
+                  border: '1px solid',
+                  borderColor: active ? 'var(--brand-primary, #4f46e5)' : '#e2e8f0',
+                  borderRadius: 10,
+                  padding: '9px 15px',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  boxShadow: active ? '0 4px 12px var(--brand-primary-glow, rgba(79, 70, 229, 0.2))' : 'none',
+                }}
+              >
+                <Icon size={15} /> {item.label}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Classroom Grid */}
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -412,7 +492,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               {classrooms.map(c => (
                 <div
                   key={c.id}
-                  onClick={() => { setSelectedClassroom(c); setView('classroom_detail'); setClassTab('students'); fetchClassroomDetail(c.id); }}
+                  onClick={() => { setSelectedClassroom(c); setView('classroom_detail'); setClassTab('analytics'); fetchClassroomDetail(c.id); }}
                   style={{
                     background: '#ffffff',
                     border: '1px solid #e2e8f0',
@@ -482,81 +562,192 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   }
 
   // --------------------------------------------------------------------------
-  // RENDER: CLASSROOM DETAIL WORKSPACE
+  // RENDER: TEACHER PRO WORKSPACE HUBS (HOMEWORK / TESTS / MEETINGS / RESOURCES / NOTICES)
   // --------------------------------------------------------------------------
-  if (view === 'classroom_detail' && selectedClassroom) {
+  if (['homework_hub', 'test_scheduler', 'meetings', 'resources', 'announcements'].includes(view)) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingBottom: 40 }}>
-        {/* Back navigation and title */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <button
-            onClick={() => { setView('classrooms'); setSelectedClassroom(null); }}
+            onClick={() => setView('classrooms')}
             style={{ background: 'none', border: 'none', color: '#475569', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
           >
-            <ArrowLeft size={16} /> Back to Classrooms
+            <ArrowLeft size={16} /> Back to My Classrooms
           </button>
 
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button
-              onClick={() => setShowEnrolModal(true)}
-              style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              <Plus size={15} /> Enrol Student
-            </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {[
+              { id: 'homework_hub', label: 'Homework Manager', icon: ClipboardList },
+              { id: 'test_scheduler', label: 'Test Scheduler', icon: Calendar },
+              { id: 'meetings', label: 'Parent Meetings', icon: Users },
+              { id: 'resources', label: 'Resource Library', icon: FolderOpen },
+              { id: 'announcements', label: 'Announcements', icon: Megaphone },
+            ].map(item => {
+              const Icon = item.icon;
+              const active = view === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setView(item.id as any)}
+                  style={{
+                    background: active ? 'var(--brand-primary, #4f46e5)' : '#ffffff',
+                    color: active ? 'var(--brand-primary-contrast, #ffffff)' : '#475569',
+                    border: '1px solid',
+                    borderColor: active ? 'var(--brand-primary, #4f46e5)' : '#e2e8f0',
+                    borderRadius: 9,
+                    padding: '7px 13px',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <Icon size={14} /> {item.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Classroom Header Banner */}
+        {view === 'homework_hub' && <HomeworkHubView classrooms={classrooms} notify={notify} />}
+        {view === 'test_scheduler' && <TestSchedulerView classrooms={classrooms} notify={notify} />}
+        {view === 'meetings' && <ParentMeetingManagerView classrooms={classrooms} notify={notify} />}
+        {view === 'resources' && <ResourceLibraryView classrooms={classrooms} notify={notify} />}
+        {view === 'announcements' && <AnnouncementsNoticeboardView classrooms={classrooms} notify={notify} />}
+      </div>
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // RENDER: CLASSROOM DETAIL WORKSPACE (Visual Analytics + Classroom Ops)
+  // --------------------------------------------------------------------------
+  if (view === 'classroom_detail' && selectedClassroom) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingBottom: 40 }}>
+        {/* Clean Top Classroom Bar (Matches Reference Screenshots 2, 3, 4, 6, 11) */}
         <div style={{
           background: '#ffffff',
           border: '1px solid #e2e8f0',
           borderRadius: 16,
-          padding: '20px 24px',
+          padding: '14px 20px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: 16,
-          boxShadow: '0 2px 4px rgba(0,0,0,0.02)'
+          gap: 12,
+          boxShadow: '0 2px 6px rgba(15, 23, 42, 0.03)'
         }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-              <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--brand-primary, #4f46e5)', background: 'var(--brand-primary-light, #e0e7ff)', padding: '3px 8px', borderRadius: 6 }}>
-                CODE: {selectedClassroom.code}
-              </span>
-              <span style={{ fontSize: 12, color: '#64748b' }}>{selectedClassroom.curriculum || 'Standard'} · {selectedClassroom.academic_year}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              onClick={() => { setView('classrooms'); setSelectedClassroom(null); }}
+              style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 9, padding: '7px 12px', color: '#475569', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <ArrowLeft size={14} /> All Classes ({classrooms.length})
+            </button>
+
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 10, padding: '4px 10px' }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Class:</span>
+              <select
+                value={selectedClassroom.id}
+                onChange={e => {
+                  const found = classrooms.find(c => String(c.id) === e.target.value);
+                  if (found) {
+                    setSelectedClassroom(found);
+                    setActiveAssessment(null);
+                    fetchClassroomDetail(found.id);
+                  }
+                }}
+                style={{ border: 'none', background: 'transparent', fontSize: 13.5, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)', cursor: 'pointer', outline: 'none' }}
+              >
+                {classrooms.map(c => (
+                  <option key={c.id} value={c.id}>{c.name} ({c.subject})</option>
+                ))}
+              </select>
             </div>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
-              {selectedClassroom.name}
-            </h1>
-            <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>
-              {selectedClassroom.subject} · {selectedClassroom.grade || 'All Grades'} {selectedClassroom.schedule ? `· ${selectedClassroom.schedule}` : ''}
-            </div>
+
+            <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--brand-primary, #4f46e5)', background: 'var(--brand-primary-light, #eef2ff)', padding: '5px 10px', borderRadius: 8 }}>
+              CODE: {selectedClassroom.code}
+            </span>
           </div>
 
-          <div style={{ display: 'flex', gap: 20 }}>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a' }}>{selectedClassroom.student_count || studentsList.length}</div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>STUDENTS</div>
-            </div>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#4f46e5' }}>{selectedClassroom.capacity}</div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>CAPACITY</div>
-            </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {onNavigate && (
+              <button
+                onClick={() => onNavigate('Theme & Colors')}
+                style={{ background: '#ffffff', border: '1px solid #cbd5e1', color: '#334155', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                <Palette size={14} /> Theme &amp; Colors
+              </button>
+            )}
+            <button
+              onClick={() => { setView('tutor_profile'); fetchTutorProfile(); }}
+              style={{ background: '#ffffff', border: '1px solid #cbd5e1', color: '#334155', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <Award size={14} /> Profile
+            </button>
+            <button
+              onClick={() => { setView('billing'); fetchBilling(); }}
+              style={{ background: '#ffffff', border: '1px solid #cbd5e1', color: '#334155', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <DollarSign size={14} /> Billing
+            </button>
+            <button
+              onClick={() => setShowCreateClassModal(true)}
+              style={{ background: '#10b981', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 13px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <Plus size={14} /> New Class
+            </button>
+            <button
+              onClick={() => setShowEnrolModal(true)}
+              style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <Plus size={14} /> Enrol Student
+            </button>
           </div>
         </div>
 
-        {/* Classroom Tabs Navigation */}
+        {/* Cross-Classroom Teacher Pro Hub Shortcuts */}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', marginRight: 4 }}>Workspace Tools:</span>
+          {[
+            { id: 'homework_hub', label: 'Homework Hub', icon: ClipboardList },
+            { id: 'test_scheduler', label: 'Test Scheduler', icon: Calendar },
+            { id: 'meetings', label: 'Parent Meetings', icon: Users },
+            { id: 'resources', label: 'Resource Library', icon: FolderOpen },
+            { id: 'announcements', label: 'Announcements', icon: Megaphone },
+          ].map(hub => {
+            const Icon = hub.icon;
+            return (
+              <button
+                key={hub.id}
+                onClick={() => setView(hub.id as any)}
+                style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 999, padding: '5px 12px', fontSize: 12, fontWeight: 700, color: '#334155', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                <Icon size={13} /> {hub.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Classroom Tabs Navigation (Screenshot-Matched Visual Tabs + Operations Tabs) */}
         <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #e2e8f0', paddingBottom: 2, overflowX: 'auto' }}>
           {[
-            { id: 'students', label: 'Students & Roster', icon: Users },
-            { id: 'attendance', label: 'Attendance Register', icon: Calendar },
-            { id: 'assessments', label: 'Assessments & Marks', icon: Award },
-            { id: 'analytics', label: 'Class Analytics & Warnings', icon: ShieldAlert },
-            { id: 'homework', label: 'Homework', icon: FileText },
-            { id: 'discussions', label: 'Doubt Board & Forum', icon: MessageSquare },
-            { id: 'stickers', label: 'Stickers & Praise', icon: Star },
-            { id: 'worksheets', label: 'Remedial Worksheets', icon: Sparkles }
+            { id: 'analytics', label: 'Overview & Analytics', icon: Sparkles },
+            { id: 'progress_grid', label: 'Class Progress Grid', icon: Grid },
+            { id: 'homework_insights', label: 'Homework Insights', icon: ClipboardList },
+            { id: 'gaps', label: 'Knowledge Gaps', icon: ShieldAlert },
+            { id: 'weekly', label: 'Weekly & Timeline', icon: Clock },
+            { id: 'students', label: 'Students', icon: Users },
+            { id: 'attendance', label: 'Attendance', icon: Calendar },
+            { id: 'assessments', label: 'Tests & Marks', icon: Award },
+            { id: 'homework', label: 'Homework List', icon: FileText },
+            { id: 'stickers', label: 'Behaviour & Notes', icon: Star },
+            { id: 'seating', label: 'Seating Plan', icon: Grid },
+            { id: 'groups', label: 'Groups & Projects', icon: FolderKanban },
+            { id: 'discussions', label: 'Doubt Board', icon: MessageSquare },
+            { id: 'worksheets', label: 'Worksheets', icon: BookOpen },
           ].map(t => {
             const Icon = t.icon;
             const active = classTab === t.id;
@@ -566,23 +757,23 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                 onClick={() => setClassTab(t.id as any)}
                 style={{
                   background: active ? '#ffffff' : 'transparent',
-                  color: active ? '#4f46e5' : '#64748b',
+                  color: active ? 'var(--brand-primary, #4f46e5)' : '#64748b',
                   border: '1px solid',
                   borderColor: active ? '#e2e8f0' : 'transparent',
                   borderBottomColor: active ? '#ffffff' : 'transparent',
                   borderRadius: '8px 8px 0 0',
-                  padding: '9px 16px',
-                  fontSize: 13,
+                  padding: '9px 14px',
+                  fontSize: 12.5,
                   fontWeight: active ? 800 : 600,
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: 8,
+                  gap: 7,
                   marginBottom: -1,
                   whiteSpace: 'nowrap'
                 }}
               >
-                <Icon size={15} /> {t.label}
+                <Icon size={14} /> {t.label}
               </button>
             );
           })}
@@ -933,69 +1124,54 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           </div>
         )}
 
-        {/* Tab 4: Analytics & Early-Warning Engine */}
-        {classTab === 'analytics' && analyticsData && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            {/* Top Metric Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
-              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '16px 20px' }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Class Average</div>
-                <div style={{ fontSize: 26, fontWeight: 800, color: '#4f46e5', marginTop: 4 }}>
-                  {analyticsData.class_average !== null ? `${analyticsData.class_average}%` : '—'}
-                </div>
-              </div>
-              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '16px 20px' }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Median Score</div>
-                <div style={{ fontSize: 26, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>
-                  {analyticsData.median_score !== null ? `${analyticsData.median_score}%` : '—'}
-                </div>
-              </div>
-              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '16px 20px' }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Grade Distribution</div>
-                <div style={{ display: 'flex', gap: 8, marginTop: 8, fontSize: 12, fontWeight: 700 }}>
-                  <span style={{ color: '#16a34a' }}>A: {analyticsData.grade_distribution?.A || 0}</span>
-                  <span style={{ color: '#2563eb' }}>B: {analyticsData.grade_distribution?.B || 0}</span>
-                  <span style={{ color: '#d97706' }}>C: {analyticsData.grade_distribution?.C || 0}</span>
-                  <span style={{ color: '#dc2626' }}>D/F: {(analyticsData.grade_distribution?.D || 0) + (analyticsData.grade_distribution?.F || 0)}</span>
-                </div>
-              </div>
-            </div>
+        {/* Tab 4: Visual Overview & Analytics (Images 1, 5, 6, 11, 14) */}
+        {classTab === 'analytics' && (
+          <ClassroomOverviewAnalyticsView
+            classroom={selectedClassroom}
+            analytics={analyticsData}
+            assessments={assessmentsList}
+            homeworks={homeworkList}
+            onOpenTab={(t) => setClassTab(t as any)}
+          />
+        )}
 
-            {/* Early Warning Alerts */}
-            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-                <ShieldAlert size={18} color="#ef4444" />
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-                  Early-Warning Intervention Radar
-                </h3>
-              </div>
+        {/* Tab 4b: Class Progress Grid & Marks Matrix (Images 4, 7, 8, 15) */}
+        {classTab === 'progress_grid' && (
+          <ClassProgressMatrixView
+            classroom={selectedClassroom}
+            analytics={analyticsData}
+            notify={notify}
+            onRefresh={() => fetchTabContent(selectedClassroom.id, 'progress_grid')}
+          />
+        )}
 
-              {analyticsData.early_warnings?.length === 0 ? (
-                <div style={{ padding: 20, textAlign: 'center', color: '#16a34a', background: '#f0fdf4', borderRadius: 8, fontSize: 13, fontWeight: 600 }}>
-                  ✓ All students are progressing on track. No consecutive declines or attendance drop alerts detected.
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {analyticsData.early_warnings.map((w: any) => (
-                    <div key={w.student_id} style={{ background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: 10, padding: 14 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <span style={{ fontWeight: 800, color: '#9f1239', fontSize: 14 }}>{w.student_name}</span>
-                        <span style={{ background: '#ffe4e6', color: '#e11d48', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 800 }}>
-                          {w.risk_level} Risk
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 12, color: '#881337', marginBottom: 6 }}>
-                        <b>Triggers:</b> {w.reasons.join(' · ')}
-                      </div>
-                      <div style={{ fontSize: 12, color: '#4c0519', background: 'rgba(255,255,255,0.7)', padding: '6px 10px', borderRadius: 6 }}>
-                        <b>Suggested Teacher Action:</b> {w.suggested_interventions.join(' · ')}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+        {/* Tab 4c: Nebular-style Homework Insights (Image 3) */}
+        {classTab === 'homework_insights' && (
+          <HomeworkInsightsView
+            classroom={selectedClassroom}
+            analytics={analyticsData}
+            homeworks={homeworkList}
+            onGradeHomework={(hwId) => setActiveHomeworkId(hwId)}
+            onAssignHomework={() => setShowCreateHomeworkModal(true)}
+          />
+        )}
+
+        {/* Tab 4d: Topic Breakdown & Knowledge Gaps (Images 10, 12) */}
+        {classTab === 'gaps' && (
+          <KnowledgeGapsAndTopicsView
+            classroom={selectedClassroom}
+            analytics={analyticsData}
+            notify={notify}
+            onRefresh={() => fetchTabContent(selectedClassroom.id, 'gaps')}
+          />
+        )}
+
+        {/* Tab 4e: Weekly Activity & Dark Session Timeline (Images 9, 13) */}
+        {classTab === 'weekly' && (
+          <WeeklyAndTimelineView
+            classroom={selectedClassroom}
+            analytics={analyticsData}
+          />
         )}
 
         {/* Tab 5: Homework */}
@@ -1016,14 +1192,30 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {homeworkList.map(h => (
-                  <div key={h.id} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>{h.title}</h4>
-                      <p style={{ margin: '0 0 6px', fontSize: 12, color: '#64748b' }}>{h.description || 'No description'}</p>
-                      <div style={{ fontSize: 11, color: '#ef4444', fontWeight: 600 }}>Due: {h.due_date} · {h.total_points} points</div>
+                  <div key={h.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>{h.title}</h4>
+                      <p style={{ margin: '0 0 6px', fontSize: 12.5, color: '#64748b' }}>{h.instructions || h.description || 'No description'}</p>
+                      <div style={{ fontSize: 11.5, color: '#ef4444', fontWeight: 700 }}>Due: {h.due_date} · {h.total_points} points</div>
+                      {h.attachment_name && (
+                        <a href={h.attachment_data || h.attachment_url} download={h.attachment_name} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 700, color: 'var(--brand-primary, #4f46e5)', marginTop: 4 }}>
+                          <Download size={12} /> {h.attachment_name}
+                        </a>
+                      )}
                     </div>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: '#4f46e5' }}>
-                      {h.submission_count} Submissions
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', textAlign: 'right' }}>
+                        <div>{h.submission_count} / {h.total_students ?? studentsList.length} Submitted</div>
+                        <div style={{ fontSize: 11, color: (h.pending_count || 0) > 0 ? '#d97706' : '#16a34a' }}>
+                          {h.pending_count ?? 0} pending · {h.graded_count ?? 0} graded
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setActiveHomeworkId(h.id)}
+                        style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        Track &amp; Grade
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -1099,32 +1291,31 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           </div>
         )}
 
-        {/* Tab 7: Stickers & Praise */}
+        {/* Tab 7: Behaviour & Private Observation Records */}
         {classTab === 'stickers' && (
-          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Stickers & Recognition</h3>
-              <button
-                onClick={() => setShowAwardStickerModal(true)}
-                style={{ background: '#f59e0b', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                <Star size={14} /> Award Sticker
-              </button>
-            </div>
+          <BehaviourObservationsTab
+            classroom={selectedClassroom}
+            students={studentsList}
+            notify={notify}
+          />
+        )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
-              {behaviourList.map(b => (
-                <div key={b.id} style={{ border: '1px solid #fef3c7', background: '#fffbeb', borderRadius: 10, padding: 14 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                    <Star size={18} color="#d97706" fill="#f59e0b" />
-                    <strong style={{ fontSize: 13, color: '#92400e' }}>{b.category}</strong>
-                  </div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{b.student_name}</div>
-                  {b.note && <p style={{ margin: '6px 0 0', fontSize: 12, color: '#78350f' }}>"{b.note}"</p>}
-                </div>
-              ))}
-            </div>
-          </div>
+        {/* Tab 7b: Seating Arrangement Manager */}
+        {classTab === 'seating' && (
+          <SeatingArrangementTab
+            classroom={selectedClassroom}
+            students={studentsList}
+            notify={notify}
+          />
+        )}
+
+        {/* Tab 7c: Classroom Group & Project Manager */}
+        {classTab === 'groups' && (
+          <GroupProjectManagerTab
+            classroom={selectedClassroom}
+            students={studentsList}
+            notify={notify}
+          />
         )}
 
         {/* Tab 8: Remedial Worksheets */}
@@ -1223,6 +1414,28 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               setShowWorksheetModal(false);
               fetchTabContent(selectedClassroom.id, 'worksheets');
             }}
+            notify={notify}
+          />
+        )}
+
+        {/* Modal: Homework Submissions & Grading */}
+        {activeHomeworkId && (
+          <HomeworkSubmissionsModal
+            homeworkId={activeHomeworkId}
+            onClose={() => setActiveHomeworkId(null)}
+            onSaved={() => {
+              setActiveHomeworkId(null);
+              fetchTabContent(selectedClassroom.id, 'homework');
+            }}
+            notify={notify}
+          />
+        )}
+
+        {/* Modal: Create Classroom (also accessible from detail bar) */}
+        {showCreateClassModal && (
+          <CreateClassroomModal
+            onClose={() => setShowCreateClassModal(false)}
+            onSuccess={() => { setShowCreateClassModal(false); fetchClassrooms(); }}
             notify={notify}
           />
         )}
@@ -1787,8 +2000,14 @@ const CredentialsSlipDisplayModal: React.FC<{ receipt: any; onClose: () => void 
 const CreateAssessmentModal: React.FC<{ classroom: any; onClose: () => void; onSuccess: () => void; notify: (msg: string) => void }> = ({ classroom, onClose, onSuccess, notify }) => {
   const [title, setTitle] = useState('');
   const [assessmentType, setAssessmentType] = useState('Quiz');
+  const [subject, setSubject] = useState(classroom.subject || '');
+  const [chapter, setChapter] = useState('');
+  const [syllabusCoverage, setSyllabusCoverage] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [startTime, setStartTime] = useState('10:00');
   const [maxMarks, setMaxMarks] = useState('100.00');
-  const [topic, setTopic] = useState('');
+  const [notifyStudents, setNotifyStudents] = useState(true);
+  const [allowSameDay, setAllowSameDay] = useState(false);
   const [published, setPublished] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -1799,9 +2018,22 @@ const CreateAssessmentModal: React.FC<{ classroom: any; onClose: () => void; onS
       setSubmitting(true);
       await request(`independent/classrooms/${classroom.id}/assessments/`, {
         method: 'POST',
-        body: JSON.stringify({ title, assessment_type: assessmentType, max_marks: maxMarks, topic, published })
+        body: JSON.stringify({
+          title,
+          assessment_type: assessmentType,
+          subject,
+          chapter,
+          syllabus_coverage: syllabusCoverage,
+          date,
+          start_time: startTime,
+          max_marks: maxMarks,
+          topic: chapter,
+          notify_students: notifyStudents,
+          allow_same_day: allowSameDay,
+          published
+        })
       });
-      notify('Assessment created!');
+      notify('Test / Assessment scheduled!');
       onSuccess();
     } catch (err: any) {
       notify(err?.message || 'Failed to create assessment.');
@@ -1812,8 +2044,8 @@ const CreateAssessmentModal: React.FC<{ classroom: any; onClose: () => void; onS
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24 }}>
-        <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 800 }}>Create Assessment / Quiz</h3>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 490, padding: 24, maxHeight: '90vh', overflowY: 'auto' }}>
+        <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 800 }}>Schedule Test / Assessment</h3>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
             <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Title *</label>
@@ -1834,9 +2066,41 @@ const CreateAssessmentModal: React.FC<{ classroom: any; onClose: () => void; onS
               <input type="number" step="1" value={maxMarks} onChange={e => setMaxMarks(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
             </div>
           </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Subject</label>
+              <input type="text" value={subject} onChange={e => setSubject(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Chapter</label>
+              <input type="text" value={chapter} onChange={e => setChapter(e.target.value)} placeholder="e.g. Ch 3 Dynamics" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+          </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Syllabus Coverage</label>
+            <textarea rows={2} value={syllabusCoverage} onChange={e => setSyllabusCoverage(e.target.value)} placeholder="Topics and sections covered…" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Test Date *</label>
+              <input required type="date" value={date} onChange={e => setDate(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Start Time</label>
+              <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+          </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600 }}>
+            <input type="checkbox" checked={notifyStudents} onChange={e => setNotifyStudents(e.target.checked)} />
+            Notify students about this test
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600 }}>
+            <input type="checkbox" checked={allowSameDay} onChange={e => setAllowSameDay(e.target.checked)} />
+            Allow scheduling even if another test is on the same date
+          </label>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
             <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
-            <button type="submit" disabled={submitting} style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Create</button>
+            <button type="submit" disabled={submitting} style={{ background: 'var(--brand-primary, #4f46e5)', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Schedule</button>
           </div>
         </form>
       </div>
@@ -1847,8 +2111,11 @@ const CreateAssessmentModal: React.FC<{ classroom: any; onClose: () => void; onS
 const CreateHomeworkModal: React.FC<{ classroom: any; onClose: () => void; onSuccess: () => void; notify: (msg: string) => void }> = ({ classroom, onClose, onSuccess, notify }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [dueDate, setDueDate] = useState('');
+  const [instructions, setInstructions] = useState('');
+  const [dueDate, setDueDate] = useState(new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0]);
   const [totalPoints, setTotalPoints] = useState('100.00');
+  const [attachmentName, setAttachmentName] = useState('');
+  const [attachmentData, setAttachmentData] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1856,9 +2123,9 @@ const CreateHomeworkModal: React.FC<{ classroom: any; onClose: () => void; onSuc
     try {
       await request(`independent/classrooms/${classroom.id}/homework/`, {
         method: 'POST',
-        body: JSON.stringify({ title, description, due_date: dueDate, total_points: totalPoints })
+        body: JSON.stringify({ title, description, instructions, due_date: dueDate, total_points: totalPoints, attachment_name: attachmentName, attachment_data: attachmentData })
       });
-      notify('Homework assigned!');
+      notify('Homework assigned & students notified!');
       onSuccess();
     } catch (err: any) {
       notify(err?.message || 'Failed to assign homework.');
@@ -1867,7 +2134,7 @@ const CreateHomeworkModal: React.FC<{ classroom: any; onClose: () => void; onSuc
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 480, padding: 24 }}>
         <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 800 }}>Assign Homework</h3>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
@@ -1875,8 +2142,8 @@ const CreateHomeworkModal: React.FC<{ classroom: any; onClose: () => void; onSuc
             <input required type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Chapter 4 Practice Questions" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
           </div>
           <div>
-            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Description / Instructions</label>
-            <textarea rows={3} value={description} onChange={e => setDescription(e.target.value)} placeholder="Explain the assignment problems…" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Instructions</label>
+            <textarea rows={3} value={instructions} onChange={e => { setInstructions(e.target.value); setDescription(e.target.value); }} placeholder="Explain the assignment problems…" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
@@ -1888,9 +2155,26 @@ const CreateHomeworkModal: React.FC<{ classroom: any; onClose: () => void; onSuc
               <input type="number" value={totalPoints} onChange={e => setTotalPoints(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
             </div>
           </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Reference File (Optional)</label>
+            <input
+              type="file"
+              onChange={async e => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                try {
+                  const res = await readFileAsDataUri(f);
+                  setAttachmentName(res.name); setAttachmentData(res.data);
+                } catch (err: any) {
+                  notify(err.message);
+                }
+              }}
+            />
+            {attachmentName && <div style={{ fontSize: 11.5, color: '#10b981', marginTop: 4 }}>Attached: {attachmentName}</div>}
+          </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
             <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
-            <button type="submit" style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Assign</button>
+            <button type="submit" style={{ background: 'var(--brand-primary, #4f46e5)', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Assign</button>
           </div>
         </form>
       </div>

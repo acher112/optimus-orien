@@ -138,3 +138,189 @@ class IndependentEcosystemTests(TestCase):
         self.assertEqual(len(p_data['children']), 1)
         self.assertEqual(p_data['children'][0]['name'], 'Lucas Montgomery')
         self.assertEqual(len(p_data['recent_grades']), 1)
+
+    def test_teacher_pro_eight_features_and_privacy(self):
+        # Register independent teacher and create classroom + student
+        self.client.post('/api/v1/independent/register/', {
+            'first_name': 'Omar',
+            'last_name': 'Farooq',
+            'email': 'omar.farooq@tutor.org',
+            'username': 'omar_farooq',
+            'password': 'StrongPassword!2026',
+        }, content_type='application/json')
+
+        cls_resp = self.client.post('/api/v1/independent/classrooms/', {
+            'name': 'O-Level Mathematics',
+            'subject': 'Mathematics',
+            'grade': 'Grade 10',
+        }, content_type='application/json')
+        classroom_id = cls_resp.json()['id']
+
+        enr_resp = self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/students/', {
+            'student_name': 'Zain Ali',
+            'guardian_name': 'Tariq Ali',
+            'guardian_phone': '923001112233',
+            'guardian_email': 'tariq.ali@example.com',
+        }, content_type='application/json')
+        student_user_id = enr_resp.json()['student_user_id']
+        student_creds = enr_resp.json()['receipt']
+
+        # 1. Homework Manager: create, auto-detect unsubmitted, mark graded
+        hw_resp = self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/homework/', {
+            'title': 'Matrices Worksheet',
+            'instructions': 'Solve Q1 to Q10',
+            'due_date': '2026-12-10',
+            'total_points': '50',
+        }, content_type='application/json')
+        self.assertEqual(hw_resp.status_code, 201)
+        hw_id = hw_resp.json()['id']
+
+        hub_resp = self.client.get('/api/v1/independent/teacher/homework-dashboard/')
+        self.assertEqual(hub_resp.status_code, 200)
+        self.assertEqual(hub_resp.json()['summary']['total_pending'], 1)
+
+        subs_resp = self.client.get(f'/api/v1/independent/homework/{hw_id}/submissions/')
+        self.assertEqual(subs_resp.status_code, 200)
+        self.assertEqual(len(subs_resp.json()['unsubmitted_students']), 1)
+
+        grade_hw = self.client.post(f'/api/v1/independent/homework/{hw_id}/submissions/', {
+            'submissions': [{'student_user_id': student_user_id, 'status': 'graded', 'grade': '46', 'teacher_feedback': 'Neat steps'}]
+        }, content_type='application/json')
+        self.assertEqual(grade_hw.status_code, 200)
+
+        # 2. Test Scheduler & Same-Day Clash Guard
+        test_date = '2026-12-15'
+        t1 = self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/assessments/', {
+            'title': 'Algebra Test 1',
+            'assessment_type': 'Test',
+            'chapter': 'Ch 2',
+            'syllabus_coverage': 'Linear inequalities',
+            'date': test_date,
+        }, content_type='application/json')
+        self.assertEqual(t1.status_code, 201)
+
+        t2_clash = self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/assessments/', {
+            'title': 'Geometry Test',
+            'date': test_date,
+        }, content_type='application/json')
+        self.assertEqual(t2_clash.status_code, 400)
+
+        sched_resp = self.client.get('/api/v1/independent/teacher/test-scheduler/')
+        self.assertEqual(sched_resp.status_code, 200)
+        self.assertEqual(len(sched_resp.json()['upcoming']), 1)
+
+        # 3. Behaviour Observations: custom category + private note hidden from student
+        cat_resp = self.client.post('/api/v1/independent/teacher/behaviour-categories/', {
+            'category': 'Lab Safety',
+            'action': 'add',
+        }, content_type='application/json')
+        self.assertEqual(cat_resp.status_code, 200)
+        self.assertIn('Lab Safety', cat_resp.json()['custom_categories'])
+
+        self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/behaviours/', {
+            'student_user_id': student_user_id,
+            'category': 'Lab Safety',
+            'type': 'improvement_area',
+            'note': 'Sensitive private teacher note',
+            'is_private': True,
+        }, content_type='application/json')
+        self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/behaviours/', {
+            'student_user_id': student_user_id,
+            'category': 'Participation',
+            'type': 'positive',
+            'note': 'Great class participation',
+            'is_private': False,
+        }, content_type='application/json')
+
+        # 4. Parent Meeting Manager & Parent Slot Booking
+        ptm_resp = self.client.post('/api/v1/independent/meetings/', {
+            'title': 'Mid-Month PTM',
+            'classroom_id': classroom_id,
+            'date': '2026-12-20',
+            'slots': [{'start_time': '16:00', 'end_time': '16:20'}],
+        }, content_type='application/json')
+        self.assertEqual(ptm_resp.status_code, 201)
+        slot_id = ptm_resp.json()['created'][0]['id']
+
+        parent_user = User.objects.get(email='tariq.ali@example.com')
+        parent_client = Client()
+        parent_client.force_login(parent_user)
+        book_resp = parent_client.post(f'/api/v1/independent/parent/meetings/{slot_id}/book/', {}, content_type='application/json')
+        self.assertEqual(book_resp.status_code, 200)
+
+        upd_ptm = self.client.patch(f'/api/v1/independent/meetings/{slot_id}/', {
+            'status': 'completed',
+            'attendance_status': 'attended',
+            'meeting_notes': 'Reviewed algebra progress',
+            'improvement_targets': 'Practice 5 word problems daily',
+        }, content_type='application/json')
+        self.assertEqual(upd_ptm.status_code, 200)
+
+        # 5. Classroom Resource Library & Reuse
+        folder_resp = self.client.post('/api/v1/independent/resources/folders/', {
+            'name': 'Past Papers',
+            'classroom_id': classroom_id,
+        }, content_type='application/json')
+        self.assertEqual(folder_resp.status_code, 201)
+        res_resp = self.client.post('/api/v1/independent/resources/', {
+            'title': 'Matrices Notes PDF',
+            'resource_type': 'notes',
+            'classroom_id': classroom_id,
+            'folder_id': folder_resp.json()['id'],
+            'is_shared': True,
+        }, content_type='application/json')
+        self.assertEqual(res_resp.status_code, 201)
+        clone_resp = self.client.post(f"/api/v1/independent/resources/{res_resp.json()['id']}/clone/", {
+            'academic_year': '2026-2027',
+        }, content_type='application/json')
+        self.assertEqual(clone_resp.status_code, 201)
+
+        # 6. Class Announcements & Student View Tracking
+        ann_resp = self.client.post('/api/v1/independent/announcements/', {
+            'title': 'Bring Graph Paper Tomorrow',
+            'content': 'We will plot linear graphs.',
+            'classroom_id': classroom_id,
+            'expires_at': '2026-12-30',
+        }, content_type='application/json')
+        self.assertEqual(ann_resp.status_code, 201)
+        ann_id = ann_resp.json()['id']
+
+        student_client = Client()
+        student_client.login(username=student_creds['username'], password=student_creds['temporary_password'])
+        stu_dash = student_client.get('/api/v1/independent/student/dashboard/').json()
+        # Verify private note is excluded from student dashboard
+        self.assertEqual(len(stu_dash['stickers']), 1)
+        self.assertEqual(stu_dash['stickers'][0]['note'], 'Great class participation')
+        self.assertEqual(len(stu_dash['announcements']), 1)
+        self.assertEqual(len(stu_dash['shared_resources']), 1)
+
+        mark_resp = student_client.post(f'/api/v1/independent/announcements/{ann_id}/mark-viewed/', {}, content_type='application/json')
+        self.assertEqual(mark_resp.status_code, 200)
+        teacher_anns = self.client.get('/api/v1/independent/announcements/').json()
+        self.assertEqual(teacher_anns[0]['viewed_count'], 1)
+
+        # 7. Seating Arrangement Manager
+        seat_resp = self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/seating-plans/', {
+            'name': 'Morning Math Plan',
+            'lesson_topic': 'Algebra',
+            'rows': 3,
+            'cols': 4,
+            'layout_json': [{'row': 0, 'col': 0, 'student_user_id': student_user_id, 'student_name': 'Zain Ali'}],
+        }, content_type='application/json')
+        self.assertEqual(seat_resp.status_code, 201)
+
+        # 8. Group & Project Manager
+        grp_resp = self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/groups/', {
+            'name': 'Team Gauss',
+            'leader_user_id': student_user_id,
+            'member_ids': [student_user_id],
+        }, content_type='application/json')
+        self.assertEqual(grp_resp.status_code, 201)
+        proj_resp = self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/projects/', {
+            'group_id': grp_resp.json()['id'],
+            'title': 'Probability Poster',
+            'progress_percent': 40,
+            'status': 'in_progress',
+        }, content_type='application/json')
+        self.assertEqual(proj_resp.status_code, 201)
+

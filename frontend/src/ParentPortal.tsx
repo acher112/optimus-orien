@@ -54,6 +54,22 @@ export default function ParentPortal({ user, notify, initialPage }: Props) {
   const [linkCode, setLinkCode] = useState('');
   const [linking, setLinking] = useState(false);
 
+  const [showMeetingsModal, setShowMeetingsModal] = useState(false);
+  const [meetingsData, setMeetingsData] = useState<{ available_slots: any[]; my_meetings: any[] }>({ available_slots: [], my_meetings: [] });
+  const [loadingMeetings, setLoadingMeetings] = useState(false);
+
+  const loadIndependentMeetings = useCallback(async () => {
+    try {
+      setLoadingMeetings(true);
+      const res: any = await request('independent/parent/meetings/');
+      setMeetingsData({ available_slots: res?.available_slots || [], my_meetings: res?.my_meetings || [] });
+    } catch {
+      // ignore
+    } finally {
+      setLoadingMeetings(false);
+    }
+  }, []);
+
   // Fetch children list
   const fetchChildren = useCallback(async () => {
     try {
@@ -283,25 +299,46 @@ export default function ParentPortal({ user, notify, initialPage }: Props) {
             <span style={{ fontSize: '14px', color: '#64748b', fontWeight: 500 }}>
               {t(`Linked Children (${children.length})`)}
             </span>
-            <button
-              onClick={() => setShowLinkModal(true)}
-              style={{
-                background: '#4f46e5',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: '8px',
-                padding: '7px 14px',
-                fontSize: '12px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
-            >
-              <Users size={14} />
-              <span>Link Child Account</span>
-            </button>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <button
+                onClick={() => { setShowMeetingsModal(true); loadIndependentMeetings(); }}
+                style={{
+                  background: '#ffffff',
+                  color: '#334155',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  padding: '7px 14px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Calendar size={14} />
+                <span>Teacher Meetings</span>
+              </button>
+              <button
+                onClick={() => setShowLinkModal(true)}
+                style={{
+                  background: '#4f46e5',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '7px 14px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Users size={14} />
+                <span>Link Child Account</span>
+              </button>
+            </div>
           </div>
 
           {children.length === 0 ? (
@@ -1505,6 +1542,94 @@ export default function ParentPortal({ user, notify, initialPage }: Props) {
                 <button type="submit" disabled={linking} style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 700 }}>{linking ? 'Linking…' : 'Link Child'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* PARENT-TEACHER MEETINGS MODAL (BOOK SLOTS & VIEW HISTORY)     */}
+      {/* ------------------------------------------------------------- */}
+      {showMeetingsModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 680, maxHeight: '88vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div style={{ padding: '18px 22px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0f172a' }}>Parent-Teacher Meetings &amp; Slot Booking</h3>
+              <button onClick={() => setShowMeetingsModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
+            </div>
+            <div style={{ padding: '18px 22px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {loadingMeetings ? (
+                <div style={{ padding: 30, textAlign: 'center', color: '#64748b' }}>Loading teacher meeting schedules…</div>
+              ) : (
+                <>
+                  <div>
+                    <h4 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 800, color: '#0f172a' }}>
+                      Available Time Slots ({meetingsData.available_slots.length})
+                    </h4>
+                    {meetingsData.available_slots.length === 0 ? (
+                      <div style={{ fontSize: 12.5, color: '#64748b', background: '#f8fafc', padding: 14, borderRadius: 10 }}>
+                        No open meeting slots from your children's independent teachers right now.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {meetingsData.available_slots.map((s: any) => (
+                          <div key={s.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                            <div>
+                              <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{s.title} — {s.teacher_name}</div>
+                              <div style={{ fontSize: 12, color: '#64748b' }}>{s.date} · {s.start_time}–{s.end_time} ({s.meeting_mode} · {s.classroom_name})</div>
+                            </div>
+                            <button
+                              onClick={async () => {
+                                try {
+                                  await request(`independent/parent/meetings/${s.id}/book/`, { method: 'POST', body: JSON.stringify({}) });
+                                  notify('Meeting slot booked!');
+                                  loadIndependentMeetings();
+                                } catch (err: any) {
+                                  notify(err?.message || 'Could not book slot.');
+                                }
+                              }}
+                              style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '6px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              Book Slot
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <h4 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 800, color: '#0f172a' }}>
+                      Booked &amp; Past Meetings ({meetingsData.my_meetings.length})
+                    </h4>
+                    {meetingsData.my_meetings.length === 0 ? (
+                      <div style={{ fontSize: 12.5, color: '#64748b', background: '#f8fafc', padding: 14, borderRadius: 10 }}>
+                        No booked or past meetings yet.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {meetingsData.my_meetings.map((m: any) => (
+                          <div key={m.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 14 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                              <strong style={{ fontSize: 13.5, color: '#0f172a' }}>{m.title} ({m.teacher_name})</strong>
+                              <span style={{ fontSize: 11, fontWeight: 800, background: '#eef2ff', color: '#4f46e5', padding: '2px 8px', borderRadius: 6, textTransform: 'uppercase' }}>
+                                {m.status} · {m.attendance_status}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12, color: '#64748b', marginBottom: 6 }}>
+                              {m.date} · {m.start_time}–{m.end_time} {m.student_name ? `· Student: ${m.student_name}` : ''}
+                            </div>
+                            {m.location_or_link && <div style={{ fontSize: 12, color: '#2563eb' }}><b>Link / Location:</b> {m.location_or_link}</div>}
+                            {m.meeting_notes && <div style={{ fontSize: 12.5, color: '#334155', marginTop: 6 }}><b>Meeting Notes:</b> {m.meeting_notes}</div>}
+                            {m.improvement_targets && <div style={{ fontSize: 12.5, color: '#0f766e', marginTop: 4 }}><b>Improvement Targets:</b> {m.improvement_targets}</div>}
+                            {m.follow_up_date && <div style={{ fontSize: 11.5, color: '#d97706', marginTop: 4 }}><b>Follow-up Scheduled:</b> {m.follow_up_date}</div>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       )}
