@@ -4594,6 +4594,70 @@ class IndependentGroupProject(models.Model):
         return f"Project: {self.title} ({self.group.name})"
 
 
+class IndependentStudentTodo(models.Model):
+    """
+    Personal student to-do task & Kanban board item synced with the student portal.
+    """
+    KANBAN_CHOICES = [
+        ('not_started', 'Not Started'),
+        ('in_progress', 'In Progress'),
+        ('completed', 'Completed'),
+    ]
+    student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_todos')
+    title = models.CharField(max_length=180)
+    notes = models.CharField(max_length=255, blank=True, default='')
+    due_label = models.CharField(max_length=40, blank=True, default='Today')
+    color_tag = models.CharField(max_length=20, default='teal')
+    completed = models.BooleanField(default=False)
+    kanban_status = models.CharField(max_length=20, choices=KANBAN_CHOICES, default='not_started')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['completed', '-created_at']
+
+
+class IndependentStudySession(models.Model):
+    """
+    Logged student study / Pomodoro focus session for Study Routine analytics.
+    """
+    TYPE_CHOICES = [
+        ('practice', 'Practice'),
+        ('lecture', 'Lecture Review'),
+        ('pomodoro', 'Focus Pomodoro'),
+        ('revision', 'Revision'),
+    ]
+    student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_study_sessions')
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.SET_NULL, null=True, blank=True)
+    subject = models.CharField(max_length=120)
+    title = models.CharField(max_length=160)
+    session_type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='practice')
+    duration_minutes = models.PositiveIntegerField(default=25)
+    session_date = models.DateField(default=timezone.localdate)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-session_date', '-created_at']
+
+
+class IndependentStudyGoal(models.Model):
+    """
+    Student learning goal & subject progress tracker.
+    """
+    student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_study_goals')
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.SET_NULL, null=True, blank=True)
+    subject = models.CharField(max_length=120)
+    title = models.CharField(max_length=160)
+    target_minutes = models.PositiveIntegerField(default=120)
+    completed_minutes = models.PositiveIntegerField(default=0)
+    progress_percent = models.PositiveIntegerField(default=0)
+    is_completed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['is_completed', '-created_at']
+
+
+
 
 
 

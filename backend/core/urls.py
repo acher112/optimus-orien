@@ -520,6 +520,10 @@ urlpatterns = [
 
     # Student & Parent Portals
     path('independent/student/dashboard/', independent_views.independent_student_dashboard),
+    path('independent/student/todos/', independent_views.independent_student_todos),
+    path('independent/student/todos/<int:todo_id>/', independent_views.independent_student_todo_detail),
+    path('independent/student/study-routine/', independent_views.independent_student_study_routine),
+    path('independent/student/study-goals/<int:goal_id>/', independent_views.independent_student_study_goal_detail),
     path('independent/parent/dashboard/', independent_views.independent_parent_dashboard),
     path('independent/parent/link-student/', independent_views.independent_parent_link_child),
 

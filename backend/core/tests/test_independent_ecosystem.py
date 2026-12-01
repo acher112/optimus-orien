@@ -324,3 +324,118 @@ class IndependentEcosystemTests(TestCase):
         }, content_type='application/json')
         self.assertEqual(proj_resp.status_code, 201)
 
+    def test_student_portal_todos_study_routine_and_dashboard_metrics(self):
+        self.client.post('/api/v1/independent/register/', {
+            'first_name': 'Hina',
+            'last_name': 'Khan',
+            'email': 'hina.khan@tutor.org',
+            'username': 'hina_khan',
+            'password': 'StrongPassword!2026',
+        }, content_type='application/json')
+
+        cls_resp = self.client.post('/api/v1/independent/classrooms/', {
+            'name': 'Physics 101',
+            'subject': 'Physics',
+            'grade': 'Grade 11',
+            'schedule': 'Mon Wed 09:30 - 11:00',
+        }, content_type='application/json')
+        classroom_id = cls_resp.json()['id']
+
+        enr_resp = self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/students/', {
+            'student_name': 'Edyta Nowak',
+            'guardian_name': 'Marek Nowak',
+            'guardian_phone': '923009998877',
+            'guardian_email': 'marek.nowak@example.com',
+        }, content_type='application/json')
+        student_user_id = enr_resp.json()['student_user_id']
+        student_creds = enr_resp.json()['receipt']
+
+        # Create homework & publish a graded assessment so dashboard average/GPA populates
+        self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/homework/', {
+            'title': 'Kinematics Problems',
+            'due_date': '2026-12-18',
+            'total_points': '20',
+        }, content_type='application/json')
+
+        asmt = self.client.post(f'/api/v1/independent/classrooms/{classroom_id}/assessments/', {
+            'title': 'Vectors Quiz',
+            'assessment_type': 'Quiz',
+            'max_marks': '100',
+            'date': '2026-12-01',
+            'published': True,
+        }, content_type='application/json')
+        self.assertEqual(asmt.status_code, 201)
+        asmt_id = asmt.json()['id']
+        grades_resp = self.client.post(f'/api/v1/independent/assessments/{asmt_id}/grades/', {
+            'grades': [{'student_user_id': student_user_id, 'score': '88', 'status': 'recorded', 'feedback': 'Solid vectors work'}],
+            'publish': True,
+        }, content_type='application/json')
+        self.assertEqual(grades_resp.status_code, 200)
+
+        # Log in as the student
+        student_client = Client()
+        logged_in = student_client.login(username=student_creds['username'], password=student_creds['temporary_password'])
+        self.assertTrue(logged_in)
+
+        # To-do CRUD
+        t1 = student_client.post('/api/v1/independent/student/todos/', {
+            'title': 'Revise kinematics equations',
+            'notes': 'Chapter 3 notes',
+            'due_label': 'by Tomorrow',
+            'color_tag': 'rose',
+        }, content_type='application/json')
+        self.assertEqual(t1.status_code, 201)
+        todo_id = t1.json()['id']
+
+        t_patch = student_client.patch(f'/api/v1/independent/student/todos/{todo_id}/', {
+            'kanban_status': 'in_progress',
+        }, content_type='application/json')
+        self.assertEqual(t_patch.status_code, 200)
+        self.assertEqual(t_patch.json()['kanban_status'], 'in_progress')
+
+        t2 = student_client.post('/api/v1/independent/student/todos/', {
+            'title': 'Temp task to delete',
+        }, content_type='application/json')
+        self.assertEqual(student_client.delete(f"/api/v1/independent/student/todos/{t2.json()['id']}/").status_code, 200)
+
+        # Study Routine: Goal + Session auto-progress
+        g_resp = student_client.post('/api/v1/independent/student/study-routine/', {
+            'kind': 'goal',
+            'subject': 'Physics',
+            'title': 'Master Motion Graphs',
+            'target_minutes': 120,
+        }, content_type='application/json')
+        self.assertEqual(g_resp.status_code, 201)
+        goal_id = g_resp.json()['id']
+
+        s_resp = student_client.post('/api/v1/independent/student/study-routine/', {
+            'kind': 'session',
+            'subject': 'Physics',
+            'title': 'Pomodoro Sprint',
+            'session_type': 'pomodoro',
+            'duration_minutes': 60,
+        }, content_type='application/json')
+        self.assertEqual(s_resp.status_code, 201)
+
+        g_patch = student_client.patch(f'/api/v1/independent/student/study-goals/{goal_id}/', {
+            'is_completed': True,
+            'progress_percent': 100,
+        }, content_type='application/json')
+        self.assertEqual(g_patch.status_code, 200)
+
+        # Enriched Student Dashboard verification
+        dash = student_client.get('/api/v1/independent/student/dashboard/')
+        self.assertEqual(dash.status_code, 200)
+        d = dash.json()
+        self.assertEqual(d['overall_average'], 88.0)
+        self.assertIsNotNone(d['gpa_scale'])
+        self.assertEqual(len(d['subject_grades']), 1)
+        self.assertEqual(d['subject_grades'][0]['letter_grade'], 'B+')
+        self.assertEqual(len(d['all_homework']), 1)
+        self.assertEqual(len(d['todos']), 1)
+        self.assertEqual(d['study_routine']['sessions_count'], 1)
+        self.assertEqual(d['study_routine']['goals_count'], 1)
+        self.assertEqual(d['study_routine']['total_study_hours'], 1.0)
+        self.assertEqual(d['study_routine']['weekly_goal_pct'], 100)
+        self.assertEqual(len(d['study_routine']['consistency_series']), 7)
+

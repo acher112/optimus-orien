@@ -2,9 +2,16 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   BookOpen, Award, FileText, Calendar, MessageSquare, Star, Users,
   Sparkles, Clock, CheckCircle2, AlertCircle, ChevronRight, UploadCloud,
-  Send, X, Check, HelpCircle, Megaphone, FolderOpen, Download
+  Send, X, Check, HelpCircle, Megaphone, FolderOpen, Download,
+  LayoutDashboard, Timer, Kanban
 } from 'lucide-react';
 import { request, type User } from './api';
+import {
+  StudentDashboardView,
+  StudentStudyRoutineView,
+  StudentScheduleCalendarView,
+  StudentGradesKanbanView,
+} from './independent/StudentVisualViews';
 
 interface Props {
   user: User;
@@ -12,8 +19,19 @@ interface Props {
   onNavigate?: (page: string) => void;
 }
 
+type StudentTab =
+  | 'dashboard'
+  | 'routine'
+  | 'schedule'
+  | 'grades'
+  | 'classes'
+  | 'announcements'
+  | 'resources'
+  | 'doubts'
+  | 'stickers';
+
 export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavigate }) => {
-  const [activeTab, setActiveTab] = useState<'classes' | 'progress' | 'homework' | 'tests' | 'announcements' | 'resources' | 'attendance' | 'doubts' | 'stickers'>('classes');
+  const [activeTab, setActiveTab] = useState<StudentTab>('dashboard');
   const [dashboard, setDashboard] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -147,22 +165,22 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #e2e8f0', paddingBottom: 2, overflowX: 'auto' }}>
         {[
-          { id: 'classes', label: 'My Classes', icon: BookOpen },
-          { id: 'homework', label: 'Assignments & Homework', icon: FileText },
-          { id: 'tests', label: 'Upcoming Tests', icon: Calendar },
+          { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+          { id: 'routine', label: 'Study Routine & Timer', icon: Timer },
+          { id: 'schedule', label: 'Schedule & Calendar', icon: Calendar },
+          { id: 'grades', label: 'Grades & Board', icon: Kanban },
+          { id: 'classes', label: 'Classes & Groups', icon: BookOpen },
           { id: 'announcements', label: `Noticeboard (${dashboard?.announcements?.filter((a: any) => !a.viewed).length || 0})`, icon: Megaphone },
           { id: 'resources', label: 'Resources', icon: FolderOpen },
-          { id: 'progress', label: 'Grades & Progress', icon: Award },
-          { id: 'attendance', label: 'Attendance', icon: Calendar },
           { id: 'doubts', label: 'Doubt Board', icon: HelpCircle },
-          { id: 'stickers', label: 'Achievements & Stickers', icon: Star },
+          { id: 'stickers', label: 'Stickers', icon: Star },
         ].map(t => {
           const Icon = t.icon;
           const active = activeTab === t.id;
           return (
             <button
               key={t.id}
-              onClick={() => setActiveTab(t.id as any)}
+              onClick={() => setActiveTab(t.id as StudentTab)}
               style={{
                 background: active ? '#ffffff' : 'transparent',
                 color: active ? '#4f46e5' : '#64748b',
@@ -170,13 +188,13 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
                 borderColor: active ? '#e2e8f0' : 'transparent',
                 borderBottomColor: active ? '#ffffff' : 'transparent',
                 borderRadius: '8px 8px 0 0',
-                padding: '9px 16px',
+                padding: '9px 14px',
                 fontSize: 13,
                 fontWeight: active ? 800 : 600,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 8,
+                gap: 7,
                 marginBottom: -1,
                 whiteSpace: 'nowrap'
               }}
@@ -187,186 +205,128 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
         })}
       </div>
 
-      {/* Tab: Classes */}
+      {/* Tab: Visual Student Dashboard (Screenshots 1, 6, 8) */}
+      {activeTab === 'dashboard' && (
+        <StudentDashboardView
+          dashboard={dashboard}
+          userName={user.name}
+          notify={notify}
+          onRefresh={fetchDashboard}
+          onSelectTab={(tab) => setActiveTab(tab as StudentTab)}
+          onOpenSubmitHw={(hw) => setSubmitHw(hw)}
+        />
+      )}
+
+      {/* Tab: Study Routine & Focus Timer (Screenshots 2 & 7) */}
+      {activeTab === 'routine' && (
+        <StudentStudyRoutineView
+          dashboard={dashboard}
+          userName={user.name}
+          notify={notify}
+          onRefresh={fetchDashboard}
+          onSelectTab={(tab) => setActiveTab(tab as StudentTab)}
+          onOpenSubmitHw={(hw) => setSubmitHw(hw)}
+        />
+      )}
+
+      {/* Tab: Schedule, Timetable & Calendar (Screenshots 3, 5, 6) */}
+      {activeTab === 'schedule' && (
+        <StudentScheduleCalendarView
+          dashboard={dashboard}
+          userName={user.name}
+          notify={notify}
+          onRefresh={fetchDashboard}
+          onSelectTab={(tab) => setActiveTab(tab as StudentTab)}
+          onOpenSubmitHw={(hw) => setSubmitHw(hw)}
+        />
+      )}
+
+      {/* Tab: Current Grades & Assignment Kanban Board (Screenshot 4) */}
+      {activeTab === 'grades' && (
+        <StudentGradesKanbanView
+          dashboard={dashboard}
+          userName={user.name}
+          notify={notify}
+          onRefresh={fetchDashboard}
+          onSelectTab={(tab) => setActiveTab(tab as StudentTab)}
+          onOpenSubmitHw={(hw) => setSubmitHw(hw)}
+        />
+      )}
+
+      {/* Tab: Classes & Project Groups */}
       {activeTab === 'classes' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
-          {dashboard?.classrooms?.map((c: any) => (
-            <div
-              key={c.id}
-              style={{
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: 16,
-                padding: '20px 22px',
-                boxShadow: '0 4px 6px -1px rgba(0,0,0,0.04)',
-                position: 'relative',
-                overflow: 'hidden',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between'
-              }}
-            >
-              <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: c.color || '#4f46e5' }} />
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '3px 8px', borderRadius: 6 }}>
-                    {c.code}
-                  </span>
-                  <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>{c.grade || 'All Grades'}</span>
-                </div>
-                <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>{c.name}</h3>
-                <div style={{ fontSize: 13, color: '#475569', marginBottom: 8 }}>{c.subject} · Teacher: <b>{c.teacher_name}</b></div>
-                {c.schedule && (
-                  <div style={{ fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Clock size={13} /> {c.schedule}
-                  </div>
-                )}
-              </div>
-
-              <div style={{ marginTop: 18, borderTop: '1px solid #f1f5f9', paddingTop: 12, display: 'flex', justifyContent: 'space-between' }}>
-                <button
-                  onClick={() => { setDoubtClassId(c.id); setShowDoubtModal(true); }}
-                  style={{ background: '#e0e7ff', color: '#4338ca', border: 'none', borderRadius: 6, padding: '5px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
-                >
-                  <HelpCircle size={13} /> Ask Doubt
-                </button>
-                <button
-                  onClick={() => setActiveTab('homework')}
-                  style={{ background: 'none', border: 'none', color: '#4f46e5', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
-                >
-                  View Tasks &rarr;
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Tab: Progress & Published Grades */}
-      {activeTab === 'progress' && (
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
-          <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-            Published Assessment Results & Test Scores
-          </h3>
-
-          {dashboard?.recent_grades?.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>No test marks published yet.</div>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
-                <thead>
-                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>
-                    <th style={{ padding: '10px 14px' }}>Assessment Title</th>
-                    <th style={{ padding: '10px 14px' }}>Class</th>
-                    <th style={{ padding: '10px 14px' }}>Score</th>
-                    <th style={{ padding: '10px 14px' }}>Percentage</th>
-                    <th style={{ padding: '10px 14px' }}>Date</th>
-                    <th style={{ padding: '10px 14px' }}>Teacher Feedback</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dashboard.recent_grades.map((g: any, i: number) => {
-                    const scoreNum = parseFloat(g.score);
-                    const maxNum = parseFloat(g.max_marks);
-                    const pct = !isNaN(scoreNum) && maxNum > 0 ? Math.round((scoreNum / maxNum) * 100) : null;
-                    return (
-                      <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '12px 14px', fontWeight: 700, color: '#0f172a' }}>{g.assessment_title}</td>
-                        <td style={{ padding: '12px 14px', color: '#64748b' }}>{g.classroom_name}</td>
-                        <td style={{ padding: '12px 14px', fontWeight: 800, color: '#0f172a' }}>
-                          {g.score} / {g.max_marks}
-                        </td>
-                        <td style={{ padding: '12px 14px' }}>
-                          {pct !== null ? (
-                            <span style={{ fontWeight: 800, color: pct >= 80 ? '#16a34a' : pct >= 60 ? '#2563eb' : '#dc2626' }}>
-                              {pct}%
-                            </span>
-                          ) : '—'}
-                        </td>
-                        <td style={{ padding: '12px 14px', color: '#64748b' }}>{g.date}</td>
-                        <td style={{ padding: '12px 14px', color: '#475569', fontStyle: 'italic' }}>
-                          {g.feedback ? `"${g.feedback}"` : '—'}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Tab: Homework */}
-      {activeTab === 'homework' && (
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
-          <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-            Assignments & Homework ({dashboard?.upcoming_homework?.length || 0})
-          </h3>
-
-          {dashboard?.upcoming_homework?.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>No pending homework assignments. You're all caught up!</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {dashboard.upcoming_homework.map((h: any) => (
-                <div key={h.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '2px 8px', borderRadius: 4 }}>
-                      {h.classroom_name}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
+            {dashboard?.classrooms?.map((c: any) => (
+              <div
+                key={c.id}
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 16,
+                  padding: '20px 22px',
+                  boxShadow: '0 4px 6px -1px rgba(0,0,0,0.04)',
+                  position: 'relative',
+                  overflow: 'hidden',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between'
+                }}
+              >
+                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: c.color || '#4f46e5' }} />
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '3px 8px', borderRadius: 6 }}>
+                      {c.code}
                     </span>
-                    <h4 style={{ margin: '6px 0 4px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>{h.title}</h4>
-                    <div style={{ fontSize: 12, color: '#ef4444', fontWeight: 600 }}>Due: {h.due_date} · {h.total_points} pts</div>
+                    <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>{c.grade || 'All Grades'}</span>
                   </div>
+                  <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>{c.name}</h3>
+                  <div style={{ fontSize: 13, color: '#475569', marginBottom: 8 }}>{c.subject} · Teacher: <b>{c.teacher_name}</b></div>
+                  {c.schedule && (
+                    <div style={{ fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Clock size={13} /> {c.schedule}
+                    </div>
+                  )}
+                </div>
 
-                  <div>
-                    {['submitted', 'graded', 'late'].includes(h.status) ? (
-                      <div style={{ textAlign: 'right' }}>
-                        <span style={{
-                          background: h.status === 'late' ? '#fef3c7' : '#dcfce7',
-                          color: h.status === 'late' ? '#92400e' : '#166534',
-                          padding: '5px 12px', borderRadius: 8, fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5, textTransform: 'capitalize'
-                        }}>
-                          <Check size={14} /> {h.status}{h.grade ? ` · ${h.grade}/${h.total_points}` : ''}
-                        </span>
+                <div style={{ marginTop: 18, borderTop: '1px solid #f1f5f9', paddingTop: 12, display: 'flex', justifyContent: 'space-between' }}>
+                  <button
+                    onClick={() => { setDoubtClassId(c.id); setShowDoubtModal(true); }}
+                    style={{ background: '#e0e7ff', color: '#4338ca', border: 'none', borderRadius: 6, padding: '5px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
+                  >
+                    <HelpCircle size={13} /> Ask Doubt
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('grades')}
+                    style={{ background: 'none', border: 'none', color: '#4f46e5', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    View Tasks &amp; Grades &rarr;
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {dashboard?.my_groups?.length > 0 && (
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
+              <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Users size={18} color="#4f46e5" /> My Classroom Groups &amp; Projects ({dashboard.my_groups.length})
+              </h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
+                {dashboard.my_groups.map((grp: any) => (
+                  <div key={grp.id} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 14, background: '#f8fafc' }}>
+                    <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>{grp.name}</div>
+                    <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>{grp.classroom_name} · Leader: {grp.leader_name || 'Assigned'}</div>
+                    {grp.projects?.map((p: any) => (
+                      <div key={p.id} style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid #e2e8f0', fontSize: 12 }}>
+                        <div style={{ fontWeight: 700, color: '#334155' }}>{p.title}</div>
+                        <div style={{ color: '#64748b', fontSize: 11 }}>Due: {p.due_date} · Progress: {p.progress_percent}% ({p.status})</div>
                       </div>
-                    ) : (
-                      <button
-                        onClick={() => setSubmitHw(h)}
-                        style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-                      >
-                        <UploadCloud size={14} /> {h.status === 'resubmit' ? 'Resubmit Work' : 'Submit Work'}
-                      </button>
-                    )}
+                    ))}
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Tab: Upcoming Tests */}
-      {activeTab === 'tests' && (
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
-          <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-            Upcoming Tests &amp; Examinations ({dashboard?.upcoming_tests?.length || 0})
-          </h3>
-          {!dashboard?.upcoming_tests?.length ? (
-            <div style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>No upcoming tests scheduled right now.</div>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
-              {dashboard.upcoming_tests.map((t: any) => (
-                <div key={t.id} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 16 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                    <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '2px 8px', borderRadius: 6 }}>{t.classroom_name} · {t.assessment_type}</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>{t.date}</span>
-                  </div>
-                  <h4 style={{ margin: '4px 0', fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{t.title}</h4>
-                  <div style={{ fontSize: 12, color: '#475569' }}>{t.subject} {t.chapter ? `· ${t.chapter}` : ''}</div>
-                  {t.syllabus_coverage && <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}><b>Syllabus:</b> {t.syllabus_coverage}</div>}
-                  <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 8 }}>{t.start_time ? `${t.start_time} · ` : ''}{t.duration_minutes} min · {t.max_marks} pts</div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -443,21 +403,6 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
               ))}
             </div>
           )}
-        </div>
-      )}
-
-      {/* Tab: Attendance */}
-      {activeTab === 'attendance' && (
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 24, textAlign: 'center' }}>
-          <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#dcfce7', color: '#16a34a', display: 'grid', placeItems: 'center', margin: '0 auto 14px' }}>
-            <Calendar size={32} />
-          </div>
-          <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
-            Overall Attendance Health: {dashboard?.attendance_rate || 100}%
-          </h3>
-          <p style={{ margin: '0 auto 20px', fontSize: 13, color: '#64748b', maxWidth: 440 }}>
-            Consistent attendance across all your independent classrooms guarantees uninterrupted learning progression.
-          </p>
         </div>
       )}
 

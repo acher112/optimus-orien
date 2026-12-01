@@ -32,7 +32,8 @@ from core.models import (
     IndependentParentMeetingSlot, IndependentResourceFolder,
     IndependentResourceItem, IndependentAnnouncement,
     IndependentAnnouncementRead, IndependentSeatingPlan,
-    IndependentStudentGroup, IndependentGroupProject
+    IndependentStudentGroup, IndependentGroupProject,
+    IndependentStudentTodo, IndependentStudySession, IndependentStudyGoal
 )
 from core.services.student_credentials import (
     generate_temporary_password, generate_student_username
@@ -2211,42 +2212,97 @@ def independent_student_dashboard(request):
             'teacher_name': c.teacher.get_full_name() or c.teacher.username,
         })
 
-    # Upcoming Homework
-    upcoming_hw = IndependentHomework.objects.filter(
-        classroom_id__in=classroom_ids,
-        due_date__gte=timezone.localdate()
-    ).order_by('due_date')[:6]
+    # All Homework (for Kanban board + Upcoming Deadlines + Calendar)
+    all_hw_qs = list(IndependentHomework.objects.filter(
+        classroom_id__in=classroom_ids
+    ).select_related('classroom').order_by('due_date', '-created_at'))
 
-    submissions = {
+    all_submissions = {
         s.homework_id: s
-        for s in IndependentHomeworkSubmission.objects.filter(student_user=user, homework_id__in=[h.id for h in upcoming_hw])
+        for s in IndependentHomeworkSubmission.objects.filter(student_user=user, homework_id__in=[h.id for h in all_hw_qs])
     }
 
-    hw_data = [{
-        'id': h.id,
-        'classroom_name': h.classroom.name,
-        'title': h.title,
-        'due_date': h.due_date.isoformat(),
-        'total_points': str(h.total_points),
-        'status': submissions[h.id].status if h.id in submissions else 'pending',
-        'grade': str(submissions[h.id].grade) if h.id in submissions and submissions[h.id].grade is not None else None
-    } for h in upcoming_hw]
+    def _hw_dict(h):
+        sub = all_submissions.get(h.id)
+        return {
+            'id': h.id,
+            'classroom_id': h.classroom_id,
+            'classroom_name': h.classroom.name,
+            'subject': h.classroom.subject,
+            'title': h.title,
+            'description': h.description,
+            'instructions': h.instructions,
+            'due_date': h.due_date.isoformat(),
+            'total_points': str(h.total_points),
+            'attachment_name': h.attachment_name,
+            'attachment_data': h.attachment_data,
+            'attachment_url': h.attachment_url,
+            'status': sub.status if sub else 'pending',
+            'grade': str(sub.grade) if sub and sub.grade is not None else None,
+            'teacher_feedback': sub.teacher_feedback if sub else '',
+        }
 
-    # Recent Published Grades
-    recent_grades = IndependentGrade.objects.filter(
+    all_hw_data = [_hw_dict(h) for h in all_hw_qs]
+    hw_data = [h for h in all_hw_data if h['due_date'] >= timezone.localdate().isoformat()][:6]
+
+    # Published Grades + Overall Average + GPA + Per-Subject Grades
+    all_grades_qs = list(IndependentGrade.objects.filter(
         student_user=user,
         assessment__published=True
-    ).select_related('assessment', 'assessment__classroom').order_by('-assessment__date')[:8]
+    ).select_related('assessment', 'assessment__classroom').order_by('-assessment__date'))
 
     grades_data = [{
         'assessment_id': g.assessment_id,
         'assessment_title': g.assessment.title,
+        'classroom_id': g.assessment.classroom_id,
         'classroom_name': g.assessment.classroom.name,
+        'subject': g.assessment.subject or g.assessment.classroom.subject,
         'score': str(g.score) if g.score is not None else 'Absent',
         'max_marks': str(g.assessment.max_marks),
+        'pct': round(float(g.score / g.assessment.max_marks * 100), 1) if (g.score is not None and g.assessment.max_marks > 0) else None,
         'date': g.assessment.date.isoformat(),
         'feedback': g.feedback
-    } for g in recent_grades]
+    } for g in all_grades_qs[:12]]
+
+    all_pcts = [
+        float(g.score / g.assessment.max_marks * 100)
+        for g in all_grades_qs
+        if g.score is not None and g.assessment.max_marks > 0
+    ]
+    overall_average = round(sum(all_pcts) / len(all_pcts), 1) if all_pcts else None
+    # Convert 0-100% into 0.0-5.0 scale cleanly (or 4.0+ scale shown in Image 1/3)
+    gpa_scale = round(min(5.0, max(0.0, (overall_average / 20.0))), 1) if overall_average is not None else None
+
+    def _letter_grade(pct):
+        if pct is None: return '—'
+        if pct >= 93: return 'A'
+        if pct >= 90: return 'A-'
+        if pct >= 87: return 'B+'
+        if pct >= 83: return 'B'
+        if pct >= 80: return 'B-'
+        if pct >= 75: return 'C+'
+        if pct >= 70: return 'C'
+        return 'D'
+
+    subject_grades = []
+    for e in enrollments:
+        c = e.classroom
+        c_pcts = [
+            float(g.score / g.assessment.max_marks * 100)
+            for g in all_grades_qs
+            if g.assessment.classroom_id == c.id and g.score is not None and g.assessment.max_marks > 0
+        ]
+        c_avg = round(sum(c_pcts) / len(c_pcts), 1) if c_pcts else None
+        subject_grades.append({
+            'classroom_id': c.id,
+            'classroom_name': c.name,
+            'subject': c.subject,
+            'teacher_name': c.teacher.get_full_name() or c.teacher.username,
+            'average_pct': c_avg,
+            'gpa': round(min(5.0, c_avg / 20.0), 1) if c_avg is not None else None,
+            'letter_grade': _letter_grade(c_avg),
+            'assessments_count': len(c_pcts),
+        })
 
     # Attendance Stats
     att_total = IndependentAttendance.objects.filter(classroom_id__in=classroom_ids, student_user=user).count()
@@ -2344,11 +2400,66 @@ def independent_student_dashboard(request):
             'classroom_name': b.classroom.name
         })
 
+    # Student Groups & Projects
+    groups_qs = IndependentStudentGroup.objects.filter(classroom_id__in=classroom_ids).prefetch_related('projects').select_related('classroom', 'leader_user')
+    my_groups = []
+    for g in groups_qs:
+        if user.id in (g.member_ids or []) or g.leader_user_id == user.id:
+            my_groups.append({
+                'id': g.id,
+                'name': g.name,
+                'classroom_name': g.classroom.name,
+                'leader_name': (g.leader_user.get_full_name() or g.leader_user.username) if g.leader_user else '',
+                'projects': [{
+                    'id': p.id,
+                    'title': p.title,
+                    'due_date': p.due_date.isoformat() if p.due_date else None,
+                    'progress_percent': p.progress_percent,
+                    'status': p.status,
+                    'teacher_feedback': p.teacher_feedback,
+                } for p in g.projects.all()]
+            })
+
+    # Student To-Do List
+    todos = [{
+        'id': td.id,
+        'title': td.title,
+        'notes': td.notes,
+        'due_label': td.due_label,
+        'color_tag': td.color_tag,
+        'completed': td.completed,
+        'kanban_status': td.kanban_status,
+    } for td in IndependentStudentTodo.objects.filter(student_user=user)[:50]]
+
+    # Study Routine Summary (Sessions, Goals, Streak, 7-day Consistency)
+    sessions_qs = list(IndependentStudySession.objects.filter(student_user=user).order_by('-session_date', '-created_at')[:30])
+    goals_qs = list(IndependentStudyGoal.objects.filter(student_user=user).order_by('is_completed', '-created_at')[:20])
+    total_study_mins = sum(s.duration_minutes for s in sessions_qs)
+    session_dates = {s.session_date for s in sessions_qs}
+    streak = 0
+    chk_day = today
+    while chk_day in session_dates:
+        streak += 1
+        chk_day = chk_day - timedelta(days=1)
+
+    consistency_series = []
+    for offset in range(6, -1, -1):
+        d = today - timedelta(days=offset)
+        mins = sum(s.duration_minutes for s in sessions_qs if s.session_date == d)
+        consistency_series.append({'day': d.strftime('%a'), 'date': d.isoformat(), 'hours': round(mins / 60.0, 2), 'minutes': mins})
+
+    avg_goal_pct = round(sum(g.progress_percent for g in goals_qs) / len(goals_qs)) if goals_qs else (100 if sessions_qs else 0)
+
     return Response({
         'student_name': user.get_full_name() or user.username,
         'username': user.username,
+        'educators_count': len(teacher_ids),
+        'overall_average': overall_average,
+        'gpa_scale': gpa_scale,
+        'subject_grades': subject_grades,
         'classrooms': classrooms_data,
         'upcoming_homework': hw_data,
+        'all_homework': all_hw_data,
         'recent_grades': grades_data,
         'attendance_rate': att_rate,
         'stickers': stickers_data,
@@ -2356,6 +2467,33 @@ def independent_student_dashboard(request):
         'upcoming_tests': tests_data,
         'announcements': announcements_data,
         'shared_resources': resources_data,
+        'my_groups': my_groups,
+        'todos': todos,
+        'study_routine': {
+            'sessions': [{
+                'id': s.id,
+                'subject': s.subject,
+                'title': s.title,
+                'session_type': s.session_type,
+                'duration_minutes': s.duration_minutes,
+                'session_date': s.session_date.isoformat(),
+            } for s in sessions_qs[:12]],
+            'goals': [{
+                'id': g.id,
+                'subject': g.subject,
+                'title': g.title,
+                'target_minutes': g.target_minutes,
+                'completed_minutes': g.completed_minutes,
+                'progress_percent': g.progress_percent,
+                'is_completed': g.is_completed,
+            } for g in goals_qs],
+            'sessions_count': len(sessions_qs),
+            'goals_count': len(goals_qs),
+            'streak_days': streak,
+            'total_study_hours': round(total_study_mins / 60.0, 1),
+            'weekly_goal_pct': avg_goal_pct,
+            'consistency_series': consistency_series,
+        },
     })
 
 
@@ -3387,4 +3525,148 @@ def independent_project_detail(request, project_id):
             proj.due_date = None
     proj.save()
     return Response({'ok': True, 'id': proj.id, 'progress_percent': proj.progress_percent, 'status': proj.status})
+
+
+# ============================================================================
+# 20. STUDENT PERSONAL TO-DO LIST & STUDY ROUTINE (POMODORO / GOALS / SESSIONS)
+# ============================================================================
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_student_todos(request):
+    """List or create student personal to-do / Kanban tasks."""
+    user = request.user
+    if request.method == 'GET':
+        todos = IndependentStudentTodo.objects.filter(student_user=user)
+        return Response([{
+            'id': td.id,
+            'title': td.title,
+            'notes': td.notes,
+            'due_label': td.due_label,
+            'color_tag': td.color_tag,
+            'completed': td.completed,
+            'kanban_status': td.kanban_status,
+        } for td in todos])
+
+    title = str(request.data.get('title', '')).strip()
+    if not title:
+        raise APIValidationError({'title': 'Task title is required.'})
+    td = IndependentStudentTodo.objects.create(
+        student_user=user,
+        title=title,
+        notes=str(request.data.get('notes', '')).strip(),
+        due_label=str(request.data.get('due_label', 'Today')).strip() or 'Today',
+        color_tag=str(request.data.get('color_tag', 'teal')).strip() or 'teal',
+        kanban_status=str(request.data.get('kanban_status', 'not_started')).strip(),
+    )
+    return Response({'id': td.id, 'title': td.title}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_student_todo_detail(request, todo_id):
+    """Toggle complete, move Kanban column, or delete a student to-do task."""
+    td = IndependentStudentTodo.objects.filter(pk=todo_id, student_user=request.user).first()
+    if not td:
+        raise Http404("Task not found.")
+    if request.method == 'DELETE':
+        td.delete()
+        return Response({'ok': True})
+    data = request.data
+    if 'completed' in data:
+        td.completed = bool(data['completed'])
+        if td.completed:
+            td.kanban_status = 'completed'
+    if 'kanban_status' in data:
+        td.kanban_status = str(data['kanban_status']).strip()
+        td.completed = (td.kanban_status == 'completed')
+    for f in ('title', 'notes', 'due_label', 'color_tag'):
+        if f in data:
+            setattr(td, f, str(data[f]).strip())
+    td.save()
+    return Response({'ok': True, 'completed': td.completed, 'kanban_status': td.kanban_status})
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_student_study_routine(request):
+    """
+    GET: Return student study sessions and goals.
+    POST: Log a study/Pomodoro session (kind='session') or create a study goal (kind='goal').
+    """
+    user = request.user
+    if request.method == 'GET':
+        sessions = IndependentStudySession.objects.filter(student_user=user)[:25]
+        goals = IndependentStudyGoal.objects.filter(student_user=user)[:25]
+        return Response({
+            'sessions': [{
+                'id': s.id, 'subject': s.subject, 'title': s.title,
+                'session_type': s.session_type, 'duration_minutes': s.duration_minutes,
+                'session_date': s.session_date.isoformat(),
+            } for s in sessions],
+            'goals': [{
+                'id': g.id, 'subject': g.subject, 'title': g.title,
+                'target_minutes': g.target_minutes, 'completed_minutes': g.completed_minutes,
+                'progress_percent': g.progress_percent, 'is_completed': g.is_completed,
+            } for g in goals],
+        })
+
+    data = request.data
+    kind = str(data.get('kind', 'session')).strip()
+    subject = str(data.get('subject', 'General Study')).strip() or 'General Study'
+    title = str(data.get('title', 'Study Focus Session')).strip() or 'Study Focus Session'
+
+    if kind == 'goal':
+        target_mins = max(15, int(data.get('target_minutes') or 120))
+        g = IndependentStudyGoal.objects.create(
+            student_user=user,
+            subject=subject,
+            title=title,
+            target_minutes=target_mins,
+            completed_minutes=0,
+            progress_percent=0,
+        )
+        return Response({'id': g.id, 'title': g.title}, status=status.HTTP_201_CREATED)
+
+    duration = max(1, int(data.get('duration_minutes') or 25))
+    s = IndependentStudySession.objects.create(
+        student_user=user,
+        subject=subject,
+        title=title,
+        session_type=str(data.get('session_type', 'practice')).strip(),
+        duration_minutes=duration,
+        session_date=timezone.localdate(),
+    )
+    # Auto-advance matching subject goal if present
+    matching_goal = IndependentStudyGoal.objects.filter(student_user=user, subject__iexact=subject, is_completed=False).first()
+    if matching_goal:
+        matching_goal.completed_minutes += duration
+        matching_goal.progress_percent = min(100, round(matching_goal.completed_minutes / max(1, matching_goal.target_minutes) * 100))
+        if matching_goal.progress_percent >= 100:
+            matching_goal.is_completed = True
+        matching_goal.save()
+
+    return Response({'id': s.id, 'title': s.title, 'duration_minutes': s.duration_minutes}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_student_study_goal_detail(request, goal_id):
+    """Update progress or delete a student study goal."""
+    g = IndependentStudyGoal.objects.filter(pk=goal_id, student_user=request.user).first()
+    if not g:
+        raise Http404("Study goal not found.")
+    if request.method == 'DELETE':
+        g.delete()
+        return Response({'ok': True})
+    if 'progress_percent' in request.data:
+        g.progress_percent = max(0, min(100, int(request.data['progress_percent'])))
+        g.is_completed = (g.progress_percent >= 100)
+    if 'is_completed' in request.data:
+        g.is_completed = bool(request.data['is_completed'])
+        if g.is_completed:
+            g.progress_percent = 100
+    g.save()
+    return Response({'ok': True, 'progress_percent': g.progress_percent, 'is_completed': g.is_completed})
+
 
