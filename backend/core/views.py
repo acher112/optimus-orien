@@ -318,6 +318,7 @@ def user_payload(u):
   'school_name': u.school.name if u.school else None,
   'currency': school_currency or 'USD',
   'is_staff': u.is_staff,
+  'is_independent': bool(getattr(u, 'is_independent', False)),
   'must_change_password': getattr(u, 'must_change_password', False),
   'student_id': student_id,
  }

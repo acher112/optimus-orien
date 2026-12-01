@@ -401,14 +401,16 @@ class StudentAchieversBoardView(APIView):
                 ensure_student_snapshot(st, actor=request.user)
             qs = BoardSnapshot.objects.filter(board_type='students', is_eligible=True)
 
-        # Scoping rule: Students and Parents can only view their own school's achievers
+        # Scoping rule: School-linked Students and Parents can only view their own school's achievers.
+        # Independent students/parents (not linked to a school) can view public eligible achievers.
         if request.user.role in ('student', 'parent'):
-            if not request.user.school_id:
+            if request.user.school_id:
+                qs = qs.filter(campus_id=request.user.school_id)
+            elif not getattr(request.user, 'is_independent', False):
                 return Response(
                     {"detail": "User is not linked to a campus."},
                     status=status.HTTP_403_FORBIDDEN
                 )
-            qs = qs.filter(campus_id=request.user.school_id)
 
         subject = request.query_params.get('subject')
         if subject:

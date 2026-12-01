@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, Line, ComposedChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts';
 import {
-  request, login, register, logout, list, create, update, destroy,
+  request, login, register, registerIndependentTeacher, logout, list, create, update, destroy,
   createAccount, registerCampus, schoolUsers, updateProfile, forgotPassword, resetPassword,
   type User, type Dashboard, type Resource
 } from './api';
@@ -1497,7 +1497,7 @@ function App() {
     const qs = params.toString() ? `?${params.toString()}` : '';
     try {
       if (page === 'Overview') {
-        if (user.role !== 'teacher') {
+        if (user.role !== 'teacher' && !user.is_independent) {
           const campusQs = safeCampusId ? `?school=${safeCampusId}` : '';
           try {
             setDash(await request<Dashboard>(`dashboard/${campusQs}`));
@@ -1519,8 +1519,10 @@ function App() {
       } else if (resourceInfo[page]) {
         setRecords(await list<Resource>(`${resourceInfo[page].api}/${qs}`));
       }
-      // Also refresh campus list
-      list<{ id: number; name: string; code?: string; city?: string; principal_name?: string }>('schools').then(setCampuses).catch(() => {});
+      // Also refresh campus list for school-affiliated users
+      if (!user.is_independent) {
+        list<{ id: number; name: string; code?: string; city?: string; principal_name?: string }>('schools').then(setCampuses).catch(() => {});
+      }
     } catch (e: any) {
       const msg = e instanceof Error ? e.message : 'Could not load data';
       if (
@@ -2324,7 +2326,7 @@ function App() {
           setCampusDropdownOpen(false);
           setOpenDropdowns({});
           setShowNotifications(false);
-          if (isNewRegistration && !HIDE_PAYMENT_AND_PLANS) {
+          if (isNewRegistration && !HIDE_PAYMENT_AND_PLANS && !u.is_independent) {
             try {
               localStorage.setItem(`optimus_pending_plan_${u.id}`, 'true');
             } catch {}
@@ -2364,7 +2366,7 @@ function App() {
         setCampusDropdownOpen(false);
         setOpenDropdowns({});
         setShowNotifications(false);
-        if (isNewRegistration && !HIDE_PAYMENT_AND_PLANS) {
+        if (isNewRegistration && !HIDE_PAYMENT_AND_PLANS && !u.is_independent) {
           try {
             localStorage.setItem(`optimus_pending_plan_${u.id}`, 'true');
           } catch {}
@@ -2513,6 +2515,14 @@ function App() {
                 </div>
               )}
             </>
+          ) : user.is_independent ? (
+            <div className="workspace-pill" style={{ cursor: 'default' }} title="Independent Educator & Learner Ecosystem">
+              <span className="workspace-icon"><Sparkles size={19} /></span>
+              <span className="workspace-name">
+                <b>{user.role === 'teacher' ? 'Independent Educator' : 'Independent Learner'}</b>
+                <small>{user.role === 'teacher' ? 'Classrooms & Network' : 'My Classes & Network'}</small>
+              </span>
+            </div>
           ) : isSingleCampusRole ? (
             <div className="workspace-pill" style={{ cursor: 'default' }} title="Your assigned campus">
               <span className="workspace-icon"><Building2 size={19} /></span>
@@ -2536,7 +2546,7 @@ function App() {
             </button>
           )}
 
-          {!isSingleCampusRole && campusDropdownOpen && (
+          {!user.is_independent && !isSingleCampusRole && campusDropdownOpen && (
             <div className="campus-dropdown-menu">
               <div className="campus-dropdown-title">Branch & Campus Selector</div>
               <button
@@ -2598,67 +2608,115 @@ function App() {
         </div>
 
         {user.role === 'teacher' ? (
-          <>
-            <div className="nav-label">TEACHER PORTAL</div>
-            <nav>
-              <div className="nav-sublabel">CLASSROOM & INSTRUCTION</div>
-              {renderNavButton('Overview', 'My Home', LayoutDashboard)}
-              {renderNavButton('Announcements', 'Announcements', Megaphone)}
-              {teacherScope?.can_view_my_class && renderNavButton('My Class', 'My Class', Users)}
-              {teacherScope?.can_view_my_subjects && renderNavButton('My Subjects', 'My Subjects', BookOpen)}
-              {renderNavButton('Students', 'My Students', GraduationCap)}
-              {renderNavButton('Attendance', 'Attendance', ClipboardCheck)}
-              {isItemUnlocked('Homework') && renderNavButton('Homework', 'Homework', ClipboardList)}
-              {isItemUnlocked('Examinations') && renderNavButton('Examinations', 'Academics / Exams', Award)}
-              {isItemUnlocked('Academic Quality Index') && renderNavButton('Academic Quality Index', 'Academic Quality (AQI)', TrendingUp)}
-              {isItemUnlocked('Study materials') && renderNavButton('Study materials', 'Study Materials', BookOpen)}
-              {isItemUnlocked('Timetable') && renderNavButton('Timetable', 'Timetable', CalendarDays)}
-              {isItemUnlocked('Teacher Performance') && renderNavButton('Evaluation', 'My Performance', Award)}
-              {teacherScope?.can_view_my_class && isItemUnlocked('Review cases') && renderNavButton('Review cases', 'Review Cases', ShieldAlert)}
+          user.is_independent ? (
+            <>
+              <div className="nav-label">INDEPENDENT TEACHER</div>
+              <nav>
+                <div className="nav-sublabel">CLASSROOM & TEACHING</div>
+                {renderNavButton('Overview', 'My Classrooms', BookOpen)}
 
-              <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
-              {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
-              {renderNavButton('Community', 'Community', Globe)}
-              {renderNavButton('Inbox', 'Inbox & Direct Chat', MessageSquare, inboxUnreadCount > 0 ? <em>{inboxUnreadCount}</em> : null)}
-              {renderNavButton('Discussion', 'Discussion', MessageSquare)}
-              {renderNavButton('Online Assessments & Quiz Competitions', 'Online Assessments', ClipboardCheck)}
-              {renderNavButton('Achievements', 'Achievements', Award)}
-            </nav>
+                <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
+                {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
+                {renderNavButton('Community', 'Community', Globe)}
+                {renderNavButton('Inbox', 'Inbox & Direct Chat', MessageSquare, inboxUnreadCount > 0 ? <em>{inboxUnreadCount}</em> : null)}
+                {renderNavButton('Discussion', 'Discussion', MessageSquare)}
+                {renderNavButton('Online Assessments & Quiz Competitions', 'Online Assessments', ClipboardCheck)}
+                {renderNavButton('Achievements', 'Achievements', Award)}
+              </nav>
 
-            <div className="nav-label nav-lower">ACCOUNT & SYSTEM</div>
-            <nav>
-              {renderNavButton('Notifications', 'Notifications', Bell)}
-              {renderNavButton('Settings', 'My Profile', Settings2)}
-            </nav>
-          </>
+              <div className="nav-label nav-lower">ACCOUNT & SYSTEM</div>
+              <nav>
+                {renderNavButton('Notifications', 'Notifications', Bell)}
+                {renderNavButton('Settings', 'My Profile', Settings2)}
+              </nav>
+            </>
+          ) : (
+            <>
+              <div className="nav-label">TEACHER PORTAL</div>
+              <nav>
+                <div className="nav-sublabel">CLASSROOM & INSTRUCTION</div>
+                {renderNavButton('Overview', 'My Home', LayoutDashboard)}
+                {renderNavButton('Announcements', 'Announcements', Megaphone)}
+                {teacherScope?.can_view_my_class && renderNavButton('My Class', 'My Class', Users)}
+                {teacherScope?.can_view_my_subjects && renderNavButton('My Subjects', 'My Subjects', BookOpen)}
+                {renderNavButton('Students', 'My Students', GraduationCap)}
+                {renderNavButton('Attendance', 'Attendance', ClipboardCheck)}
+                {isItemUnlocked('Homework') && renderNavButton('Homework', 'Homework', ClipboardList)}
+                {isItemUnlocked('Examinations') && renderNavButton('Examinations', 'Academics / Exams', Award)}
+                {isItemUnlocked('Academic Quality Index') && renderNavButton('Academic Quality Index', 'Academic Quality (AQI)', TrendingUp)}
+                {isItemUnlocked('Study materials') && renderNavButton('Study materials', 'Study Materials', BookOpen)}
+                {isItemUnlocked('Timetable') && renderNavButton('Timetable', 'Timetable', CalendarDays)}
+                {isItemUnlocked('Teacher Performance') && renderNavButton('Evaluation', 'My Performance', Award)}
+                {teacherScope?.can_view_my_class && isItemUnlocked('Review cases') && renderNavButton('Review cases', 'Review Cases', ShieldAlert)}
+
+                <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
+                {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
+                {renderNavButton('Community', 'Community', Globe)}
+                {renderNavButton('Inbox', 'Inbox & Direct Chat', MessageSquare, inboxUnreadCount > 0 ? <em>{inboxUnreadCount}</em> : null)}
+                {renderNavButton('Discussion', 'Discussion', MessageSquare)}
+                {renderNavButton('Online Assessments & Quiz Competitions', 'Online Assessments', ClipboardCheck)}
+                {renderNavButton('Achievements', 'Achievements', Award)}
+              </nav>
+
+              <div className="nav-label nav-lower">ACCOUNT & SYSTEM</div>
+              <nav>
+                {renderNavButton('Notifications', 'Notifications', Bell)}
+                {renderNavButton('Settings', 'My Profile', Settings2)}
+              </nav>
+            </>
+          )
         ) : user.role === 'student' ? (
-          <>
-            <div className="nav-label">STUDENT PORTAL</div>
-            <nav>
-              <div className="nav-sublabel">LEARNING & PROGRESS</div>
-              {renderNavButton('Overview', 'My Dashboard', LayoutDashboard)}
-              {renderNavButton('Announcements', 'Announcements', Megaphone)}
-              {renderNavButton('Attendance', 'My Attendance', ClipboardCheck)}
-              {renderNavButton('Results & Progress', 'Results & Progress', TrendingUp)}
-              {isItemUnlocked('Homework') && renderNavButton('Homework', 'Homework', ClipboardList)}
-              {isItemUnlocked('Study materials') && renderNavButton('Study materials', 'Study Materials', BookOpen)}
-              {isItemUnlocked('Examinations') && renderNavButton('Examinations', 'Examinations', Award)}
-              {isItemUnlocked('Timetable') && renderNavButton('Timetable', 'Timetable', CalendarDays)}
-              <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
-              {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
-              {renderNavButton('Community', 'Community', Globe)}
-              {renderNavButton('Inbox', 'Inbox & Direct Chat', MessageSquare, inboxUnreadCount > 0 ? <em>{inboxUnreadCount}</em> : null)}
-              {renderNavButton('Discussion', 'Discussion', MessageSquare)}
-              {renderNavButton('Online Assessments & Quiz Competitions', 'Online Assessments', ClipboardCheck)}
-              {renderNavButton('Achievements', 'Achievements & Badges', Award)}
-            </nav>
+          user.is_independent ? (
+            <>
+              <div className="nav-label">STUDENT PORTAL</div>
+              <nav>
+                <div className="nav-sublabel">LEARNING & CLASSES</div>
+                {renderNavButton('Overview', 'My Dashboard', LayoutDashboard)}
 
-            <div className="nav-label nav-lower">ACCOUNT & SECURITY</div>
-            <nav>
-              {renderNavButton('Notifications', 'Notifications', Bell)}
-              {renderNavButton('Profile', 'Profile & Security', Settings2)}
-            </nav>
-          </>
+                <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
+                {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
+                {renderNavButton('Community', 'Community', Globe)}
+                {renderNavButton('Inbox', 'Inbox & Direct Chat', MessageSquare, inboxUnreadCount > 0 ? <em>{inboxUnreadCount}</em> : null)}
+                {renderNavButton('Discussion', 'Discussion', MessageSquare)}
+                {renderNavButton('Online Assessments & Quiz Competitions', 'Online Assessments', ClipboardCheck)}
+                {renderNavButton('Achievements', 'Achievements & Badges', Award)}
+              </nav>
+
+              <div className="nav-label nav-lower">ACCOUNT & SECURITY</div>
+              <nav>
+                {renderNavButton('Notifications', 'Notifications', Bell)}
+                {renderNavButton('Profile', 'Profile & Security', Settings2)}
+              </nav>
+            </>
+          ) : (
+            <>
+              <div className="nav-label">STUDENT PORTAL</div>
+              <nav>
+                <div className="nav-sublabel">LEARNING & PROGRESS</div>
+                {renderNavButton('Overview', 'My Dashboard', LayoutDashboard)}
+                {renderNavButton('Announcements', 'Announcements', Megaphone)}
+                {renderNavButton('Attendance', 'My Attendance', ClipboardCheck)}
+                {renderNavButton('Results & Progress', 'Results & Progress', TrendingUp)}
+                {isItemUnlocked('Homework') && renderNavButton('Homework', 'Homework', ClipboardList)}
+                {isItemUnlocked('Study materials') && renderNavButton('Study materials', 'Study Materials', BookOpen)}
+                {isItemUnlocked('Examinations') && renderNavButton('Examinations', 'Examinations', Award)}
+                {isItemUnlocked('Timetable') && renderNavButton('Timetable', 'Timetable', CalendarDays)}
+                <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
+                {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
+                {renderNavButton('Community', 'Community', Globe)}
+                {renderNavButton('Inbox', 'Inbox & Direct Chat', MessageSquare, inboxUnreadCount > 0 ? <em>{inboxUnreadCount}</em> : null)}
+                {renderNavButton('Discussion', 'Discussion', MessageSquare)}
+                {renderNavButton('Online Assessments & Quiz Competitions', 'Online Assessments', ClipboardCheck)}
+                {renderNavButton('Achievements', 'Achievements & Badges', Award)}
+              </nav>
+
+              <div className="nav-label nav-lower">ACCOUNT & SECURITY</div>
+              <nav>
+                {renderNavButton('Notifications', 'Notifications', Bell)}
+                {renderNavButton('Profile', 'Profile & Security', Settings2)}
+              </nav>
+            </>
+          )
         ) : (
           <>
             <nav>
@@ -3172,9 +3230,17 @@ function App() {
                 user.role === 'principal' ? (
                   <PrincipalHome user={user} onNavigate={switchPage} notify={notify} />
                 ) : user.role === 'teacher' ? (
-                  <TeacherHome user={user} onNavigate={switchPage} notify={notify} />
+                  user.is_independent ? (
+                    <IndependentTeacherWorkspace user={user} notify={notify} onNavigate={switchPage} />
+                  ) : (
+                    <TeacherHome user={user} onNavigate={switchPage} notify={notify} />
+                  )
                 ) : user.role === 'student' ? (
-                  <StudentHome user={user} onNavigate={switchPage} notify={notify} />
+                  user.is_independent ? (
+                    <IndependentStudentPortal user={user} notify={notify} onNavigate={switchPage} />
+                  ) : (
+                    <StudentHome user={user} onNavigate={switchPage} notify={notify} />
+                  )
                 ) : user.role === 'parent' ? (
                   <ParentPortal user={user} notify={notify} initialPage={page} />
                 ) : (
@@ -5983,6 +6049,14 @@ function Login({ onLogin }: { onLogin: (user: User, isNewRegistration?: boolean)
     return 'trial';
   };
 
+  const [regMode, setRegMode] = useState<'organization' | 'teacher'>(() => {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      return urlParams.get('mode') === 'teacher' ? 'teacher' : 'organization';
+    } catch {
+      return 'organization';
+    }
+  });
   const [regForm, setRegForm] = useState({
     first_name: '',
     last_name: '',
@@ -5994,6 +6068,16 @@ function Login({ onLogin }: { onLogin: (user: User, isNewRegistration?: boolean)
     city: '',
     plan: getInitialPlan(),
     role: 'organisation_admin'
+  });
+  const [teacherRegForm, setTeacherRegForm] = useState({
+    first_name: '',
+    last_name: '',
+    email: '',
+    username: '',
+    password: '',
+    headline: '',
+    qualification: '',
+    phone: ''
   });
   const [pending, setPending] = useState(false), [error, setError] = useState('');
   const [forgotMsg, setForgotMsg] = useState('');
@@ -6051,7 +6135,9 @@ function Login({ onLogin }: { onLogin: (user: User, isNewRegistration?: boolean)
     setPending(true);
     setError('');
     try {
-      const newUser = await register(regForm);
+      const newUser = regMode === 'teacher'
+        ? await registerIndependentTeacher(teacherRegForm)
+        : await register(regForm);
       try {
         localStorage.setItem('optimus_user', JSON.stringify(newUser));
       } catch {}
@@ -6294,96 +6380,223 @@ function Login({ onLogin }: { onLogin: (user: User, isNewRegistration?: boolean)
             </>
           ) : (
             <>
-              <span className="eyebrow">INSTITUTION SETUP</span>
-              <h2>Register your institution</h2>
-              <p className="login-subtitle">Set up your organisation, initial campus, and administrator</p>
-              <form onSubmit={submitRegister}>
-                <div className="login-grid-2">
-                  <label>
-                    First name
-                    <input
-                      required
-                      value={regForm.first_name}
-                      onChange={e => setRegForm({ ...regForm, first_name: e.target.value })}
-                      placeholder="Eleanor"
-                    />
-                  </label>
-                  <label>
-                    Last name
-                    <input
-                      required
-                      value={regForm.last_name}
-                      onChange={e => setRegForm({ ...regForm, last_name: e.target.value })}
-                      placeholder="Vance"
-                    />
-                  </label>
-                </div>
-                <label>
-                  Official email
-                  <input
-                    required
-                    type="email"
-                    autoComplete="email"
-                    value={regForm.email}
-                    onChange={e => setRegForm({ ...regForm, email: e.target.value })}
-                    placeholder="admin@school.org"
-                  />
-                </label>
-                <div className="login-grid-2">
-                  <label>
-                    Username
-                    <input
-                      required
-                      autoComplete="username"
-                      value={regForm.username}
-                      onChange={e => setRegForm({ ...regForm, username: e.target.value })}
-                      placeholder="admin_eleanor"
-                    />
-                  </label>
-                  <label>
-                    Password (min 8 chars)
-                    <PasswordField
-                      required
-                      autoComplete="new-password"
-                      value={regForm.password}
-                      onChange={e => setRegForm({ ...regForm, password: e.target.value })}
-                      placeholder="Password"
-                    />
-                  </label>
-                </div>
-                <label>
-                  Organisation / Trust Name
-                  <input
-                    required
-                    value={regForm.organisation_name}
-                    onChange={e => setRegForm({ ...regForm, organisation_name: e.target.value })}
-                    placeholder="St. Jude Educational Trust"
-                  />
-                </label>
-                <div className="login-grid-2">
-                  <label>
-                    Initial Campus Name
-                    <input
-                      value={regForm.school_name}
-                      onChange={e => setRegForm({ ...regForm, school_name: e.target.value })}
-                      placeholder="Main City Campus"
-                    />
-                  </label>
-                  <label>
-                    City
-                    <input
-                      value={regForm.city}
-                      onChange={e => setRegForm({ ...regForm, city: e.target.value })}
-                      placeholder="Lahore, London"
-                    />
-                  </label>
-                </div>
-
-                {error && <div className="login-error"><AlertCircle size={16} />{error}</div>}
-                <button type="submit" className="login-submit" disabled={pending}>
-                  {pending ? 'Creating workspace…' : 'Create workspace & sign in'} <ArrowRight size={18} />
+              <div
+                className="login-tabs"
+                role="tablist"
+                aria-label="Registration Ecosystem"
+                style={{ marginBottom: 18, background: 'rgba(15, 23, 42, 0.05)', padding: 4, borderRadius: 10 }}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={regMode === 'organization'}
+                  className={`login-tab ${regMode === 'organization' ? 'active' : ''}`}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13 }}
+                  onClick={() => { setRegMode('organization'); setError(''); }}
+                >
+                  <Building2 size={15} />
+                  <span>School / Organization</span>
                 </button>
-              </form>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={regMode === 'teacher'}
+                  className={`login-tab ${regMode === 'teacher' ? 'active' : ''}`}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13 }}
+                  onClick={() => { setRegMode('teacher'); setError(''); }}
+                >
+                  <GraduationCap size={15} />
+                  <span>Independent Teacher</span>
+                </button>
+              </div>
+
+              {regMode === 'organization' ? (
+                <>
+                  <span className="eyebrow">INSTITUTION SETUP</span>
+                  <h2>Register your institution</h2>
+                  <p className="login-subtitle">Set up your organisation, initial campus, branches, and staff</p>
+                  <form onSubmit={submitRegister}>
+                    <div className="login-grid-2">
+                      <label>
+                        First name
+                        <input
+                          required
+                          value={regForm.first_name}
+                          onChange={e => setRegForm({ ...regForm, first_name: e.target.value })}
+                          placeholder="Eleanor"
+                        />
+                      </label>
+                      <label>
+                        Last name
+                        <input
+                          required
+                          value={regForm.last_name}
+                          onChange={e => setRegForm({ ...regForm, last_name: e.target.value })}
+                          placeholder="Vance"
+                        />
+                      </label>
+                    </div>
+                    <label>
+                      Official email
+                      <input
+                        required
+                        type="email"
+                        autoComplete="email"
+                        value={regForm.email}
+                        onChange={e => setRegForm({ ...regForm, email: e.target.value })}
+                        placeholder="admin@school.org"
+                      />
+                    </label>
+                    <div className="login-grid-2">
+                      <label>
+                        Username
+                        <input
+                          required
+                          autoComplete="username"
+                          value={regForm.username}
+                          onChange={e => setRegForm({ ...regForm, username: e.target.value })}
+                          placeholder="admin_eleanor"
+                        />
+                      </label>
+                      <label>
+                        Password (min 8 chars)
+                        <PasswordField
+                          required
+                          autoComplete="new-password"
+                          value={regForm.password}
+                          onChange={e => setRegForm({ ...regForm, password: e.target.value })}
+                          placeholder="Password"
+                        />
+                      </label>
+                    </div>
+                    <label>
+                      Organisation / Trust Name
+                      <input
+                        required
+                        value={regForm.organisation_name}
+                        onChange={e => setRegForm({ ...regForm, organisation_name: e.target.value })}
+                        placeholder="St. Jude Educational Trust"
+                      />
+                    </label>
+                    <div className="login-grid-2">
+                      <label>
+                        Initial Campus Name
+                        <input
+                          value={regForm.school_name}
+                          onChange={e => setRegForm({ ...regForm, school_name: e.target.value })}
+                          placeholder="Main City Campus"
+                        />
+                      </label>
+                      <label>
+                        City
+                        <input
+                          value={regForm.city}
+                          onChange={e => setRegForm({ ...regForm, city: e.target.value })}
+                          placeholder="Lahore, London"
+                        />
+                      </label>
+                    </div>
+
+                    {error && <div className="login-error"><AlertCircle size={16} />{error}</div>}
+                    <button type="submit" className="login-submit" disabled={pending}>
+                      {pending ? 'Creating workspace…' : 'Create workspace & sign in'} <ArrowRight size={18} />
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <>
+                  <span className="eyebrow">INDEPENDENT EDUCATOR</span>
+                  <h2>Register as an Independent Teacher</h2>
+                  <p className="login-subtitle">Run your own classes, subjects, student enrolments, class reports, and network — without any school or organisation</p>
+                  <form onSubmit={submitRegister}>
+                    <div className="login-grid-2">
+                      <label>
+                        First name
+                        <input
+                          required
+                          value={teacherRegForm.first_name}
+                          onChange={e => setTeacherRegForm({ ...teacherRegForm, first_name: e.target.value })}
+                          placeholder="Alex"
+                        />
+                      </label>
+                      <label>
+                        Last name
+                        <input
+                          required
+                          value={teacherRegForm.last_name}
+                          onChange={e => setTeacherRegForm({ ...teacherRegForm, last_name: e.target.value })}
+                          placeholder="Mercer"
+                        />
+                      </label>
+                    </div>
+                    <label>
+                      Email address
+                      <input
+                        required
+                        type="email"
+                        autoComplete="email"
+                        value={teacherRegForm.email}
+                        onChange={e => setTeacherRegForm({ ...teacherRegForm, email: e.target.value })}
+                        placeholder="alex.mercer@example.com"
+                      />
+                    </label>
+                    <div className="login-grid-2">
+                      <label>
+                        Username
+                        <input
+                          required
+                          autoComplete="username"
+                          value={teacherRegForm.username}
+                          onChange={e => setTeacherRegForm({ ...teacherRegForm, username: e.target.value })}
+                          placeholder="teacher_alex"
+                        />
+                      </label>
+                      <label>
+                        Password (min 8 chars)
+                        <PasswordField
+                          required
+                          minLength={8}
+                          autoComplete="new-password"
+                          value={teacherRegForm.password}
+                          onChange={e => setTeacherRegForm({ ...teacherRegForm, password: e.target.value })}
+                          placeholder="Password"
+                        />
+                      </label>
+                    </div>
+                    <label>
+                      Teaching Headline / Subjects
+                      <input
+                        value={teacherRegForm.headline}
+                        onChange={e => setTeacherRegForm({ ...teacherRegForm, headline: e.target.value })}
+                        placeholder="Mathematics & Physics Educator"
+                      />
+                    </label>
+                    <div className="login-grid-2">
+                      <label>
+                        Qualification (optional)
+                        <input
+                          value={teacherRegForm.qualification}
+                          onChange={e => setTeacherRegForm({ ...teacherRegForm, qualification: e.target.value })}
+                          placeholder="M.Sc., B.Ed."
+                        />
+                      </label>
+                      <label>
+                        Phone / WhatsApp (optional)
+                        <input
+                          value={teacherRegForm.phone}
+                          onChange={e => setTeacherRegForm({ ...teacherRegForm, phone: e.target.value })}
+                          placeholder="+92 300 0000000"
+                        />
+                      </label>
+                    </div>
+
+                    {error && <div className="login-error"><AlertCircle size={16} />{error}</div>}
+                    <button type="submit" className="login-submit" disabled={pending}>
+                      {pending ? 'Creating teacher workspace…' : 'Create teacher workspace & sign in'} <ArrowRight size={18} />
+                    </button>
+                  </form>
+                </>
+              )}
               <div className="login-switch-row">
                 <span>Already registered?</span>
                 <button type="button" className="text-link-btn" onClick={() => switchTab('signin')}>

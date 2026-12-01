@@ -15,6 +15,7 @@ export type User = {
   school_name?: string | null;
   is_staff?: boolean;
   is_superuser?: boolean;
+  is_independent?: boolean;
   must_change_password?: boolean;
   student_id?: number | null;
   currency?: string;
@@ -170,7 +171,7 @@ export async function request<T>(url: string, options: RequestInit = {}): Promis
     }
 
     const detailStr = (typeof info === 'string' ? info : (info?.detail || info?.message || '')).toLowerCase();
-    const isLoginOrRegister = cleanUrl.includes('auth/login') || cleanUrl.includes('auth/register');
+    const isLoginOrRegister = cleanUrl.includes('auth/login') || cleanUrl.includes('auth/register') || cleanUrl.includes('independent/register');
     const isAuthFailure = !isLoginOrRegister && (
       response.status === 401 ||
       (response.status === 403 && (
@@ -255,6 +256,14 @@ export const login = async (username: string, password: string) => {
 
 export const register = async (data: Record<string, unknown>) => {
   const u = await request<User & { csrfToken?: string }>('auth/register/', { method: 'POST', body: JSON.stringify(data) });
+  if (u.csrfToken) {
+    csrfToken = u.csrfToken;
+  }
+  return u;
+};
+
+export const registerIndependentTeacher = async (data: Record<string, unknown>) => {
+  const u = await request<User & { csrfToken?: string }>('independent/register/', { method: 'POST', body: JSON.stringify(data) });
   if (u.csrfToken) {
     csrfToken = u.csrfToken;
   }
