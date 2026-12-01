@@ -5353,7 +5353,7 @@ html, body {
   border-radius: 10px !important;
   font-size: 13.5px !important;
   font-weight: 450 !important; /* Bold removed */
-  color: #334155 !important;
+  color: var(--portal-text-color, #334155) !important;
   background: transparent !important;
   border: 1px solid transparent !important;
   transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease !important;
@@ -5408,33 +5408,38 @@ html, body {
   height: 14px !important;
 }
 
-/* Hover State - Theme color applied, no shadow, no bold */
+/* Hover State - User-customizable hover color applied */
 .sidebar .nav-item:hover {
-  background: var(--brand-primary-light, rgba(6, 182, 212, 0.08)) !important;
-  color: var(--brand-primary, #06b6d4) !important;
+  background: var(--sidebar-hover-bg, var(--brand-primary-light, rgba(6, 182, 212, 0.08))) !important;
+  color: var(--sidebar-hover-color, var(--brand-primary, #06b6d4)) !important;
   border-color: transparent !important;
 }
 
 .sidebar .nav-item:hover .nav-icon-badge {
-  border-color: var(--brand-primary, #06b6d4) !important;
+  border-color: var(--sidebar-hover-border, var(--brand-primary, #06b6d4)) !important;
   box-shadow: none !important; /* No shadow color */
   transform: none !important;
 }
 
+.sidebar .nav-item:hover .nav-icon-badge svg {
+  color: var(--sidebar-hover-color, var(--brand-primary, #06b6d4)) !important;
+  stroke: var(--sidebar-hover-color, var(--brand-primary, #06b6d4)) !important;
+}
+
 .sidebar .nav-item:hover .nav-item-title {
-  color: var(--brand-primary, #06b6d4) !important;
+  color: var(--sidebar-hover-color, var(--brand-primary, #06b6d4)) !important;
   font-weight: 450 !important;
 }
 
 .sidebar .nav-item:hover .nav-chevron-wrap {
-  color: var(--brand-primary, #06b6d4) !important;
+  color: var(--sidebar-hover-color, var(--brand-primary, #06b6d4)) !important;
 }
 
-/* Selected / Active State - Theme color applied, no shadow, no bold */
+/* Selected / Active State - User-customizable active link color applied */
 .sidebar .nav-item.selected {
-  background: #0e7490 !important; /* deep cyan — high contrast against white text */
-  color: #ffffff !important;
-  border: 1px solid rgba(6, 182, 212, 0.5) !important;
+  background: var(--sidebar-active-bg, #0e7490) !important;
+  color: var(--sidebar-active-text, #ffffff) !important;
+  border: 1px solid var(--sidebar-active-border, rgba(6, 182, 212, 0.5)) !important;
 }
 
 .sidebar .nav-item.selected::before {
@@ -5442,24 +5447,24 @@ html, body {
 }
 
 .sidebar .nav-item.selected .nav-item-title {
-  color: #ffffff !important;
+  color: var(--sidebar-active-text, #ffffff) !important;
   font-weight: 600 !important;
 }
 
 .sidebar .nav-item.selected .nav-icon-badge {
-  background: rgba(255, 255, 255, 0.2) !important;
-  border-color: rgba(255, 255, 255, 0.5) !important;
+  background: var(--sidebar-active-badge-bg, rgba(255, 255, 255, 0.2)) !important;
+  border-color: var(--sidebar-active-badge-border, rgba(255, 255, 255, 0.5)) !important;
   box-shadow: none !important;
   transform: none !important;
 }
 
 .sidebar .nav-item.selected .nav-icon-badge svg {
-  color: #ffffff !important;
-  stroke: #ffffff !important;
+  color: var(--sidebar-active-text, #ffffff) !important;
+  stroke: var(--sidebar-active-text, #ffffff) !important;
 }
 
 .sidebar .nav-item.selected .nav-chevron-wrap {
-  color: #ffffff !important;
+  color: var(--sidebar-active-text, #ffffff) !important;
 }
 
 /* Signature communication child active states - High contrast crystal-clear white */
@@ -5557,18 +5562,23 @@ html, body {
 
 /* Dark mode theme consistency */
 .dark .sidebar .nav-item {
-  color: #cbd5e1 !important;
+  color: var(--portal-text-color, #cbd5e1) !important;
 }
 
 .dark .sidebar .nav-item:hover {
-  background: var(--brand-primary-dark-bg, rgba(6, 182, 212, 0.16)) !important;
-  color: var(--brand-primary-dark-text, #22d3ee) !important;
+  background: var(--sidebar-hover-bg, var(--brand-primary-dark-bg, rgba(6, 182, 212, 0.16))) !important;
+  color: var(--sidebar-hover-color, var(--brand-primary-dark-text, #22d3ee)) !important;
+}
+
+.dark .sidebar .nav-item:hover .nav-item-title,
+.dark .sidebar .nav-item:hover .nav-chevron-wrap {
+  color: var(--sidebar-hover-color, var(--brand-primary-dark-text, #22d3ee)) !important;
 }
 
 .dark .sidebar .nav-item.selected {
-  background: #0e7490 !important; /* same solid teal for dark mode — white text readable */
-  color: #ffffff !important;
-  border-color: rgba(6, 182, 212, 0.5) !important;
+  background: var(--sidebar-active-bg, #0e7490) !important;
+  color: var(--sidebar-active-text, #ffffff) !important;
+  border-color: var(--sidebar-active-border, rgba(6, 182, 212, 0.5)) !important;
 }
 
 .dark .nav-icon-badge {
@@ -5578,19 +5588,24 @@ html, body {
 }
 
 .dark .sidebar .nav-item:hover .nav-icon-badge {
-  border-color: var(--brand-primary, #06b6d4) !important;
+  border-color: var(--sidebar-hover-border, var(--brand-primary, #06b6d4)) !important;
   box-shadow: none !important;
 }
 
+.dark .sidebar .nav-item:hover .nav-icon-badge svg {
+  color: var(--sidebar-hover-color, var(--brand-primary-dark-text, #22d3ee)) !important;
+  stroke: var(--sidebar-hover-color, var(--brand-primary-dark-text, #22d3ee)) !important;
+}
+
 .dark .sidebar .nav-item.selected .nav-icon-badge {
-  background: rgba(255, 255, 255, 0.2) !important;
-  border-color: rgba(255, 255, 255, 0.5) !important;
+  background: var(--sidebar-active-badge-bg, rgba(255, 255, 255, 0.2)) !important;
+  border-color: var(--sidebar-active-badge-border, rgba(255, 255, 255, 0.5)) !important;
   box-shadow: none !important;
 }
 
 .dark .sidebar .nav-item.selected .nav-icon-badge svg {
-  color: #ffffff !important;
-  stroke: #ffffff !important;
+  color: var(--sidebar-active-text, #ffffff) !important;
+  stroke: var(--sidebar-active-text, #ffffff) !important;
 }
 
 .dark .sidebar .nav-dropdown-children {
@@ -5661,5 +5676,36 @@ html, body {
   color: var(--brand-primary-dark-text, #22d3ee) !important;
   border-color: rgba(6, 182, 212, 0.4) !important;
 }
+
+/* Custom Portal Text Color Overrides */
+[data-custom-text="true"] .app,
+[data-custom-text="true"] .content,
+[data-custom-text="true"] .panel,
+[data-custom-text="true"] .setting-card,
+[data-custom-text="true"] .setting-card h3,
+[data-custom-text="true"] .setting-detail strong,
+[data-custom-text="true"] .breadcrumb strong,
+[data-custom-text="true"] .data-table td,
+[data-custom-text="true"] .sidebar .workspace-name b,
+[data-custom-text="true"] .account b,
+[data-custom-text="true"] .welcome-row h1,
+[data-custom-text="true"] .page-header h1,
+[data-custom-text="true"] .section-heading h3,
+[data-custom-text="true"] .panel-head h3,
+[data-custom-text="true"] .stat-value,
+[data-custom-text="true"] .stat-label {
+  color: var(--portal-text-color) !important;
+}
+
+[data-custom-text="true"].dark .app h1,
+[data-custom-text="true"].dark .app h2,
+[data-custom-text="true"].dark .app h3,
+[data-custom-text="true"].dark .app h4,
+[data-custom-text="true"].dark .app h5,
+[data-custom-text="true"].dark .app h6,
+[data-custom-text="true"].dark .data-table td {
+  color: var(--portal-text-color) !important;
+}
+
 
 

@@ -18,7 +18,14 @@ import {
   UserRound,
 } from 'lucide-react';
 import { updateProfile, changePassword, type User } from './api';
-import { applyTheme, getStoredTheme, resolveHex, THEME_PRESETS, type ThemeMode } from './theme';
+import {
+  applyTheme,
+  getStoredTheme,
+  resolveHex,
+  resolveOptionalHex,
+  THEME_PRESETS,
+  type ThemeMode,
+} from './theme';
 import PasswordField from './PasswordField';
 import { UserProfileView, type UserProfileData } from './UserProfileView';
 import { AVATAR_PRESETS, DEFAULT_AVATAR_URI, getEffectiveAvatar } from './avatarPresets';
@@ -29,6 +36,7 @@ interface SettingsProps {
   user: User;
   onUserUpdated: (u: User) => void;
   notify: (msg: string) => void;
+  initialTab?: 'profile' | 'settings';
 }
 
 function getContrastColor(hex: string): string {
@@ -50,21 +58,220 @@ function getContrastColor(hex: string): string {
   return '#ffffff';
 }
 
-export default function Settings({ user, onUserUpdated, notify }: SettingsProps) {
+const TEXT_COLOR_PRESETS = [
+  { id: 'midnight', name: 'Midnight Ink', hex: '#0f172a' },
+  { id: 'slate', name: 'Charcoal Slate', hex: '#334155' },
+  { id: 'indigo', name: 'Deep Indigo', hex: '#1e1b4b' },
+  { id: 'emerald', name: 'Forest Ink', hex: '#064e3b' },
+  { id: 'espresso', name: 'Warm Espresso', hex: '#451a03' },
+  { id: 'burgundy', name: 'Deep Burgundy', hex: '#4c0519' },
+  { id: 'cloud', name: 'Cloud White', hex: '#f8fafc' },
+];
+
+const SIDEBAR_COLOR_PRESETS = [
+  { id: 'cyan-deep', name: 'Deep Cyan', hex: '#0e7490' },
+  { id: 'indigo', name: 'Royal Indigo', hex: '#4338ca' },
+  { id: 'purple', name: 'Imperial Purple', hex: '#715ee8' },
+  { id: 'blue', name: 'Ocean Blue', hex: '#2563eb' },
+  { id: 'emerald', name: 'Emerald', hex: '#059669' },
+  { id: 'rose', name: 'Crimson Rose', hex: '#e11d48' },
+  { id: 'amber', name: 'Rich Amber', hex: '#d97706' },
+  { id: 'slate', name: 'Dark Slate', hex: '#1e293b' },
+];
+
+interface GranularColorPickerProps {
+  label: string;
+  description: string;
+  value: string;
+  fallbackHex: string;
+  defaultLabel: string;
+  presets: { id: string; name: string; hex: string }[];
+  onChange: (hex: string) => void;
+  onReset: () => void;
+}
+
+function GranularColorPicker({
+  label,
+  description,
+  value,
+  fallbackHex,
+  defaultLabel,
+  presets,
+  onChange,
+  onReset,
+}: GranularColorPickerProps) {
+  const effectiveHex = value || fallbackHex;
+  const [hexDraft, setHexDraft] = useState(effectiveHex);
+
+  useEffect(() => {
+    setHexDraft(value || fallbackHex);
+  }, [value, fallbackHex]);
+
+  return (
+    <div style={{
+      padding: '16px 18px',
+      borderRadius: 14,
+      border: '1px solid var(--border-color, #e2e8f0)',
+      background: 'var(--bg-subtle, rgba(248, 250, 252, 0.7))',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 12,
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 800 }}>{label}</div>
+          <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>{description}</div>
+        </div>
+        {value ? (
+          <button
+            type="button"
+            onClick={onReset}
+            style={{
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#475569',
+              borderRadius: 8,
+              padding: '4px 10px',
+              fontSize: 11,
+              fontWeight: 700,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Reset ({defaultLabel})
+          </button>
+        ) : (
+          <span style={{
+            fontSize: 11,
+            fontWeight: 700,
+            color: 'var(--brand-primary, #06b6d4)',
+            background: 'var(--brand-primary-light, rgba(6, 182, 212, 0.14))',
+            padding: '3px 9px',
+            borderRadius: 999,
+            whiteSpace: 'nowrap',
+          }}>
+            {defaultLabel}
+          </span>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {presets.map(p => {
+          const isSelected = value.toLowerCase() === p.hex.toLowerCase();
+          const isBright = getContrastColor(p.hex) === '#1e2433';
+          return (
+            <button
+              key={p.id}
+              type="button"
+              title={`${p.name} (${p.hex})`}
+              onClick={() => onChange(p.hex)}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 8,
+                background: p.hex,
+                border: isSelected ? '2px solid var(--brand-primary, #06b6d4)' : '1px solid rgba(15, 23, 42, 0.18)',
+                boxShadow: isSelected ? '0 0 0 2px #fff, 0 0 0 4px var(--brand-primary, #06b6d4)' : 'none',
+                display: 'grid',
+                placeItems: 'center',
+                cursor: 'pointer',
+                padding: 0,
+              }}
+            >
+              {isSelected && <Check size={14} color={isBright ? '#1e2433' : '#ffffff'} strokeWidth={3} />}
+            </button>
+          );
+        })}
+
+        <label
+          title={`Pick custom ${label.toLowerCase()}`}
+          style={{
+            position: 'relative',
+            width: 30,
+            height: 30,
+            borderRadius: 8,
+            overflow: 'hidden',
+            background: value && !presets.some(p => p.hex.toLowerCase() === value.toLowerCase())
+              ? value
+              : 'conic-gradient(from 180deg at 50% 50%, #ff0000 0deg, #ffa500 51deg, #ffff00 102deg, #008000 153deg, #0000ff 204deg, #4b0082 255deg, #ee82ee 306deg, #ff0000 360deg)',
+            border: '1px solid rgba(15, 23, 42, 0.2)',
+            display: 'grid',
+            placeItems: 'center',
+            cursor: 'pointer',
+          }}
+        >
+          <input
+            type="color"
+            value={effectiveHex.startsWith('#') && effectiveHex.length === 7 ? effectiveHex : '#0e7490'}
+            onChange={e => onChange(e.target.value)}
+            style={{ position: 'absolute', inset: -8, width: '200%', height: '200%', opacity: 0, cursor: 'pointer' }}
+          />
+          <Pipette size={13} color="#ffffff" style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.75))' }} />
+        </label>
+
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center', marginLeft: 'auto' }}>
+          <span style={{ position: 'absolute', left: 9, fontSize: 12, fontWeight: 700, color: '#94a3b8', pointerEvents: 'none' }}>#</span>
+          <input
+            type="text"
+            maxLength={6}
+            value={hexDraft.replace('#', '')}
+            onChange={e => {
+              const val = e.target.value.replace(/[^0-9a-fA-F]/g, '');
+              setHexDraft(val);
+              if (val.length === 6) {
+                onChange(`#${val}`);
+              }
+            }}
+            style={{
+              paddingLeft: 21,
+              paddingRight: 8,
+              paddingTop: 5,
+              paddingBottom: 5,
+              width: 92,
+              fontFamily: 'monospace',
+              fontSize: 12,
+              fontWeight: 700,
+              borderRadius: 8,
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#1e293b',
+              textTransform: 'uppercase',
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Settings({ user, onUserUpdated, notify, initialTab = 'profile' }: SettingsProps) {
   const stored = getStoredTheme();
   const [mode, setMode] = useState<ThemeMode>(stored.mode);
   const [accent, setAccent] = useState<string>(stored.colorHex);
   const [customHexInput, setCustomHexInput] = useState<string>(stored.colorHex);
+  const [textColor, setTextColor] = useState<string>(stored.textColor);
+  const [sidebarActiveColor, setSidebarActiveColor] = useState<string>(stored.sidebarActiveColor);
+  const [sidebarHoverColor, setSidebarHoverColor] = useState<string>(stored.sidebarHoverColor);
 
   useEffect(() => {
     const handler = (e: Event) => {
-      const ce = e as CustomEvent<{ hex?: string; mode?: ThemeMode; isDark?: boolean }>;
+      const ce = e as CustomEvent<{
+        hex?: string;
+        mode?: ThemeMode;
+        isDark?: boolean;
+        textColor?: string;
+        sidebarActiveColor?: string;
+        sidebarHoverColor?: string;
+      }>;
       if (ce.detail?.mode) setMode(ce.detail.mode);
       if (ce.detail?.hex) {
         setAccent(ce.detail.hex);
         setCustomHexInput(ce.detail.hex);
         setAvatarColor(ce.detail.hex);
       }
+      if (ce.detail?.textColor !== undefined) setTextColor(ce.detail.textColor);
+      if (ce.detail?.sidebarActiveColor !== undefined) setSidebarActiveColor(ce.detail.sidebarActiveColor);
+      if (ce.detail?.sidebarHoverColor !== undefined) setSidebarHoverColor(ce.detail.sidebarHoverColor);
     };
     window.addEventListener('optimus_theme_change', handler);
     return () => window.removeEventListener('optimus_theme_change', handler);
@@ -136,6 +343,27 @@ export default function Settings({ user, onUserUpdated, notify }: SettingsProps)
     notify(`Theme color updated to ${preset?.name || hex.toUpperCase()}`);
   };
 
+  const handleTextColorChange = (hexOrEmpty: string) => {
+    const next = hexOrEmpty ? resolveOptionalHex(hexOrEmpty) : '';
+    setTextColor(next);
+    applyTheme(mode, accent, { textColor: next });
+    notify(next ? `Portal text color updated to ${next.toUpperCase()}` : 'Portal text color reset to default');
+  };
+
+  const handleSidebarActiveColorChange = (hexOrEmpty: string) => {
+    const next = hexOrEmpty ? resolveOptionalHex(hexOrEmpty) : '';
+    setSidebarActiveColor(next);
+    applyTheme(mode, accent, { sidebarActiveColor: next });
+    notify(next ? `Sidebar active link color updated to ${next.toUpperCase()}` : 'Sidebar active link color matched to accent');
+  };
+
+  const handleSidebarHoverColorChange = (hexOrEmpty: string) => {
+    const next = hexOrEmpty ? resolveOptionalHex(hexOrEmpty) : '';
+    setSidebarHoverColor(next);
+    applyTheme(mode, accent, { sidebarHoverColor: next });
+    notify(next ? `Sidebar hover color updated to ${next.toUpperCase()}` : 'Sidebar hover color matched to accent');
+  };
+
   const handleAvatarColorChange = (hexOrId: string) => {
     const hex = resolveHex(hexOrId);
     setAvatarColor(hex);
@@ -201,7 +429,11 @@ export default function Settings({ user, onUserUpdated, notify }: SettingsProps)
     }
   };
 
-  const [activeTab, setActiveTab] = useState<'profile' | 'settings'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'settings'>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const userProfileData: UserProfileData = {
     id: user.id,
@@ -215,7 +447,7 @@ export default function Settings({ user, onUserUpdated, notify }: SettingsProps)
     email: email || user.email,
     phone: (user as any).phone || '+1 (555) 019-2834',
     idNumber: (user as any).national_id || `SSM-${user.id}-9942`,
-    location: user.school_name || 'Central Campus - Islamabad',
+    location: user.is_independent ? 'Independent Educator Workspace' : (user.school_name || 'Central Campus - Islamabad'),
     avatarColor: avatarColor,
     avatarImage: avatarImage,
   };
@@ -519,6 +751,122 @@ export default function Settings({ user, onUserUpdated, notify }: SettingsProps)
                     }}
                   />
                 </label>
+              </div>
+            </div>
+
+            {/* Granular Portal & Sidebar Colors */}
+            <div style={{ marginTop: 22, paddingTop: 20, borderTop: '1px solid var(--border-color, #e2e8f0)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: '#6c7489', textTransform: 'uppercase', letterSpacing: 0.8 }}>
+                    Portal Text &amp; Sidebar Link Colors
+                  </span>
+                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                    Customize text color across the portal, active sidebar link highlight, and sidebar link hover color.
+                  </div>
+                </div>
+                {(textColor || sidebarActiveColor || sidebarHoverColor) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTextColor('');
+                      setSidebarActiveColor('');
+                      setSidebarHoverColor('');
+                      applyTheme(mode, accent, { textColor: '', sidebarActiveColor: '', sidebarHoverColor: '' });
+                      notify('Portal text and sidebar link colors reset to default');
+                    }}
+                    style={{
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#334155',
+                      borderRadius: 8,
+                      padding: '6px 12px',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Reset All Link &amp; Text Colors
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+                <GranularColorPicker
+                  label="Portal Text Color"
+                  description="Main headings, card titles, table text, and sidebar labels"
+                  value={textColor}
+                  fallbackHex={mode === 'dark' ? '#f1f5f9' : '#252b44'}
+                  defaultLabel="Auto Contrast"
+                  presets={TEXT_COLOR_PRESETS}
+                  onChange={handleTextColorChange}
+                  onReset={() => handleTextColorChange('')}
+                />
+                <GranularColorPicker
+                  label="Sidebar Active Link Color"
+                  description="Background color of the currently selected sidebar tab"
+                  value={sidebarActiveColor}
+                  fallbackHex={accent.toLowerCase() === '#06b6d4' ? '#0e7490' : accent}
+                  defaultLabel="Matches Theme"
+                  presets={SIDEBAR_COLOR_PRESETS}
+                  onChange={handleSidebarActiveColorChange}
+                  onReset={() => handleSidebarActiveColorChange('')}
+                />
+                <GranularColorPicker
+                  label="Sidebar Hover Color"
+                  description="Text, icon, and tint when hovering over sidebar links"
+                  value={sidebarHoverColor}
+                  fallbackHex={accent}
+                  defaultLabel="Matches Theme"
+                  presets={SIDEBAR_COLOR_PRESETS}
+                  onChange={handleSidebarHoverColorChange}
+                  onReset={() => handleSidebarHoverColorChange('')}
+                />
+              </div>
+
+              {/* Live Preview Bar */}
+              <div style={{
+                marginTop: 14,
+                padding: '14px 16px',
+                borderRadius: 12,
+                border: '1px solid var(--border-color, #e2e8f0)',
+                background: mode === 'dark' ? '#1e2030' : '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 14,
+                flexWrap: 'wrap',
+              }}>
+                <span style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.7 }}>
+                  Live Preview:
+                </span>
+                <span style={{
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  color: textColor || (mode === 'dark' ? '#f1f5f9' : '#252b44'),
+                }}>
+                  Portal Text Sample
+                </span>
+                <span style={{
+                  padding: '6px 12px',
+                  borderRadius: 9,
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  background: 'var(--sidebar-active-bg, #0e7490)',
+                  color: 'var(--sidebar-active-text, #ffffff)',
+                  border: '1px solid var(--sidebar-active-border, transparent)',
+                }}>
+                  Active Sidebar Link
+                </span>
+                <span style={{
+                  padding: '6px 12px',
+                  borderRadius: 9,
+                  fontSize: 12.5,
+                  fontWeight: 500,
+                  background: 'var(--sidebar-hover-bg, rgba(6, 182, 212, 0.12))',
+                  color: 'var(--sidebar-hover-color, #06b6d4)',
+                }}>
+                  Hovered Sidebar Link
+                </span>
               </div>
             </div>
           </div>

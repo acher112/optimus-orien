@@ -4,7 +4,7 @@ import {
   Award, MessageSquare, DollarSign, Sparkles, Printer, Download,
   Phone, Send, RefreshCw, X, Check, Copy, AlertCircle, FileText,
   SlidersHorizontal, ChevronRight, UserCheck, ShieldAlert, ArrowLeft,
-  Wifi, WifiOff, Star, HelpCircle
+  Wifi, WifiOff, Star, HelpCircle, Palette
 } from 'lucide-react';
 import { request, type User } from './api';
 
@@ -268,37 +268,57 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
 
         {/* Top Header & Quick Action Banner */}
         <div style={{
-          background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%)',
+          background: 'var(--brand-primary-gradient, linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%))',
           borderRadius: 20,
           padding: '28px 32px',
-          color: '#ffffff',
+          color: 'var(--hero-contrast, #ffffff)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: 20,
-          boxShadow: '0 10px 25px -5px rgba(49, 46, 129, 0.2)'
+          boxShadow: '0 10px 25px -5px var(--brand-primary-glow, rgba(49, 46, 129, 0.2))'
         }}>
           <div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(255, 255, 255, 0.12)', padding: '5px 12px', borderRadius: 30, fontSize: 12, fontWeight: 700, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: 10 }}>
-              <Sparkles size={14} color="#a5b4fc" />
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(255, 255, 255, 0.14)', padding: '5px 12px', borderRadius: 30, fontSize: 12, fontWeight: 700, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: 10 }}>
+              <Sparkles size={14} />
               INDEPENDENT CLASSROOM ECOSYSTEM
             </div>
-            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.5px' }}>
+            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.5px', color: 'inherit' }}>
               Welcome, {user.name}
             </h1>
-            <p style={{ margin: '6px 0 0', fontSize: 14, color: '#c7d2fe', maxWidth: 540, lineHeight: 1.5 }}>
+            <p style={{ margin: '6px 0 0', fontSize: 14, opacity: 0.9, maxWidth: 540, lineHeight: 1.5 }}>
               Manage your private tuition classes, enrol students with auto-generated credentials, share login slips via WhatsApp, and track academic mastery without institutional bounds.
             </p>
           </div>
 
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            {onNavigate && (
+              <button
+                onClick={() => onNavigate('Theme & Colors')}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.15)',
+                  color: 'inherit',
+                  border: '1px solid rgba(255, 255, 255, 0.28)',
+                  borderRadius: 10,
+                  padding: '10px 18px',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8
+                }}
+              >
+                <Palette size={16} /> Theme &amp; Colors
+              </button>
+            )}
             <button
               onClick={() => { setView('tutor_profile'); fetchTutorProfile(); }}
               style={{
                 background: 'rgba(255, 255, 255, 0.15)',
-                color: '#ffffff',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
+                color: 'inherit',
+                border: '1px solid rgba(255, 255, 255, 0.28)',
                 borderRadius: 10,
                 padding: '10px 18px',
                 fontSize: 13,
@@ -315,8 +335,8 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               onClick={() => { setView('billing'); fetchBilling(); }}
               style={{
                 background: 'rgba(255, 255, 255, 0.15)',
-                color: '#ffffff',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
+                color: 'inherit',
+                border: '1px solid rgba(255, 255, 255, 0.28)',
                 borderRadius: 10,
                 padding: '10px 18px',
                 fontSize: 13,
@@ -354,12 +374,12 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
         {/* Classroom Grid */}
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
               My Independent Classrooms ({classrooms.length})
             </h2>
             <button
               onClick={fetchClassrooms}
-              style={{ background: 'none', border: 'none', color: '#6366f1', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+              style={{ background: 'none', border: 'none', color: 'var(--brand-primary, #6366f1)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
             >
               <RefreshCw size={13} /> Refresh
             </button>
@@ -371,10 +391,10 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
             </div>
           ) : classrooms.length === 0 ? (
             <div style={{ background: '#ffffff', border: '1.5px dashed #cbd5e1', borderRadius: 16, padding: '48px 24px', textAlign: 'center' }}>
-              <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#e0e7ff', color: '#4f46e5', display: 'grid', placeItems: 'center', margin: '0 auto 16px' }}>
+              <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--brand-primary-light, #e0e7ff)', color: 'var(--brand-primary, #4f46e5)', display: 'grid', placeItems: 'center', margin: '0 auto 16px' }}>
                 <BookOpen size={28} />
               </div>
-              <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 800, color: '#0f172a' }}>
+              <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
                 No classrooms created yet
               </h3>
               <p style={{ margin: '0 auto 20px', fontSize: 13, color: '#64748b', maxWidth: 440, lineHeight: 1.6 }}>
@@ -382,7 +402,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               </p>
               <button
                 onClick={() => setShowCreateClassModal(true)}
-                style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 10, padding: '10px 22px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 10, padding: '10px 22px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
                 <Plus size={16} /> Create Classroom Now
               </button>
@@ -408,11 +428,11 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                     overflow: 'hidden'
                   }}
                 >
-                  <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: c.color || '#4f46e5' }} />
+                  <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: c.color || 'var(--brand-primary, #4f46e5)' }} />
 
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '3px 8px', borderRadius: 6, textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--brand-primary, #4f46e5)', background: 'var(--brand-primary-light, #eef2ff)', padding: '3px 8px', borderRadius: 6, textTransform: 'uppercase', letterSpacing: '0.4px' }}>
                         {c.code}
                       </span>
                       <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
@@ -420,10 +440,10 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                       </span>
                     </div>
 
-                    <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+                    <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
                       {c.name}
                     </h3>
-                    <div style={{ fontSize: 13, color: '#475569', fontWeight: 600, marginBottom: 8 }}>
+                    <div style={{ fontSize: 13, color: 'var(--portal-text-color, #475569)', opacity: 0.8, fontWeight: 600, marginBottom: 8 }}>
                       {c.subject} · {c.grade || 'All Grades'}
                     </div>
 
@@ -435,11 +455,11 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                   </div>
 
                   <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: '#334155' }}>
-                      <Users size={16} color="#6366f1" />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--portal-text-color, #334155)' }}>
+                      <Users size={16} style={{ color: 'var(--brand-primary, #6366f1)' }} />
                       <span>{c.student_count} / {c.capacity} students</span>
                     </div>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#4f46e5', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand-primary, #4f46e5)', display: 'flex', alignItems: 'center', gap: 4 }}>
                       Open <ChevronRight size={15} />
                     </span>
                   </div>
@@ -479,7 +499,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           <div style={{ display: 'flex', gap: 10 }}>
             <button
               onClick={() => setShowEnrolModal(true)}
-              style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+              style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
             >
               <Plus size={15} /> Enrol Student
             </button>
@@ -501,12 +521,12 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
         }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-              <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#e0e7ff', padding: '3px 8px', borderRadius: 6 }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--brand-primary, #4f46e5)', background: 'var(--brand-primary-light, #e0e7ff)', padding: '3px 8px', borderRadius: 6 }}>
                 CODE: {selectedClassroom.code}
               </span>
               <span style={{ fontSize: 12, color: '#64748b' }}>{selectedClassroom.curriculum || 'Standard'} · {selectedClassroom.academic_year}</span>
             </div>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: '#0f172a' }}>
+            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
               {selectedClassroom.name}
             </h1>
             <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>

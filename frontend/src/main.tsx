@@ -9,7 +9,7 @@ import {
   Pencil, Plus, Receipt, RefreshCw, Search, Settings2, ShieldCheck, ShieldAlert, SlidersHorizontal,
   Sparkles, Sun, Moon, Trash2, TrendingUp, Upload, UploadCloud, UserCheck, UserRound, Users,
   Wallet, X, AlertCircle, Clock, FileSpreadsheet, KeyRound, PhoneCall, AlertTriangle,
-  CreditCard, Lock, Crown, Globe, Home, Share2, Trophy, Eye
+  CreditCard, Lock, Crown, Globe, Home, Palette, Share2, Trophy, Eye
 } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, Line, ComposedChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts';
 import {
@@ -1514,7 +1514,7 @@ function App() {
             });
           }
         }
-      } else if (['Reports', 'Campuses', 'Campus setup', 'Audit log', 'Permissions', 'Staff', 'Finance', 'Plan & Billing', 'Student fees', 'Fee overview', 'Fee structure', 'Collect fee', 'Vouchers', 'Defaulters', 'Concessions', 'Receipts', 'Study materials', 'My performance', 'Communication', 'Settings', 'Examinations', 'Grading Scale', 'Academic Quality Index', 'Timetable', 'Data import', 'Platform owner', 'Students at Risk', 'At-risk list', 'Risk criteria', 'Review cases', 'My Class', 'My Subjects'].includes(page)) {
+      } else if (['Reports', 'Campuses', 'Campus setup', 'Audit log', 'Permissions', 'Staff', 'Finance', 'Plan & Billing', 'Student fees', 'Fee overview', 'Fee structure', 'Collect fee', 'Vouchers', 'Defaulters', 'Concessions', 'Receipts', 'Study materials', 'My performance', 'Communication', 'Settings', 'Theme & Colors', 'Examinations', 'Grading Scale', 'Academic Quality Index', 'Timetable', 'Data import', 'Platform owner', 'Students at Risk', 'At-risk list', 'Risk criteria', 'Review cases', 'My Class', 'My Subjects'].includes(page)) {
         // subcomponents handle own data
       } else if (resourceInfo[page]) {
         setRecords(await list<Resource>(`${resourceInfo[page].api}/${qs}`));
@@ -2444,7 +2444,7 @@ function App() {
 
   return (
     <div className={'app ' + (dark ? 'dark' : '')}>
-      <button className="sticky-settings-btn" title="Settings & Preferences" aria-label="Settings" onClick={() => switchPage('Settings')}>
+      <button className="sticky-settings-btn" title="Theme &amp; Settings" aria-label="Theme & Settings" onClick={() => switchPage('Theme & Colors')}>
         <Settings2 size={19} />
       </button>
 
@@ -2628,6 +2628,7 @@ function App() {
               <nav>
                 {renderNavButton('Notifications', 'Notifications', Bell)}
                 {renderNavButton('Settings', 'My Profile', Settings2)}
+                {renderNavButton('Theme & Colors', 'Theme & Colors', Palette)}
               </nav>
             </>
           ) : (
@@ -3134,8 +3135,8 @@ function App() {
                     </div>
                   </div>
                   <div className="profile-menu-items">
-                    <button className="profile-menu-item" onClick={() => { switchPage('Settings'); setProfileMenuOpen(false); }}>
-                      <Settings2 size={16} /> <span>Settings & Preferences</span>
+                    <button className="profile-menu-item" onClick={() => { switchPage('Theme & Colors'); setProfileMenuOpen(false); }}>
+                      <Settings2 size={16} /> <span>Settings &amp; Theme Colors</span>
                     </button>
                     {campuses.length > 1 && (
                       <button className="profile-menu-item" onClick={() => { switchPage('Campuses'); setProfileMenuOpen(false); }}>
@@ -4390,7 +4391,14 @@ function App() {
             />
           )}
           {page === 'Announcements' && <Announcements user={user} notify={notify} />}
-          {page === 'Settings' && <Settings user={user} onUserUpdated={u => setUser(u)} notify={notify} />}
+          {(page === 'Settings' || page === 'Theme & Colors') && (
+            <Settings
+              user={user}
+              onUserUpdated={u => setUser(u)}
+              notify={notify}
+              initialTab={page === 'Theme & Colors' ? 'settings' : 'profile'}
+            />
+          )}
           {page === 'Permissions' && <Permissions user={user} notify={notify} />}
           {(page === 'Psychological Evaluation' || page === 'My Development Profile') && (
             !isFeatureUnlocked('psych_eval') ? (

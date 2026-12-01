@@ -11,14 +11,20 @@ export const THEME_PRESETS: ThemePreset[] = [
   { id: 'purple', name: 'Imperial Purple', hex: '#715ee8' },
   { id: 'indigo', name: 'Royal Indigo', hex: '#6366f1' },
   { id: 'blue', name: 'Ocean Blue', hex: '#2563eb' },
+  { id: 'cobalt', name: 'Deep Cobalt', hex: '#1d4ed8' },
   { id: 'cyan', name: 'Aqua Cyan', hex: '#06b6d4' },
   { id: 'teal', name: 'Teal Oasis', hex: '#0d9488' },
   { id: 'emerald', name: 'Emerald Green', hex: '#10b981' },
+  { id: 'jade', name: 'Forest Jade', hex: '#059669' },
+  { id: 'gold', name: 'Warm Gold', hex: '#d97706' },
   { id: 'orange', name: 'Sunset Amber', hex: '#ea580c' },
+  { id: 'coral', name: 'Coral Red', hex: '#f43f5e' },
   { id: 'rose', name: 'Crimson Rose', hex: '#e11d48' },
   { id: 'pink', name: 'Berry Pink', hex: '#db2777' },
   { id: 'violet', name: 'Amethyst Violet', hex: '#8b5cf6' },
+  { id: 'plum', name: 'Royal Plum', hex: '#9333ea' },
   { id: 'slate', name: 'Midnight Slate', hex: '#475569' },
+  { id: 'charcoal', name: 'Deep Charcoal', hex: '#1e293b' },
 ];
 
 export const THEME_COLORS = THEME_PRESETS.map(p => ({
@@ -66,8 +72,45 @@ function adjustBrightness(hex: string, percent: number): string {
   return `#${toHex(adjust(r))}${toHex(adjust(g))}${toHex(adjust(b))}`;
 }
 
-export function getStoredTheme(): { mode: ThemeMode; colorHex: string; color: string } {
-  if (typeof window === 'undefined') return { mode: 'light', colorHex: '#06b6d4', color: '#06b6d4' };
+export interface ThemeOverrides {
+  textColor?: string;
+  sidebarActiveColor?: string;
+  sidebarHoverColor?: string;
+}
+
+export interface StoredTheme extends ThemeOverrides {
+  mode: ThemeMode;
+  colorHex: string;
+  color: string;
+  textColor: string;
+  sidebarActiveColor: string;
+  sidebarHoverColor: string;
+}
+
+export function resolveOptionalHex(input?: string | null): string {
+  if (!input) return '';
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+  const found = THEME_PRESETS.find(
+    p => p.id.toLowerCase() === trimmed.toLowerCase() || p.hex.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (found) return found.hex;
+  if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) return trimmed;
+  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) return `#${trimmed}`;
+  return '';
+}
+
+export function getStoredTheme(): StoredTheme {
+  if (typeof window === 'undefined') {
+    return {
+      mode: 'light',
+      colorHex: '#06b6d4',
+      color: '#06b6d4',
+      textColor: '',
+      sidebarActiveColor: '',
+      sidebarHoverColor: '',
+    };
+  }
   const mode = (localStorage.getItem('optimus_theme_mode') as ThemeMode) || 'light';
   
   // Migrate legacy default purple/indigo to new default Aqua Cyan (#06b6d4)
@@ -81,15 +124,37 @@ export function getStoredTheme(): { mode: ThemeMode; colorHex: string; color: st
 
   const raw = localStorage.getItem('optimus_accent_hex') || '#06b6d4';
   const colorHex = resolveHex(raw);
-  return { mode, colorHex, color: colorHex };
+  const textColor = resolveOptionalHex(localStorage.getItem('optimus_portal_text_hex'));
+  const sidebarActiveColor = resolveOptionalHex(localStorage.getItem('optimus_sidebar_active_hex'));
+  const sidebarHoverColor = resolveOptionalHex(localStorage.getItem('optimus_sidebar_hover_hex'));
+  return { mode, colorHex, color: colorHex, textColor, sidebarActiveColor, sidebarHoverColor };
 }
 
-export function applyTheme(mode: ThemeMode, colorInput?: string) {
+export function applyTheme(mode: ThemeMode, colorInput?: string, overrides?: ThemeOverrides) {
   if (typeof window === 'undefined') return;
 
   const hex = resolveHex(colorInput || localStorage.getItem('optimus_accent_hex') || '#06b6d4');
   localStorage.setItem('optimus_theme_mode', mode);
   localStorage.setItem('optimus_accent_hex', hex);
+
+  const textColor = overrides && overrides.textColor !== undefined
+    ? resolveOptionalHex(overrides.textColor)
+    : resolveOptionalHex(localStorage.getItem('optimus_portal_text_hex'));
+  const sidebarActiveColor = overrides && overrides.sidebarActiveColor !== undefined
+    ? resolveOptionalHex(overrides.sidebarActiveColor)
+    : resolveOptionalHex(localStorage.getItem('optimus_sidebar_active_hex'));
+  const sidebarHoverColor = overrides && overrides.sidebarHoverColor !== undefined
+    ? resolveOptionalHex(overrides.sidebarHoverColor)
+    : resolveOptionalHex(localStorage.getItem('optimus_sidebar_hover_hex'));
+
+  if (textColor) localStorage.setItem('optimus_portal_text_hex', textColor);
+  else localStorage.removeItem('optimus_portal_text_hex');
+
+  if (sidebarActiveColor) localStorage.setItem('optimus_sidebar_active_hex', sidebarActiveColor);
+  else localStorage.removeItem('optimus_sidebar_active_hex');
+
+  if (sidebarHoverColor) localStorage.setItem('optimus_sidebar_hover_hex', sidebarHoverColor);
+  else localStorage.removeItem('optimus_sidebar_hover_hex');
 
   const rgb = hexToRgb(hex);
   const hoverHex = adjustBrightness(hex, -15);
@@ -135,13 +200,58 @@ export function applyTheme(mode: ThemeMode, colorInput?: string) {
   root.style.setProperty('--brand-purple-light', lightBg);
   root.style.setProperty('--brand-purple-glow', glow);
 
+  // Portal Text Color
+  if (textColor) {
+    const textRgb = hexToRgb(textColor);
+    root.style.setProperty('--portal-text-color', textColor);
+    root.style.setProperty('--text-primary', textColor);
+    root.style.setProperty('--text-secondary', `rgba(${textRgb.r}, ${textRgb.g}, ${textRgb.b}, 0.72)`);
+    root.dataset.customText = 'true';
+  } else {
+    root.style.setProperty('--portal-text-color', isDark ? '#f1f5f9' : '#252b44');
+    root.style.setProperty('--text-primary', isDark ? '#f8fafc' : '#1e293b');
+    root.style.setProperty('--text-secondary', isDark ? '#94a3b8' : '#64748b');
+    delete root.dataset.customText;
+  }
+
+  // Sidebar Active Link Color
+  const effectiveActiveHex = sidebarActiveColor || (hex.toLowerCase() === '#06b6d4' ? '#0e7490' : adjustBrightness(hex, -22));
+  const activeRgb = hexToRgb(effectiveActiveHex);
+  const activeLum = (0.299 * activeRgb.r + 0.587 * activeRgb.g + 0.114 * activeRgb.b) / 255;
+  const activeContrastText = activeLum > 0.62 ? '#1e2433' : '#ffffff';
+  const activeBadgeBg = activeLum > 0.62 ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255, 255, 255, 0.20)';
+  const activeBadgeBorder = activeLum > 0.62 ? 'rgba(15, 23, 42, 0.25)' : 'rgba(255, 255, 255, 0.50)';
+
+  root.style.setProperty('--sidebar-active-bg', effectiveActiveHex);
+  root.style.setProperty('--sidebar-active-text', activeContrastText);
+  root.style.setProperty('--sidebar-active-border', `rgba(${activeRgb.r}, ${activeRgb.g}, ${activeRgb.b}, 0.55)`);
+  root.style.setProperty('--sidebar-active-badge-bg', activeBadgeBg);
+  root.style.setProperty('--sidebar-active-badge-border', activeBadgeBorder);
+
+  // Sidebar Hover Color
+  const effectiveHoverHex = sidebarHoverColor || hex;
+  const hoverRgb = hexToRgb(effectiveHoverHex);
+  const hoverTextInMode = isDark && !sidebarHoverColor ? lighterHex : effectiveHoverHex;
+  root.style.setProperty('--sidebar-hover-color', hoverTextInMode);
+  root.style.setProperty('--sidebar-hover-bg', `rgba(${hoverRgb.r}, ${hoverRgb.g}, ${hoverRgb.b}, ${isDark ? 0.16 : 0.10})`);
+  root.style.setProperty('--sidebar-hover-border', effectiveHoverHex);
+
   if (isDark) {
     root.classList.add('dark');
   } else {
     root.classList.remove('dark');
   }
 
-  window.dispatchEvent(new CustomEvent('optimus_theme_change', { detail: { mode, hex, isDark } }));
+  window.dispatchEvent(new CustomEvent('optimus_theme_change', {
+    detail: {
+      mode,
+      hex,
+      isDark,
+      textColor,
+      sidebarActiveColor,
+      sidebarHoverColor,
+    }
+  }));
 }
 
 if (typeof window !== 'undefined' && window.matchMedia) {
