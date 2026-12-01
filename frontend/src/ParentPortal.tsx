@@ -49,13 +49,48 @@ export default function ParentPortal({ user, notify, initialPage }: Props) {
   const [reportCardData, setReportCardData] = useState<any>(null);
   const [loadingReportCard, setLoadingReportCard] = useState(false);
 
+  const [showLinkModal, setShowLinkModal] = useState(false);
+  const [linkUsername, setLinkUsername] = useState('');
+  const [linkCode, setLinkCode] = useState('');
+  const [linking, setLinking] = useState(false);
+
   // Fetch children list
   const fetchChildren = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
-      const res: any = await request('parent/home/');
-      const list = res.children || [];
+      let list: any[] = [];
+      try {
+        const res: any = await request('parent/home/');
+        list = res.children || [];
+      } catch {
+        // Parent may not have School ERP wards
+      }
+      try {
+        const indRes: any = await request('independent/parent/dashboard/');
+        if (indRes && indRes.children) {
+          for (const c of indRes.children) {
+            if (!list.some((existing: any) => existing.id === c.student_user_id)) {
+              list.push({
+                id: c.student_user_id,
+                full_name: c.name,
+                admission_number: c.admission_number,
+                school_name: c.classes?.[0]?.classroom_name || 'Independent Classroom',
+                campus_name: c.classes?.[0]?.teacher_name || 'Private Tutor',
+                class_display: c.classes?.map((cl: any) => cl.classroom_name).join(', ') || 'Independent',
+                class_teacher_name: c.classes?.[0]?.teacher_name || 'Assigned Tutor',
+                attendance_rate: 100,
+                academic_average: null,
+                is_independent: true,
+                classes: c.classes,
+                invoices: indRes.invoices?.filter((inv: any) => inv.student_user_id === c.student_user_id) || []
+              });
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
       setChildren(list);
       if (list.length > 0 && !selectedChildId) {
         // If navigating to a specific tab from sidebar, keep family home or select 1st child
@@ -248,15 +283,49 @@ export default function ParentPortal({ user, notify, initialPage }: Props) {
             <span style={{ fontSize: '14px', color: '#64748b', fontWeight: 500 }}>
               {t(`Linked Children (${children.length})`)}
             </span>
+            <button
+              onClick={() => setShowLinkModal(true)}
+              style={{
+                background: '#4f46e5',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '7px 14px',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <Users size={14} />
+              <span>Link Child Account</span>
+            </button>
           </div>
 
           {children.length === 0 ? (
             <div style={{ padding: '48px', textAlign: 'center', background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
               <Users size={40} color="#94a3b8" style={{ margin: '0 auto 12px auto' }} />
               <h3 style={{ fontSize: '18px', fontWeight: 600, color: '#1e293b' }}>{t('No Linked Students Found')}</h3>
-              <p style={{ color: '#64748b', maxWidth: '400px', margin: '8px auto 0 auto', fontSize: '14px' }}>
-                {t('Please contact your school administration or campus principal to verify and link your children.')}
+              <p style={{ color: '#64748b', maxWidth: '400px', margin: '8px auto 16px auto', fontSize: '14px' }}>
+                {t('Link your children to monitor their attendance, exam marks, private tutoring, and homework.')}
               </p>
+              <button
+                onClick={() => setShowLinkModal(true)}
+                style={{
+                  background: '#4f46e5',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '9px 18px',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Link Child by Username & Code
+              </button>
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '20px' }}>
@@ -1388,6 +1457,54 @@ export default function ParentPortal({ user, notify, initialPage }: Props) {
                 </div>
               </div>
             ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* LINK CHILD MODAL                                              */}
+      {/* ------------------------------------------------------------- */}
+      {showLinkModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0f172a' }}>Link Child Account</h3>
+              <button onClick={() => setShowLinkModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
+            </div>
+            <form onSubmit={async (e) => {
+              e.preventDefault();
+              if (!linkUsername.trim()) return;
+              try {
+                setLinking(true);
+                const res: any = await request('independent/parent/link-student/', {
+                  method: 'POST',
+                  body: JSON.stringify({ username: linkUsername.trim(), code: linkCode.trim() })
+                });
+                notify(`Successfully linked ${res.student_name} to your parent portal!`);
+                setShowLinkModal(false);
+                setLinkUsername('');
+                setLinkCode('');
+                fetchChildren();
+              } catch (err: any) {
+                notify(err?.message || 'Failed to link student. Verify username and admission/code.');
+              } finally {
+                setLinking(false);
+              }
+            }} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Student Login Username *</label>
+                <input required type="text" value={linkUsername} onChange={e => setLinkUsername(e.target.value)} placeholder="e.g. OO-STU-1234" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>As shown on the student's credentials slip.</div>
+              </div>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Classroom Code or Admission ID (Optional)</label>
+                <input type="text" value={linkCode} onChange={e => setLinkCode(e.target.value)} placeholder="e.g. PHY-7K9A2 or IND-123" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
+                <button type="button" onClick={() => setShowLinkModal(false)} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
+                <button type="submit" disabled={linking} style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 700 }}>{linking ? 'Linking…' : 'Link Child'}</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

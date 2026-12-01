@@ -85,6 +85,9 @@ import { StudentProfile } from './StudentProfile';
 import StudentProfileModal from './StudentProfileModal';
 const PsychologicalEvaluation = React.lazy(() => import('./PsychologicalEvaluation'));
 import LongitudinalPerformanceTrends from './LongitudinalPerformanceTrends';
+import { IndependentTeacherWorkspace } from './IndependentTeacherWorkspace';
+import { IndependentStudentPortal } from './IndependentStudentPortal';
+import ParentPortal from './ParentPortal';
 
 const ViewLoadingSkeleton = () => (
   <div style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -146,6 +149,10 @@ const WORKSPACE_NAV = [
   { name: 'Teacher Performance', icon: Award, roles: ['organisation_admin', 'school_admin', 'principal', 'teacher'] },
   { name: 'Set Criteria', icon: SlidersHorizontal, childOf: 'Teacher Performance', roles: ['organisation_admin', 'school_admin', 'principal'] },
   { name: 'Evaluation', icon: Award, childOf: 'Teacher Performance', roles: ['organisation_admin', 'school_admin', 'principal', 'teacher'] },
+  // Independent Classroom Ecosystem
+  { name: 'Independent Classrooms', icon: Sparkles, roles: ['teacher', 'organisation_admin', 'school_admin', 'principal', 'platform_admin', 'owner'] },
+  { name: 'My Independent Classes', icon: BookOpen, roles: ['student'] },
+  { name: 'Parent Portal', icon: Users, roles: ['parent', 'organisation_admin', 'school_admin', 'principal', 'platform_admin', 'owner'] },
 ];
 
 function BriefcaseIcon(props: any) {
@@ -2811,7 +2818,7 @@ function App() {
 
           <div className="account">
             <div className="avatar" style={{ overflow: 'hidden', background: user.avatar_color ? `${user.avatar_color}22` : '#e9e1ff', color: user.avatar_color || '#06b6d4' }}>
-              <img src={getEffectiveAvatar(user.avatar_image)} alt={user.name} className="avatar-img-round" />
+              <img src={getEffectiveAvatar(user.avatar_image, (user as any).gender, user.name, user.role)} alt={user.name} className="avatar-img-round" />
             </div>
             <div>
               <b>{user.name}</b>
@@ -3168,6 +3175,8 @@ function App() {
                   <TeacherHome user={user} onNavigate={switchPage} notify={notify} />
                 ) : user.role === 'student' ? (
                   <StudentHome user={user} onNavigate={switchPage} notify={notify} />
+                ) : user.role === 'parent' ? (
+                  <ParentPortal user={user} notify={notify} initialPage={page} />
                 ) : (
               <>
                 <div className="welcome-row">
@@ -4431,6 +4440,27 @@ function App() {
                 notify={notify}
               />
             </ErrorBoundary>
+          )}
+          {['Independent Classrooms', 'Classrooms & Tutoring', 'My Classrooms'].includes(page) && (
+            <IndependentTeacherWorkspace
+              user={user}
+              notify={notify}
+              onNavigate={switchPage}
+            />
+          )}
+          {['My Independent Classes', 'Student Learning Portal'].includes(page) && (
+            <IndependentStudentPortal
+              user={user}
+              notify={notify}
+              onNavigate={switchPage}
+            />
+          )}
+          {['Parent Portal', 'Family Overview', 'Family Home'].includes(page) && (
+            <ParentPortal
+              user={user}
+              notify={notify}
+              initialPage={page}
+            />
           )}
           </React.Suspense>
 

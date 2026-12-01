@@ -5432,9 +5432,9 @@ html, body {
 
 /* Selected / Active State - Theme color applied, no shadow, no bold */
 .sidebar .nav-item.selected {
-  background: var(--brand-primary-light, rgba(6, 182, 212, 0.14)) !important;
-  color: var(--brand-primary-text, var(--brand-primary, #06b6d4)) !important;
-  border: 1px solid var(--brand-primary-border, rgba(6, 182, 212, 0.28)) !important;
+  background: #0e7490 !important; /* deep cyan — high contrast against white text */
+  color: #ffffff !important;
+  border: 1px solid rgba(6, 182, 212, 0.5) !important;
 }
 
 .sidebar .nav-item.selected::before {
@@ -5442,24 +5442,24 @@ html, body {
 }
 
 .sidebar .nav-item.selected .nav-item-title {
-  color: var(--brand-primary-text, var(--brand-primary, #06b6d4)) !important;
-  font-weight: 500 !important; /* Clean weight, bold removed */
+  color: #ffffff !important;
+  font-weight: 600 !important;
 }
 
 .sidebar .nav-item.selected .nav-icon-badge {
-  background: #ffffff !important;
-  border-color: var(--brand-primary, #06b6d4) !important;
-  box-shadow: none !important; /* No shadow color */
+  background: rgba(255, 255, 255, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.5) !important;
+  box-shadow: none !important;
   transform: none !important;
 }
 
 .sidebar .nav-item.selected .nav-icon-badge svg {
-  color: var(--brand-primary, #06b6d4) !important;
-  stroke: var(--brand-primary, #06b6d4) !important;
+  color: #ffffff !important;
+  stroke: #ffffff !important;
 }
 
 .sidebar .nav-item.selected .nav-chevron-wrap {
-  color: var(--brand-primary, #06b6d4) !important;
+  color: #ffffff !important;
 }
 
 /* Signature communication child active states - High contrast crystal-clear white */
@@ -5566,9 +5566,9 @@ html, body {
 }
 
 .dark .sidebar .nav-item.selected {
-  background: var(--brand-primary-dark-bg, rgba(6, 182, 212, 0.24)) !important;
-  color: var(--brand-primary-dark-text, #22d3ee) !important;
-  border-color: rgba(6, 182, 212, 0.35) !important;
+  background: #0e7490 !important; /* same solid teal for dark mode — white text readable */
+  color: #ffffff !important;
+  border-color: rgba(6, 182, 212, 0.5) !important;
 }
 
 .dark .nav-icon-badge {
@@ -5583,14 +5583,14 @@ html, body {
 }
 
 .dark .sidebar .nav-item.selected .nav-icon-badge {
-  background: rgba(6, 182, 212, 0.2) !important;
-  border-color: var(--brand-primary, #06b6d4) !important;
+  background: rgba(255, 255, 255, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.5) !important;
   box-shadow: none !important;
 }
 
 .dark .sidebar .nav-item.selected .nav-icon-badge svg {
-  color: var(--brand-primary-dark-text, #22d3ee) !important;
-  stroke: var(--brand-primary-dark-text, #22d3ee) !important;
+  color: #ffffff !important;
+  stroke: #ffffff !important;
 }
 
 .dark .sidebar .nav-dropdown-children {

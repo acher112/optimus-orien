@@ -8,7 +8,7 @@ from . import (
     teacher_views, aqi_views, student_views, discussion_views, psychological_evaluation_views,
     parent_views, landing_views, subscription_views, record_views, teacher_performance_views,
     public_directory_views, network_views, communication_views, inbox_views,
-    discussion_forum_views
+    discussion_forum_views, independent_views
 )
 
 r = DefaultRouter()
@@ -446,6 +446,50 @@ urlpatterns = [
     path('communication/assessments/peer-scores/<int:pk>/', communication_views.AssessmentsPeerScoresView.as_view()),
     path('communication/assessments/competitions/<int:pk>/standings/', communication_views.AssessmentsCompetitionStandingsView.as_view()),
     path('communication/assessments/analytics-badges/', communication_views.AssessmentsAnalyticsAndBadgesView.as_view()),
+
+    # Independent Classroom Ecosystem (Teacher, Student & Parent)
+    path('independent/register/', independent_views.independent_teacher_register),
+    path('independent/classrooms/', independent_views.independent_classrooms_list_create),
+    path('independent/classrooms/<int:pk>/', independent_views.independent_classroom_detail),
+    path('independent/classrooms/<int:classroom_id>/students/', independent_views.independent_classroom_students),
+    path('independent/enrollments/<int:enrollment_id>/credentials/', independent_views.independent_enrollment_credentials),
+    path('independent/enrollments/<int:enrollment_id>/reset-credentials/', independent_views.independent_enrollment_reset_credentials),
+    path('independent/enrollments/<int:enrollment_id>/credentials-pdf/', independent_views.independent_credentials_pdf),
+
+    # Attendance
+    path('independent/classrooms/<int:classroom_id>/attendance/', independent_views.independent_attendance_view),
+
+    # Assessments & Marks Entry
+    path('independent/classrooms/<int:classroom_id>/assessments/', independent_views.independent_assessments_list_create),
+    path('independent/assessments/<int:assessment_id>/grades/', independent_views.independent_assessment_grades_grid),
+
+    # Analytics & Early Warnings
+    path('independent/classrooms/<int:classroom_id>/analytics/', independent_views.independent_classroom_analytics),
+
+    # Homework & Submissions
+    path('independent/classrooms/<int:classroom_id>/homework/', independent_views.independent_homework_list_create),
+    path('independent/homework/<int:homework_id>/submit/', independent_views.independent_homework_submit),
+
+    # Behaviour & Stickers
+    path('independent/classrooms/<int:classroom_id>/behaviours/', independent_views.independent_behaviour_views),
+
+    # Discussions & Doubts
+    path('independent/classrooms/<int:classroom_id>/discussions/', independent_views.independent_discussion_list_create),
+    path('independent/discussions/<int:post_id>/reply/', independent_views.independent_discussion_reply),
+
+    # Remedial Worksheets
+    path('independent/classrooms/<int:classroom_id>/remedial-worksheets/', independent_views.independent_remedial_worksheets),
+
+    # Tutoring Marketplace & Billing
+    path('independent/tutors/', independent_views.independent_tutors_directory),
+    path('independent/teacher/profile/', independent_views.independent_teacher_profile),
+    path('independent/billing/invoices/', independent_views.independent_billing_invoices),
+    path('independent/billing/invoices/<int:invoice_id>/record-payment/', independent_views.independent_invoice_record_payment),
+
+    # Student & Parent Portals
+    path('independent/student/dashboard/', independent_views.independent_student_dashboard),
+    path('independent/parent/dashboard/', independent_views.independent_parent_dashboard),
+    path('independent/parent/link-student/', independent_views.independent_parent_link_child),
 
     path('badges/', include('core.badge_urls')),
 

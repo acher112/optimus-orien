@@ -13,6 +13,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { request } from './api';
+import { IndependentStudentPortal } from './IndependentStudentPortal';
 
 interface Props {
   user: any;
@@ -51,28 +52,7 @@ export const StudentHome: React.FC<Props> = ({ user, onNavigate, notify }) => {
   }
 
   if (error || !data) {
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <div style={{ color: '#ef4444', fontSize: 16, fontWeight: 700, marginBottom: 12 }}>
-          {error || 'Unable to load dashboard data.'}
-        </div>
-        <button
-          onClick={loadDashboard}
-          style={{
-            background: '#4f46e5',
-            color: '#fff',
-            border: 'none',
-            borderRadius: 8,
-            padding: '10px 18px',
-            fontSize: 13,
-            fontWeight: 700,
-            cursor: 'pointer'
-          }}
-        >
-          Try Again
-        </button>
-      </div>
-    );
+    return <IndependentStudentPortal user={user} notify={notify || (() => {})} onNavigate={onNavigate} />;
   }
 
   const { student, attendance, academic, homework, unread_notifications_count, quiz_summary, quiz_performance } = data;
@@ -122,6 +102,24 @@ export const StudentHome: React.FC<Props> = ({ user, onNavigate, notify }) => {
         </div>
 
         <div style={{ display: 'flex', gap: 12 }}>
+          <button
+            onClick={() => onNavigate('My Independent Classes')}
+            style={{
+              background: 'rgba(255, 255, 255, 0.15)',
+              color: '#ffffff',
+              border: '1px solid rgba(255, 255, 255, 0.3)',
+              borderRadius: 10,
+              padding: '12px 18px',
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <Sparkles size={16} /> Independent Classes
+          </button>
           <button
             onClick={() => onNavigate('Results & Progress')}
             style={{

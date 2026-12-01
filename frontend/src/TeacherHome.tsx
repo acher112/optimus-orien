@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   GraduationCap, ClipboardCheck, BookOpen, FileBarChart, AlertTriangle,
   CheckCircle2, ChevronRight, RefreshCw, AlertCircle, ArrowUpRight,
-  ClipboardList, Clock, Users, ArrowRight, TrendingDown, Award
+  ClipboardList, Clock, Users, ArrowRight, TrendingDown, Award, Sparkles
 } from 'lucide-react';
 import { request, type User } from './api';
 
@@ -165,19 +165,24 @@ export default function TeacherHome({ user, onNavigate, notify }: TeacherHomePro
 
   if (!data.has_assignments) {
     return (
-      <div style={{ maxWidth: '700px', margin: '60px auto', textAlign: 'center', padding: '40px', background: 'var(--surface, #ffffff)', borderRadius: '16px', border: '1px solid var(--border, #e5e7eb)', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
-        <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', color: '#6b7280' }}>
-          <Users size={32} />
+      <div style={{ maxWidth: '720px', margin: '40px auto', textAlign: 'center', padding: '40px 32px', background: 'var(--surface, #ffffff)', borderRadius: '16px', border: '1px solid var(--border, #e5e7eb)', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
+        <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: '#ede9fe', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', color: '#6d28d9' }}>
+          <Sparkles size={32} />
         </div>
-        <h2 style={{ fontSize: '20px', fontWeight: 600, color: 'var(--text-primary, #111827)', marginBottom: '8px' }}>
-          No Teaching Assignments Yet
+        <h2 style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-primary, #111827)', marginBottom: '8px' }}>
+          Independent Teacher & Tutor Workspace
         </h2>
-        <p style={{ color: 'var(--text-secondary, #6b7280)', fontSize: '15px', lineHeight: '1.5', marginBottom: '24px' }}>
-          {data.message || 'You have no active teaching assignments yet — contact your principal to get assigned to a class or subject.'}
+        <p style={{ color: 'var(--text-secondary, #6b7280)', fontSize: '14px', lineHeight: '1.6', marginBottom: '24px', maxWidth: '520px', margin: '0 auto 24px' }}>
+          Manage your own independent classrooms, enrol private students, generate credentials slips with direct WhatsApp sharing, and track marks without institutional boundaries.
         </p>
-        <button onClick={load} className="primary-btn" style={{ margin: '0 auto', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-          <RefreshCw size={16} /> Check for assignments
-        </button>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: '12px' }}>
+          <button onClick={() => onNavigate('Independent Classrooms')} className="primary-btn" style={{ padding: '10px 22px', display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '14px', fontWeight: 700 }}>
+            <Sparkles size={16} /> Open Independent Classrooms
+          </button>
+          <button onClick={load} style={{ padding: '10px 18px', background: '#fff', border: '1px solid #d1d5db', borderRadius: '8px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}>
+            <RefreshCw size={14} /> Check School ERP
+          </button>
+        </div>
       </div>
     );
   }
@@ -230,7 +235,17 @@ export default function TeacherHome({ user, onNavigate, notify }: TeacherHomePro
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '10px' }}>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <button
+              onClick={() => onNavigate('Independent Classrooms')}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', padding: '8px 14px',
+                borderRadius: '8px', border: '1px solid #c7d2fe', background: '#e0e7ff',
+                color: '#3730a3', cursor: 'pointer', fontWeight: 700
+              }}
+            >
+              <Sparkles size={16} /> Independent Classrooms
+            </button>
             <button
               onClick={() => onNavigate('Attendance')}
               className="primary-btn"

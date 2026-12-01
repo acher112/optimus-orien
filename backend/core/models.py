@@ -50,12 +50,15 @@ class User(AbstractUser):
  avatar_image=models.TextField(blank=True,default='')
  must_change_password=models.BooleanField(default=False,help_text='Force password change on next login')
  raw_password=models.CharField(max_length=128,blank=True,default='',help_text='Display credential for authorized administrators')
+ is_independent=models.BooleanField(default=False,help_text='Independent teacher, tutor, student, or parent')
  def set_password(self, raw_password):
   super().set_password(raw_password)
   if raw_password:
    self.raw_password=str(raw_password)
  def clean(self):
   super().clean()
+  if getattr(self, 'is_independent', False):
+   return
   if self.school_id and self.school.organisation_id != self.organisation_id:raise ValidationError('School must belong to organisation')
   if not self.is_superuser and self.role != 'platform_admin' and (not self.organisation_id or (self.role not in ('organisation_admin','parent') and not self.school_id)):
    raise ValidationError('Account requires an organisation and assigned school for this role')
@@ -3998,6 +4001,378 @@ class QADiscussionAnswer(models.Model):
 
     def __str__(self):
         return f"Answer by {self.author_user.username} on Question {self.question_id}"
+
+
+# ============================================================================
+# INDEPENDENT CLASSROOM ECOSYSTEM (TEACHER, STUDENT & PARENT ECOSYSTEM)
+# ============================================================================
+
+class IndependentTeacherProfile(models.Model):
+    """
+    Professional profile for independent teachers, private tutors and educators.
+    Allows public discoverability, tutor search, qualifications, and billing setup.
+    """
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='independent_teacher_profile')
+    headline = models.CharField(max_length=200, blank=True, default='')
+    bio = models.TextField(blank=True, default='')
+    qualification = models.CharField(max_length=200, blank=True, default='')
+    is_verified = models.BooleanField(default=False)
+    subjects_offered = models.JSONField(default=list, blank=True)
+    grades_offered = models.JSONField(default=list, blank=True)
+    hourly_rate = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    monthly_rate = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    currency = models.CharField(max_length=10, default='USD')
+    mode = models.CharField(max_length=30, default='both')
+    is_publicly_discoverable = models.BooleanField(default=False)
+    phone_number = models.CharField(max_length=40, blank=True, default='')
+    whatsapp_number = models.CharField(max_length=40, blank=True, default='')
+    availability_schedule = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-is_verified', '-created_at']
+
+    def __str__(self):
+        return f"TutorProfile: {self.user.get_full_name() or self.user.username}"
+
+
+class IndependentClassroom(models.Model):
+    """
+    Classroom created and managed directly by an independent teacher or tutor.
+    Operates without requiring an institutional school subscription.
+    """
+    teacher = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_classrooms')
+    name = models.CharField(max_length=120)
+    code = models.CharField(max_length=32, unique=True, db_index=True)
+    grade = models.CharField(max_length=60, blank=True, default='')
+    subject = models.CharField(max_length=100)
+    curriculum = models.CharField(max_length=120, blank=True, default='')
+    academic_year = models.CharField(max_length=60, blank=True, default='2026-2027')
+    schedule = models.CharField(max_length=200, blank=True, default='')
+    capacity = models.PositiveIntegerField(default=35)
+    color = models.CharField(max_length=20, default='#4f46e5')
+    archived = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['teacher', 'archived'], name='ind_cls_teach_arch_idx'),
+            models.Index(fields=['code'], name='ind_cls_code_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.code})"
+
+    @property
+    def active_student_count(self):
+        return self.enrollments.filter(status='active').count()
+
+
+class IndependentEnrollment(models.Model):
+    """
+    Enrollment of a student in an independent classroom.
+    Links the student's User account to the classroom while maintaining isolation
+    from institutional School ERP records.
+    """
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='enrollments')
+    student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_enrollments')
+    linked_student = models.ForeignKey(Student, null=True, blank=True, on_delete=models.SET_NULL, related_name='independent_enrollments')
+    student_name = models.CharField(max_length=150)
+    admission_number = models.CharField(max_length=50, blank=True, default='')
+    guardian_name = models.CharField(max_length=150, blank=True, default='')
+    guardian_phone = models.CharField(max_length=50, blank=True, default='')
+    guardian_email = models.CharField(max_length=150, blank=True, default='')
+    guardian_user = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='independent_ward_enrollments')
+    status = models.CharField(max_length=20, default='active')
+    monthly_fee = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    notes = models.TextField(blank=True, default='')
+    enrolled_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['classroom', 'student_user'], name='unique_ind_student_classroom')
+        ]
+        ordering = ['student_name']
+
+    def __str__(self):
+        return f"{self.student_name} in {self.classroom.name}"
+
+
+class IndependentAttendance(models.Model):
+    """
+    Daily / Session attendance record for an independent classroom.
+    """
+    STATUS_CHOICES = [
+        ('present', 'Present'),
+        ('absent', 'Absent'),
+        ('late', 'Late'),
+        ('excused', 'Excused'),
+    ]
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='attendance_records')
+    student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_attendance_records')
+    date = models.DateField(db_index=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='present')
+    remarks = models.CharField(max_length=255, blank=True, default='')
+    recorded_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['classroom', 'student_user', 'date'], name='unique_ind_attendance_record')
+        ]
+        indexes = [
+            models.Index(fields=['classroom', 'date'], name='ind_att_cls_dt_idx'),
+        ]
+        ordering = ['-date', 'student_user__first_name']
+
+    def __str__(self):
+        return f"{self.student_user.username} - {self.date}: {self.status}"
+
+
+class IndependentAssessment(models.Model):
+    """
+    Assessment, quiz, test, or examination created by an independent teacher.
+    """
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='assessments')
+    title = models.CharField(max_length=150)
+    assessment_type = models.CharField(max_length=40, default='Quiz')
+    date = models.DateField()
+    max_marks = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal('100.00'))
+    weight = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('1.00'))
+    topic = models.CharField(max_length=120, blank=True, default='')
+    published = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-date', '-created_at']
+
+    def __str__(self):
+        return f"{self.title} ({self.classroom.name})"
+
+
+class IndependentGrade(models.Model):
+    """
+    Recorded mark / score for a student in an independent assessment.
+    """
+    STATUS_CHOICES = [
+        ('recorded', 'Recorded'),
+        ('absent', 'Absent'),
+        ('exempt', 'Exempt'),
+        ('missing', 'Missing'),
+    ]
+    assessment = models.ForeignKey(IndependentAssessment, on_delete=models.CASCADE, related_name='grades')
+    student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_grades')
+    score = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='recorded')
+    feedback = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['assessment', 'student_user'], name='unique_ind_grade_record')
+        ]
+
+    def __str__(self):
+        return f"{self.student_user.username} - {self.assessment.title}: {self.score}"
+
+
+class IndependentHomework(models.Model):
+    """
+    Homework or assignment assigned to an independent classroom.
+    """
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='homeworks')
+    title = models.CharField(max_length=150)
+    description = models.TextField(blank=True, default='')
+    due_date = models.DateField()
+    total_points = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal('100.00'))
+    attachment_url = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-due_date', '-created_at']
+
+    def __str__(self):
+        return f"{self.title} - Due {self.due_date}"
+
+
+class IndependentHomeworkSubmission(models.Model):
+    """
+    Student submission for an independent homework or assignment.
+    """
+    STATUS_CHOICES = [
+        ('submitted', 'Submitted'),
+        ('graded', 'Graded'),
+        ('resubmit', 'Resubmit Requested'),
+    ]
+    homework = models.ForeignKey(IndependentHomework, on_delete=models.CASCADE, related_name='submissions')
+    student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_submissions')
+    content = models.TextField(blank=True, default='')
+    file_url = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='submitted')
+    grade = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    teacher_feedback = models.TextField(blank=True, default='')
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    graded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['homework', 'student_user'], name='unique_ind_hw_submission')
+        ]
+        ordering = ['-submitted_at']
+
+    def __str__(self):
+        return f"{self.student_user.username} submission for {self.homework.title}"
+
+
+class IndependentBehaviourRecord(models.Model):
+    """
+    Behaviour observation, positive praise, sticker, or recognition badge awarded to a student.
+    """
+    TYPE_CHOICES = [
+        ('positive', 'Positive Recognition'),
+        ('warning', 'Academic / Behaviour Warning'),
+        ('neutral', 'Observation'),
+    ]
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='behaviour_records')
+    student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_behaviours')
+    category = models.CharField(max_length=60)
+    type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='positive')
+    badge_icon = models.CharField(max_length=60, blank=True, default='star')
+    note = models.TextField(blank=True, default='')
+    audio_url = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.type}: {self.category} for {self.student_user.username}"
+
+
+class IndependentDiscussionPost(models.Model):
+    """
+    Classroom discussion forum and Doubt Board thread.
+    """
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='discussions')
+    author = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_posts')
+    parent_post = models.ForeignKey('self', null=True, blank=True, on_delete=models.CASCADE, related_name='replies')
+    title = models.CharField(max_length=200, blank=True, default='')
+    content = models.TextField()
+    is_doubt = models.BooleanField(default=False)
+    is_verified_answer = models.BooleanField(default=False)
+    image_url = models.TextField(blank=True, default='')
+    audio_url = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Post by {self.author.username} in {self.classroom.name}"
+
+
+class IndependentStudyBuddyPair(models.Model):
+    """
+    Teacher-approved peer study buddy pairing.
+    """
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='study_buddies')
+    student_a = models.ForeignKey(User, on_delete=models.CASCADE, related_name='study_buddies_as_a')
+    student_b = models.ForeignKey(User, on_delete=models.CASCADE, related_name='study_buddies_as_b')
+    approved_by_teacher = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['classroom', 'student_a', 'student_b'], name='unique_ind_buddy_pair')
+        ]
+
+    def __str__(self):
+        return f"Buddy Pair: {self.student_a.username} & {self.student_b.username}"
+
+
+class IndependentFeeInvoice(models.Model):
+    """
+    Tuition fee invoice and billing tracking for independent teachers and tutors.
+    """
+    STATUS_CHOICES = [
+        ('unpaid', 'Unpaid'),
+        ('paid', 'Paid'),
+        ('overdue', 'Overdue'),
+        ('waived', 'Waived'),
+    ]
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='fee_invoices')
+    student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_invoices')
+    guardian_user = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='independent_guardian_invoices')
+    invoice_number = models.CharField(max_length=40, unique=True)
+    title = models.CharField(max_length=150)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    currency = models.CharField(max_length=10, default='USD')
+    due_date = models.DateField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='unpaid')
+    paid_at = models.DateTimeField(null=True, blank=True)
+    payment_method = models.CharField(max_length=40, blank=True, default='')
+    receipt_number = models.CharField(max_length=50, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-due_date', '-created_at']
+
+    def __str__(self):
+        return f"Invoice {self.invoice_number}: {self.title} ({self.status})"
+
+
+class IndependentRemedialWorksheet(models.Model):
+    """
+    Individualized remedial worksheet generated for an independent student based on assessment gaps.
+    """
+    classroom = models.ForeignKey(IndependentClassroom, on_delete=models.CASCADE, related_name='remedial_worksheets')
+    student_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_remedial_worksheets')
+    topic = models.CharField(max_length=150)
+    difficulty = models.CharField(max_length=30, default='targeted_practice')
+    content = models.TextField()
+    suggested_exercises = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Worksheet: {self.topic} for {self.student_user.username}"
+
+
+class IndependentTutorBooking(models.Model):
+    """
+    Trial booking or tutoring inquiry made by a student or parent for a tutor.
+    """
+    STATUS_CHOICES = [
+        ('pending', 'Pending Review'),
+        ('confirmed', 'Confirmed'),
+        ('declined', 'Declined'),
+        ('completed', 'Completed'),
+    ]
+    teacher = models.ForeignKey(User, on_delete=models.CASCADE, related_name='tutor_bookings')
+    requester = models.ForeignKey(User, on_delete=models.CASCADE, related_name='my_tutor_bookings')
+    student_name = models.CharField(max_length=120)
+    subject = models.CharField(max_length=100)
+    preferred_time = models.CharField(max_length=100)
+    message = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Booking with {self.teacher.username} for {self.student_name} ({self.status})"
+
 
 
 

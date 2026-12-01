@@ -1,0 +1,2040 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Users, BookOpen, Plus, Calendar, Clock, CheckCircle2, AlertTriangle,
+  Award, MessageSquare, DollarSign, Sparkles, Printer, Download,
+  Phone, Send, RefreshCw, X, Check, Copy, AlertCircle, FileText,
+  SlidersHorizontal, ChevronRight, UserCheck, ShieldAlert, ArrowLeft,
+  Wifi, WifiOff, Star, HelpCircle
+} from 'lucide-react';
+import { request, type User } from './api';
+
+interface Props {
+  user: User;
+  notify: (msg: string) => void;
+  onNavigate?: (page: string) => void;
+}
+
+export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onNavigate }) => {
+  // Main view state: 'classrooms' | 'classroom_detail' | 'tutor_profile' | 'billing'
+  const [view, setView] = useState<'classrooms' | 'classroom_detail' | 'tutor_profile' | 'billing'>('classrooms');
+  const [classrooms, setClassrooms] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedClassroom, setSelectedClassroom] = useState<any>(null);
+  const [classTab, setClassTab] = useState<'students' | 'attendance' | 'assessments' | 'analytics' | 'homework' | 'discussions' | 'stickers' | 'worksheets'>('students');
+
+  // Modals
+  const [showCreateClassModal, setShowCreateClassModal] = useState(false);
+  const [showEnrolModal, setShowEnrolModal] = useState(false);
+  const [credentialsSlip, setCredentialsSlip] = useState<any>(null);
+  const [copied, setCopied] = useState(false);
+
+  // Classroom Detail Data
+  const [studentsList, setStudentsList] = useState<any[]>([]);
+  const [attendanceDate, setAttendanceDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [attendanceRecords, setAttendanceRecords] = useState<any[]>([]);
+  const [savingAttendance, setSavingAttendance] = useState(false);
+
+  const [assessmentsList, setAssessmentsList] = useState<any[]>([]);
+  const [activeAssessment, setActiveAssessment] = useState<any>(null);
+  const [gradesGrid, setGradesGrid] = useState<any[]>([]);
+  const [showCreateAssessmentModal, setShowCreateAssessmentModal] = useState(false);
+
+  const [analyticsData, setAnalyticsData] = useState<any>(null);
+
+  const [homeworkList, setHomeworkList] = useState<any[]>([]);
+  const [showCreateHomeworkModal, setShowCreateHomeworkModal] = useState(false);
+
+  const [discussionPosts, setDiscussionPosts] = useState<any[]>([]);
+  const [newPostContent, setNewPostContent] = useState('');
+  const [isDoubt, setIsDoubt] = useState(false);
+
+  const [behaviourList, setBehaviourList] = useState<any[]>([]);
+  const [showAwardStickerModal, setShowAwardStickerModal] = useState(false);
+
+  const [worksheetsList, setWorksheetsList] = useState<any[]>([]);
+  const [showWorksheetModal, setShowWorksheetModal] = useState(false);
+
+  // Tutoring Profile State
+  const [tutorProfile, setTutorProfile] = useState<any>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Billing & Invoices
+  const [billingData, setBillingData] = useState<any>(null);
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+
+  // Offline status
+  const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      notify('Back online! Syncing offline operations…');
+      syncOfflineQueue();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      notify('Offline mode active. Attendance and marks will be preserved locally.');
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [notify]);
+
+  // Sync offline queued data
+  const syncOfflineQueue = async () => {
+    try {
+      const queued = localStorage.getItem('ind_offline_attendance_queue');
+      if (queued) {
+        const items = JSON.parse(queued);
+        for (const it of items) {
+          await request(`independent/classrooms/${it.classroom_id}/attendance/`, {
+            method: 'POST',
+            body: JSON.stringify({ date: it.date, records: it.records })
+          });
+        }
+        localStorage.removeItem('ind_offline_attendance_queue');
+        notify('Offline attendance synced successfully with cloud.');
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  // Fetch Classrooms
+  const fetchClassrooms = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res: any = await request('independent/classrooms/');
+      setClassrooms(res || []);
+    } catch (err: any) {
+      notify(err?.message || 'Failed to load independent classrooms.');
+    } finally {
+      setLoading(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    fetchClassrooms();
+  }, [fetchClassrooms]);
+
+  // Fetch Classroom Detail
+  const fetchClassroomDetail = useCallback(async (clsId: number) => {
+    try {
+      const res: any = await request(`independent/classrooms/${clsId}/`);
+      setSelectedClassroom(res);
+    } catch (err: any) {
+      notify(err?.message || 'Failed to load classroom details.');
+    }
+  }, [notify]);
+
+  // Fetch Classroom Sub-Tabs
+  const fetchTabContent = useCallback(async (clsId: number, tab: string) => {
+    try {
+      if (tab === 'students') {
+        const res: any = await request(`independent/classrooms/${clsId}/students/`);
+        setStudentsList(res || []);
+      } else if (tab === 'attendance') {
+        const res: any = await request(`independent/classrooms/${clsId}/attendance/?date=${attendanceDate}`);
+        setAttendanceRecords(res?.records || []);
+      } else if (tab === 'assessments') {
+        const res: any = await request(`independent/classrooms/${clsId}/assessments/`);
+        setAssessmentsList(res || []);
+        if (res && res.length > 0 && !activeAssessment) {
+          loadGradesGrid(res[0].id);
+        }
+      } else if (tab === 'analytics') {
+        const res: any = await request(`independent/classrooms/${clsId}/analytics/`);
+        setAnalyticsData(res);
+      } else if (tab === 'homework') {
+        const res: any = await request(`independent/classrooms/${clsId}/homework/`);
+        setHomeworkList(res || []);
+      } else if (tab === 'discussions') {
+        const res: any = await request(`independent/classrooms/${clsId}/discussions/`);
+        setDiscussionPosts(res || []);
+      } else if (tab === 'stickers') {
+        const res: any = await request(`independent/classrooms/${clsId}/behaviours/`);
+        setBehaviourList(res || []);
+      } else if (tab === 'worksheets') {
+        const res: any = await request(`independent/classrooms/${clsId}/remedial-worksheets/`);
+        setWorksheetsList(res || []);
+      }
+    } catch (err: any) {
+      // offline fallback
+    }
+  }, [attendanceDate, activeAssessment]);
+
+  useEffect(() => {
+    if (selectedClassroom) {
+      fetchTabContent(selectedClassroom.id, classTab);
+    }
+  }, [selectedClassroom, classTab, fetchTabContent]);
+
+  // Load Grades Grid for Assessment
+  const loadGradesGrid = async (asmtId: number) => {
+    try {
+      const res: any = await request(`independent/assessments/${asmtId}/grades/`);
+      setActiveAssessment(res?.assessment);
+      setGradesGrid(res?.rows || []);
+    } catch (err: any) {
+      notify(err?.message || 'Failed to load marks entry grid.');
+    }
+  };
+
+  // Handle Save Attendance
+  const handleSaveAttendance = async () => {
+    if (!selectedClassroom) return;
+    try {
+      setSavingAttendance(true);
+      if (!isOnline) {
+        // queue locally
+        const queued = JSON.parse(localStorage.getItem('ind_offline_attendance_queue') || '[]');
+        queued.push({ classroom_id: selectedClassroom.id, date: attendanceDate, records: attendanceRecords });
+        localStorage.setItem('ind_offline_attendance_queue', JSON.stringify(queued));
+        notify('Saved offline! Will sync automatically when connection restores.');
+        return;
+      }
+      await request(`independent/classrooms/${selectedClassroom.id}/attendance/`, {
+        method: 'POST',
+        body: JSON.stringify({ date: attendanceDate, records: attendanceRecords })
+      });
+      notify('Attendance recorded successfully!');
+    } catch (err: any) {
+      notify(err?.message || 'Failed to record attendance.');
+    } finally {
+      setSavingAttendance(false);
+    }
+  };
+
+  // Handle Save Marks
+  const handleSaveGrades = async (publish: boolean) => {
+    if (!activeAssessment) return;
+    try {
+      await request(`independent/assessments/${activeAssessment.id}/grades/`, {
+        method: 'POST',
+        body: JSON.stringify({ grades: gradesGrid, publish })
+      });
+      notify(publish ? 'Marks published to student and parent portals!' : 'Marks draft saved.');
+      loadGradesGrid(activeAssessment.id);
+    } catch (err: any) {
+      notify(err?.message || 'Failed to save marks.');
+    }
+  };
+
+  // Load Tutor Profile
+  const fetchTutorProfile = async () => {
+    try {
+      const res: any = await request('independent/teacher/profile/');
+      setTutorProfile(res);
+    } catch (err: any) {
+      notify(err?.message || 'Failed to load profile.');
+    }
+  };
+
+  // Load Billing
+  const fetchBilling = async () => {
+    try {
+      const res: any = await request('independent/billing/invoices/');
+      setBillingData(res);
+    } catch (err: any) {
+      notify(err?.message || 'Failed to load invoices.');
+    }
+  };
+
+  const handleCopyCredentials = () => {
+    if (!credentialsSlip) return;
+    navigator.clipboard.writeText(
+      `Username: ${credentialsSlip.username}\nPassword: ${credentialsSlip.temporary_password}\nLogin: https://optimus-orien.vercel.app/login`
+    );
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  };
+
+  // --------------------------------------------------------------------------
+  // RENDER: CLASSROOM LIST VIEW
+  // --------------------------------------------------------------------------
+  if (view === 'classrooms') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24, paddingBottom: 40 }}>
+        {/* Offline notification badge */}
+        {!isOnline && (
+          <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10, color: '#991b1b', fontSize: 13, fontWeight: 600 }}>
+            <WifiOff size={18} />
+            <span>Working in Offline Mode. Attendance & marks changes are stored securely on this device and will sync automatically when online.</span>
+          </div>
+        )}
+
+        {/* Top Header & Quick Action Banner */}
+        <div style={{
+          background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%)',
+          borderRadius: 20,
+          padding: '28px 32px',
+          color: '#ffffff',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 20,
+          boxShadow: '0 10px 25px -5px rgba(49, 46, 129, 0.2)'
+        }}>
+          <div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(255, 255, 255, 0.12)', padding: '5px 12px', borderRadius: 30, fontSize: 12, fontWeight: 700, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: 10 }}>
+              <Sparkles size={14} color="#a5b4fc" />
+              INDEPENDENT CLASSROOM ECOSYSTEM
+            </div>
+            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.5px' }}>
+              Welcome, {user.name}
+            </h1>
+            <p style={{ margin: '6px 0 0', fontSize: 14, color: '#c7d2fe', maxWidth: 540, lineHeight: 1.5 }}>
+              Manage your private tuition classes, enrol students with auto-generated credentials, share login slips via WhatsApp, and track academic mastery without institutional bounds.
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <button
+              onClick={() => { setView('tutor_profile'); fetchTutorProfile(); }}
+              style={{
+                background: 'rgba(255, 255, 255, 0.15)',
+                color: '#ffffff',
+                border: '1px solid rgba(255, 255, 255, 0.25)',
+                borderRadius: 10,
+                padding: '10px 18px',
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8
+              }}
+            >
+              <Award size={16} /> Tutor Profile
+            </button>
+            <button
+              onClick={() => { setView('billing'); fetchBilling(); }}
+              style={{
+                background: 'rgba(255, 255, 255, 0.15)',
+                color: '#ffffff',
+                border: '1px solid rgba(255, 255, 255, 0.25)',
+                borderRadius: 10,
+                padding: '10px 18px',
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8
+              }}
+            >
+              <DollarSign size={16} /> Tuition & Billing
+            </button>
+            <button
+              onClick={() => setShowCreateClassModal(true)}
+              style={{
+                background: '#10b981',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: 10,
+                padding: '10px 20px',
+                fontSize: 13,
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)'
+              }}
+            >
+              <Plus size={16} /> New Classroom
+            </button>
+          </div>
+        </div>
+
+        {/* Classroom Grid */}
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+              My Independent Classrooms ({classrooms.length})
+            </h2>
+            <button
+              onClick={fetchClassrooms}
+              style={{ background: 'none', border: 'none', color: '#6366f1', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <RefreshCw size={13} /> Refresh
+            </button>
+          </div>
+
+          {loading ? (
+            <div style={{ padding: 40, textAlign: 'center', color: '#64748b', fontSize: 14 }}>
+              Loading classrooms…
+            </div>
+          ) : classrooms.length === 0 ? (
+            <div style={{ background: '#ffffff', border: '1.5px dashed #cbd5e1', borderRadius: 16, padding: '48px 24px', textAlign: 'center' }}>
+              <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#e0e7ff', color: '#4f46e5', display: 'grid', placeItems: 'center', margin: '0 auto 16px' }}>
+                <BookOpen size={28} />
+              </div>
+              <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 800, color: '#0f172a' }}>
+                No classrooms created yet
+              </h3>
+              <p style={{ margin: '0 auto 20px', fontSize: 13, color: '#64748b', maxWidth: 440, lineHeight: 1.6 }}>
+                Create your first independent classroom batch to start enrolling private students, recording attendance, and issuing credentials.
+              </p>
+              <button
+                onClick={() => setShowCreateClassModal(true)}
+                style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 10, padding: '10px 22px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              >
+                <Plus size={16} /> Create Classroom Now
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
+              {classrooms.map(c => (
+                <div
+                  key={c.id}
+                  onClick={() => { setSelectedClassroom(c); setView('classroom_detail'); setClassTab('students'); fetchClassroomDetail(c.id); }}
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 16,
+                    padding: '20px 22px',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    position: 'relative',
+                    overflow: 'hidden'
+                  }}
+                >
+                  <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: c.color || '#4f46e5' }} />
+
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '3px 8px', borderRadius: 6, textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                        {c.code}
+                      </span>
+                      <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
+                        {c.curriculum || c.academic_year || 'Active'}
+                      </span>
+                    </div>
+
+                    <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+                      {c.name}
+                    </h3>
+                    <div style={{ fontSize: 13, color: '#475569', fontWeight: 600, marginBottom: 8 }}>
+                      {c.subject} · {c.grade || 'All Grades'}
+                    </div>
+
+                    {c.schedule && (
+                      <div style={{ fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
+                        <Clock size={13} /> {c.schedule}
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: '#334155' }}>
+                      <Users size={16} color="#6366f1" />
+                      <span>{c.student_count} / {c.capacity} students</span>
+                    </div>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#4f46e5', display: 'flex', alignItems: 'center', gap: 4 }}>
+                      Open <ChevronRight size={15} />
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Modal: Create Classroom */}
+        {showCreateClassModal && (
+          <CreateClassroomModal
+            onClose={() => setShowCreateClassModal(false)}
+            onSuccess={() => { setShowCreateClassModal(false); fetchClassrooms(); }}
+            notify={notify}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // RENDER: CLASSROOM DETAIL WORKSPACE
+  // --------------------------------------------------------------------------
+  if (view === 'classroom_detail' && selectedClassroom) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingBottom: 40 }}>
+        {/* Back navigation and title */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <button
+            onClick={() => { setView('classrooms'); setSelectedClassroom(null); }}
+            style={{ background: 'none', border: 'none', color: '#475569', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+          >
+            <ArrowLeft size={16} /> Back to Classrooms
+          </button>
+
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              onClick={() => setShowEnrolModal(true)}
+              style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <Plus size={15} /> Enrol Student
+            </button>
+          </div>
+        </div>
+
+        {/* Classroom Header Banner */}
+        <div style={{
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          borderRadius: 16,
+          padding: '20px 24px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 16,
+          boxShadow: '0 2px 4px rgba(0,0,0,0.02)'
+        }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#e0e7ff', padding: '3px 8px', borderRadius: 6 }}>
+                CODE: {selectedClassroom.code}
+              </span>
+              <span style={{ fontSize: 12, color: '#64748b' }}>{selectedClassroom.curriculum || 'Standard'} · {selectedClassroom.academic_year}</span>
+            </div>
+            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: '#0f172a' }}>
+              {selectedClassroom.name}
+            </h1>
+            <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>
+              {selectedClassroom.subject} · {selectedClassroom.grade || 'All Grades'} {selectedClassroom.schedule ? `· ${selectedClassroom.schedule}` : ''}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 20 }}>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a' }}>{selectedClassroom.student_count || studentsList.length}</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>STUDENTS</div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#4f46e5' }}>{selectedClassroom.capacity}</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>CAPACITY</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Classroom Tabs Navigation */}
+        <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #e2e8f0', paddingBottom: 2, overflowX: 'auto' }}>
+          {[
+            { id: 'students', label: 'Students & Roster', icon: Users },
+            { id: 'attendance', label: 'Attendance Register', icon: Calendar },
+            { id: 'assessments', label: 'Assessments & Marks', icon: Award },
+            { id: 'analytics', label: 'Class Analytics & Warnings', icon: ShieldAlert },
+            { id: 'homework', label: 'Homework', icon: FileText },
+            { id: 'discussions', label: 'Doubt Board & Forum', icon: MessageSquare },
+            { id: 'stickers', label: 'Stickers & Praise', icon: Star },
+            { id: 'worksheets', label: 'Remedial Worksheets', icon: Sparkles }
+          ].map(t => {
+            const Icon = t.icon;
+            const active = classTab === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setClassTab(t.id as any)}
+                style={{
+                  background: active ? '#ffffff' : 'transparent',
+                  color: active ? '#4f46e5' : '#64748b',
+                  border: '1px solid',
+                  borderColor: active ? '#e2e8f0' : 'transparent',
+                  borderBottomColor: active ? '#ffffff' : 'transparent',
+                  borderRadius: '8px 8px 0 0',
+                  padding: '9px 16px',
+                  fontSize: 13,
+                  fontWeight: active ? 800 : 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  marginBottom: -1,
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                <Icon size={15} /> {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Tab 1: Students Roster */}
+        {classTab === 'students' && (
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+                Enrolled Students ({studentsList.length})
+              </h3>
+              <button
+                onClick={() => setShowEnrolModal(true)}
+                style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <Plus size={14} /> Enrol New Student
+              </button>
+            </div>
+
+            {studentsList.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>
+                No students enrolled in this classroom yet. Click "Enrol New Student" to issue credentials.
+              </div>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>
+                      <th style={{ padding: '10px 14px' }}>Student Name</th>
+                      <th style={{ padding: '10px 14px' }}>Username / ID</th>
+                      <th style={{ padding: '10px 14px' }}>Guardian Contact</th>
+                      <th style={{ padding: '10px 14px' }}>Attendance</th>
+                      <th style={{ padding: '10px 14px' }}>Academic Avg</th>
+                      <th style={{ padding: '10px 14px', textAlign: 'right' }}>Credentials & Sharing</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {studentsList.map(st => (
+                      <tr key={st.enrollment_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '12px 14px', fontWeight: 700, color: '#0f172a' }}>
+                          {st.name}
+                        </td>
+                        <td style={{ padding: '12px 14px', fontFamily: 'monospace', color: '#4f46e5', fontWeight: 600 }}>
+                          {st.username}
+                        </td>
+                        <td style={{ padding: '12px 14px', color: '#475569' }}>
+                          <div>{st.guardian_name || '—'}</div>
+                          <div style={{ fontSize: 11, color: '#64748b' }}>{st.guardian_phone || st.guardian_email || 'No contact'}</div>
+                        </td>
+                        <td style={{ padding: '12px 14px', color: '#334155' }}>
+                          {st.attendance_rate !== null ? (
+                            <span style={{ fontWeight: 700, color: st.attendance_rate >= 80 ? '#16a34a' : '#dc2626' }}>
+                              {st.attendance_rate}%
+                            </span>
+                          ) : '—'}
+                        </td>
+                        <td style={{ padding: '12px 14px', color: '#334155' }}>
+                          {st.academic_average !== null ? (
+                            <span style={{ fontWeight: 700, color: '#4f46e5' }}>
+                              {st.academic_average}%
+                            </span>
+                          ) : '—'}
+                        </td>
+                        <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                            <button
+                              onClick={async () => {
+                                const creds = await request(`independent/enrollments/${st.enrollment_id}/credentials/`);
+                                setCredentialsSlip(creds);
+                              }}
+                              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#334155', borderRadius: 6, padding: '5px 9px', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                            >
+                              <Printer size={12} /> Slip
+                            </button>
+                            <a
+                              href={`/api/v1/independent/enrollments/${st.enrollment_id}/credentials-pdf/`}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{ background: '#e0e7ff', border: '1px solid #c7d2fe', color: '#4338ca', borderRadius: 6, padding: '5px 9px', fontSize: 11, fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                            >
+                              <Download size={12} /> PDF
+                            </a>
+                            {st.guardian_phone && (
+                              <button
+                                onClick={async () => {
+                                  const creds: any = await request(`independent/enrollments/${st.enrollment_id}/credentials/`);
+                                  if (creds?.whatsapp_url) window.open(creds.whatsapp_url, '_blank');
+                                }}
+                                style={{ background: '#25D366', color: '#ffffff', border: 'none', borderRadius: 6, padding: '5px 9px', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              >
+                                <Phone size={12} /> WhatsApp
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 2: Attendance Register */}
+        {classTab === 'attendance' && (
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <label style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>Session Date:</label>
+                <input
+                  type="date"
+                  value={attendanceDate}
+                  onChange={e => setAttendanceDate(e.target.value)}
+                  style={{ border: '1px solid #cbd5e1', borderRadius: 6, padding: '6px 10px', fontSize: 13 }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button
+                  onClick={() => {
+                    setAttendanceRecords(prev => prev.map(p => ({ ...p, status: 'present' })));
+                  }}
+                  style={{ background: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', borderRadius: 6, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Mark All Present
+                </button>
+                <button
+                  onClick={handleSaveAttendance}
+                  disabled={savingAttendance}
+                  style={{ background: '#10b981', color: '#ffffff', border: 'none', borderRadius: 6, padding: '6px 16px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Check size={14} /> {savingAttendance ? 'Saving…' : 'Save Attendance'}
+                </button>
+              </div>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>
+                    <th style={{ padding: '10px 14px' }}>Student</th>
+                    <th style={{ padding: '10px 14px' }}>Attendance Status</th>
+                    <th style={{ padding: '10px 14px' }}>Session Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {attendanceRecords.map((rec, idx) => (
+                    <tr key={rec.student_user_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0f172a' }}>
+                        {rec.student_name}
+                      </td>
+                      <td style={{ padding: '10px 14px' }}>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          {['present', 'late', 'absent', 'excused'].map(st => (
+                            <button
+                              key={st}
+                              type="button"
+                              onClick={() => {
+                                const copy = [...attendanceRecords];
+                                copy[idx].status = st;
+                                setAttendanceRecords(copy);
+                              }}
+                              style={{
+                                background: rec.status === st ? (st === 'present' ? '#10b981' : st === 'late' ? '#f59e0b' : st === 'absent' ? '#ef4444' : '#6b7280') : '#f1f5f9',
+                                color: rec.status === st ? '#ffffff' : '#475569',
+                                border: 'none',
+                                borderRadius: 6,
+                                padding: '4px 10px',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                textTransform: 'capitalize'
+                              }}
+                            >
+                              {st}
+                            </button>
+                          ))}
+                        </div>
+                      </td>
+                      <td style={{ padding: '10px 14px' }}>
+                        <input
+                          type="text"
+                          value={rec.remarks || ''}
+                          placeholder="Optional note…"
+                          onChange={e => {
+                            const copy = [...attendanceRecords];
+                            copy[idx].remarks = e.target.value;
+                            setAttendanceRecords(copy);
+                          }}
+                          style={{ border: '1px solid #e2e8f0', borderRadius: 6, padding: '4px 8px', fontSize: 12, width: '100%', maxWidth: 300 }}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3: Assessments & Marks Entry */}
+        {classTab === 'assessments' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            {/* Header / Create Assessment */}
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+                  Quizzes & Examinations
+                </h3>
+                <div style={{ fontSize: 12, color: '#64748b' }}>Create tests, enter scores in the grid, and publish results to students and parents.</div>
+              </div>
+              <button
+                onClick={() => setShowCreateAssessmentModal(true)}
+                style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <Plus size={15} /> New Assessment
+              </button>
+            </div>
+
+            {/* Assessment Selector Chips */}
+            {assessmentsList.length > 0 && (
+              <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+                {assessmentsList.map(a => (
+                  <button
+                    key={a.id}
+                    onClick={() => loadGradesGrid(a.id)}
+                    style={{
+                      background: activeAssessment?.id === a.id ? '#4f46e5' : '#ffffff',
+                      color: activeAssessment?.id === a.id ? '#ffffff' : '#334155',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 8,
+                      padding: '8px 14px',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'flex-start',
+                      gap: 2
+                    }}
+                  >
+                    <span>{a.title} ({a.max_marks} pts)</span>
+                    <span style={{ fontSize: 10, opacity: 0.8 }}>{a.published ? '✓ Published' : 'Draft'} · Avg: {a.class_average !== null ? `${a.class_average}%` : '—'}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Spreadsheet Marks Entry Grid */}
+            {activeAssessment && (
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
+                      Marks Entry: {activeAssessment.title} (Max: {activeAssessment.max_marks})
+                    </h4>
+                    <span style={{ fontSize: 12, color: activeAssessment.published ? '#16a34a' : '#f59e0b', fontWeight: 700 }}>
+                      Status: {activeAssessment.published ? 'Published to Students & Parents' : 'Draft Only'}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      onClick={() => handleSaveGrades(false)}
+                      style={{ background: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', borderRadius: 6, padding: '6px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Save Draft
+                    </button>
+                    <button
+                      onClick={() => handleSaveGrades(true)}
+                      style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '6px 16px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+                    >
+                      <Check size={14} /> Publish Marks
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>
+                        <th style={{ padding: '8px 12px' }}>Student Name</th>
+                        <th style={{ padding: '8px 12px', width: 140 }}>Score</th>
+                        <th style={{ padding: '8px 12px', width: 120 }}>Status</th>
+                        <th style={{ padding: '8px 12px' }}>Teacher Feedback Note</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {gradesGrid.map((row, idx) => (
+                        <tr key={row.student_user_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '8px 12px', fontWeight: 700, color: '#0f172a' }}>
+                            {row.student_name}
+                          </td>
+                          <td style={{ padding: '8px 12px' }}>
+                            <input
+                              type="number"
+                              step="0.5"
+                              max={activeAssessment.max_marks}
+                              min="0"
+                              value={row.score || ''}
+                              placeholder="Score"
+                              onChange={e => {
+                                const copy = [...gradesGrid];
+                                copy[idx].score = e.target.value;
+                                setGradesGrid(copy);
+                              }}
+                              style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '5px 8px', fontSize: 13, fontWeight: 700, color: '#0f172a' }}
+                            />
+                          </td>
+                          <td style={{ padding: '8px 12px' }}>
+                            <select
+                              value={row.status}
+                              onChange={e => {
+                                const copy = [...gradesGrid];
+                                copy[idx].status = e.target.value;
+                                setGradesGrid(copy);
+                              }}
+                              style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '5px 8px', fontSize: 12 }}
+                            >
+                              <option value="recorded">Recorded</option>
+                              <option value="absent">Absent</option>
+                              <option value="exempt">Exempt</option>
+                              <option value="missing">Missing</option>
+                            </select>
+                          </td>
+                          <td style={{ padding: '8px 12px' }}>
+                            <input
+                              type="text"
+                              value={row.feedback || ''}
+                              placeholder="Feedback for student & parent…"
+                              onChange={e => {
+                                const copy = [...gradesGrid];
+                                copy[idx].feedback = e.target.value;
+                                setGradesGrid(copy);
+                              }}
+                              style={{ width: '100%', border: '1px solid #e2e8f0', borderRadius: 6, padding: '5px 8px', fontSize: 12 }}
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 4: Analytics & Early-Warning Engine */}
+        {classTab === 'analytics' && analyticsData && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            {/* Top Metric Cards */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '16px 20px' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Class Average</div>
+                <div style={{ fontSize: 26, fontWeight: 800, color: '#4f46e5', marginTop: 4 }}>
+                  {analyticsData.class_average !== null ? `${analyticsData.class_average}%` : '—'}
+                </div>
+              </div>
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '16px 20px' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Median Score</div>
+                <div style={{ fontSize: 26, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>
+                  {analyticsData.median_score !== null ? `${analyticsData.median_score}%` : '—'}
+                </div>
+              </div>
+              <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '16px 20px' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Grade Distribution</div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 8, fontSize: 12, fontWeight: 700 }}>
+                  <span style={{ color: '#16a34a' }}>A: {analyticsData.grade_distribution?.A || 0}</span>
+                  <span style={{ color: '#2563eb' }}>B: {analyticsData.grade_distribution?.B || 0}</span>
+                  <span style={{ color: '#d97706' }}>C: {analyticsData.grade_distribution?.C || 0}</span>
+                  <span style={{ color: '#dc2626' }}>D/F: {(analyticsData.grade_distribution?.D || 0) + (analyticsData.grade_distribution?.F || 0)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Early Warning Alerts */}
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                <ShieldAlert size={18} color="#ef4444" />
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+                  Early-Warning Intervention Radar
+                </h3>
+              </div>
+
+              {analyticsData.early_warnings?.length === 0 ? (
+                <div style={{ padding: 20, textAlign: 'center', color: '#16a34a', background: '#f0fdf4', borderRadius: 8, fontSize: 13, fontWeight: 600 }}>
+                  ✓ All students are progressing on track. No consecutive declines or attendance drop alerts detected.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {analyticsData.early_warnings.map((w: any) => (
+                    <div key={w.student_id} style={{ background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: 10, padding: 14 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                        <span style={{ fontWeight: 800, color: '#9f1239', fontSize: 14 }}>{w.student_name}</span>
+                        <span style={{ background: '#ffe4e6', color: '#e11d48', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 800 }}>
+                          {w.risk_level} Risk
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#881337', marginBottom: 6 }}>
+                        <b>Triggers:</b> {w.reasons.join(' · ')}
+                      </div>
+                      <div style={{ fontSize: 12, color: '#4c0519', background: 'rgba(255,255,255,0.7)', padding: '6px 10px', borderRadius: 6 }}>
+                        <b>Suggested Teacher Action:</b> {w.suggested_interventions.join(' · ')}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Tab 5: Homework */}
+        {classTab === 'homework' && (
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Class Homework</h3>
+              <button
+                onClick={() => setShowCreateHomeworkModal(true)}
+                style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <Plus size={14} /> Assign Homework
+              </button>
+            </div>
+
+            {homeworkList.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>No homework assigned yet.</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {homeworkList.map(h => (
+                  <div key={h.id} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <h4 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>{h.title}</h4>
+                      <p style={{ margin: '0 0 6px', fontSize: 12, color: '#64748b' }}>{h.description || 'No description'}</p>
+                      <div style={{ fontSize: 11, color: '#ef4444', fontWeight: 600 }}>Due: {h.due_date} · {h.total_points} points</div>
+                    </div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#4f46e5' }}>
+                      {h.submission_count} Submissions
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 6: Discussions & Doubt Board */}
+        {classTab === 'discussions' && (
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+              Classroom Discussions & Doubt Board
+            </h3>
+
+            {/* Post question box */}
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 14, marginBottom: 20 }}>
+              <textarea
+                rows={3}
+                value={newPostContent}
+                onChange={e => setNewPostContent(e.target.value)}
+                placeholder="Post an academic announcement, discussion topic, or explanation…"
+                style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: 10, fontSize: 13 }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, color: '#475569', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={isDoubt} onChange={e => setIsDoubt(e.target.checked)} />
+                  Mark as Concept Doubt
+                </label>
+                <button
+                  onClick={async () => {
+                    if (!newPostContent.trim()) return;
+                    await request(`independent/classrooms/${selectedClassroom.id}/discussions/`, {
+                      method: 'POST',
+                      body: JSON.stringify({ content: newPostContent, is_doubt: isDoubt })
+                    });
+                    setNewPostContent('');
+                    fetchTabContent(selectedClassroom.id, 'discussions');
+                    notify('Post shared with class.');
+                  }}
+                  style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '6px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Send size={13} /> Post
+                </button>
+              </div>
+            </div>
+
+            {/* Posts Stream */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {discussionPosts.map(p => (
+                <div key={p.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <span style={{ fontWeight: 700, color: '#0f172a', fontSize: 13 }}>
+                      {p.author_name} {p.author_role === 'teacher' && <span style={{ color: '#4f46e5', fontSize: 11 }}>(Teacher)</span>}
+                    </span>
+                    {p.is_doubt && <span style={{ background: '#fef3c7', color: '#b45309', padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 800 }}>DOUBT</span>}
+                  </div>
+                  <p style={{ margin: '0 0 10px', fontSize: 13, color: '#334155', lineHeight: 1.5 }}>{p.content}</p>
+
+                  {/* Replies */}
+                  {p.replies?.map((r: any) => (
+                    <div key={r.id} style={{ background: '#f8fafc', borderLeft: '3px solid #4f46e5', padding: '8px 12px', borderRadius: 4, marginTop: 8, fontSize: 12 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#334155' }}>
+                        <span>{r.author_name}</span>
+                        {r.is_verified_answer && <span style={{ color: '#16a34a' }}>✓ Verified Answer</span>}
+                      </div>
+                      <p style={{ margin: '4px 0 0', color: '#475569' }}>{r.content}</p>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Tab 7: Stickers & Praise */}
+        {classTab === 'stickers' && (
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Stickers & Recognition</h3>
+              <button
+                onClick={() => setShowAwardStickerModal(true)}
+                style={{ background: '#f59e0b', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <Star size={14} /> Award Sticker
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
+              {behaviourList.map(b => (
+                <div key={b.id} style={{ border: '1px solid #fef3c7', background: '#fffbeb', borderRadius: 10, padding: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <Star size={18} color="#d97706" fill="#f59e0b" />
+                    <strong style={{ fontSize: 13, color: '#92400e' }}>{b.category}</strong>
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{b.student_name}</div>
+                  {b.note && <p style={{ margin: '6px 0 0', fontSize: 12, color: '#78350f' }}>"{b.note}"</p>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Tab 8: Remedial Worksheets */}
+        {classTab === 'worksheets' && (
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Targeted Remedial Worksheets</h3>
+              <button
+                onClick={() => setShowWorksheetModal(true)}
+                style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <Sparkles size={14} /> Generate Worksheet
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {worksheetsList.map(w => (
+                <div key={w.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <h4 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{w.topic}</h4>
+                    <span style={{ fontSize: 12, color: '#4f46e5', fontWeight: 700 }}>For: {w.student_name}</span>
+                  </div>
+                  <p style={{ margin: '0 0 10px', fontSize: 13, color: '#64748b' }}>{w.content}</p>
+                  <div style={{ background: '#f8fafc', borderRadius: 8, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {w.suggested_exercises?.map((ex: any, i: number) => (
+                      <div key={i} style={{ fontSize: 12, color: '#334155' }}>• <b>{ex.type}:</b> {ex.q}</div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Modal: Enrol Student */}
+        {showEnrolModal && (
+          <EnrolStudentModal
+            classroom={selectedClassroom}
+            onClose={() => setShowEnrolModal(false)}
+            onSuccess={(receipt) => {
+              setShowEnrolModal(false);
+              setCredentialsSlip(receipt);
+              fetchTabContent(selectedClassroom.id, 'students');
+            }}
+            notify={notify}
+          />
+        )}
+
+        {/* Modal: Create Assessment */}
+        {showCreateAssessmentModal && (
+          <CreateAssessmentModal
+            classroom={selectedClassroom}
+            onClose={() => setShowCreateAssessmentModal(false)}
+            onSuccess={() => {
+              setShowCreateAssessmentModal(false);
+              fetchTabContent(selectedClassroom.id, 'assessments');
+            }}
+            notify={notify}
+          />
+        )}
+
+        {/* Modal: Create Homework */}
+        {showCreateHomeworkModal && (
+          <CreateHomeworkModal
+            classroom={selectedClassroom}
+            onClose={() => setShowCreateHomeworkModal(false)}
+            onSuccess={() => {
+              setShowCreateHomeworkModal(false);
+              fetchTabContent(selectedClassroom.id, 'homework');
+            }}
+            notify={notify}
+          />
+        )}
+
+        {/* Modal: Award Sticker */}
+        {showAwardStickerModal && (
+          <AwardStickerModal
+            classroom={selectedClassroom}
+            students={studentsList}
+            onClose={() => setShowAwardStickerModal(false)}
+            onSuccess={() => {
+              setShowAwardStickerModal(false);
+              fetchTabContent(selectedClassroom.id, 'stickers');
+            }}
+            notify={notify}
+          />
+        )}
+
+        {/* Modal: Generate Worksheet */}
+        {showWorksheetModal && (
+          <GenerateWorksheetModal
+            classroom={selectedClassroom}
+            students={studentsList}
+            onClose={() => setShowWorksheetModal(false)}
+            onSuccess={() => {
+              setShowWorksheetModal(false);
+              fetchTabContent(selectedClassroom.id, 'worksheets');
+            }}
+            notify={notify}
+          />
+        )}
+
+        {/* Modal: Credentials Slip Presentation */}
+        {credentialsSlip && (
+          <CredentialsSlipDisplayModal
+            receipt={credentialsSlip}
+            onClose={() => setCredentialsSlip(null)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // RENDER: TUTORING PROFILE & MARKETPLACE SETTINGS
+  // --------------------------------------------------------------------------
+  if (view === 'tutor_profile') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingBottom: 40, maxWidth: 760, margin: '0 auto' }}>
+        <button
+          onClick={() => setView('classrooms')}
+          style={{ background: 'none', border: 'none', color: '#475569', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+        >
+          <ArrowLeft size={16} /> Back to Classrooms
+        </button>
+
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 28 }}>
+          <h2 style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 800, color: '#0f172a' }}>
+            Professional Tutoring Profile & Discovery
+          </h2>
+          <p style={{ margin: '0 0 24px', fontSize: 13, color: '#64748b' }}>
+            Configure your public profile to allow prospective students and parents to discover your tutoring services and book trial sessions.
+          </p>
+
+          {tutorProfile && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>Headline / Title</label>
+                <input
+                  type="text"
+                  value={tutorProfile.headline || ''}
+                  onChange={e => setTutorProfile({ ...tutorProfile, headline: e.target.value })}
+                  placeholder="e.g. Senior AP Physics & Olympiad Mathematics Tutor"
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '9px 12px', fontSize: 13 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>Bio / Teaching Philosophy</label>
+                <textarea
+                  rows={4}
+                  value={tutorProfile.bio || ''}
+                  onChange={e => setTutorProfile({ ...tutorProfile, bio: e.target.value })}
+                  placeholder="Describe your pedagogical approach, background, and student success track record…"
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '9px 12px', fontSize: 13 }}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>Monthly Rate ({tutorProfile.currency || 'USD'})</label>
+                  <input
+                    type="number"
+                    value={tutorProfile.monthly_rate || ''}
+                    onChange={e => setTutorProfile({ ...tutorProfile, monthly_rate: e.target.value })}
+                    placeholder="e.g. 150.00"
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '9px 12px', fontSize: 13 }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>Teaching Mode</label>
+                  <select
+                    value={tutorProfile.mode || 'both'}
+                    onChange={e => setTutorProfile({ ...tutorProfile, mode: e.target.value })}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '9px 12px', fontSize: 13 }}
+                  >
+                    <option value="both">Online & In-Person</option>
+                    <option value="online">Online Only</option>
+                    <option value="in_person">In-Person Only</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>Phone Number</label>
+                  <input
+                    type="text"
+                    value={tutorProfile.phone_number || ''}
+                    onChange={e => setTutorProfile({ ...tutorProfile, phone_number: e.target.value })}
+                    placeholder="+1 555 123 4567"
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '9px 12px', fontSize: 13 }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>WhatsApp Number</label>
+                  <input
+                    type="text"
+                    value={tutorProfile.whatsapp_number || ''}
+                    onChange={e => setTutorProfile({ ...tutorProfile, whatsapp_number: e.target.value })}
+                    placeholder="+1 555 123 4567"
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '9px 12px', fontSize: 13 }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0', marginTop: 10 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
+                  <input
+                    type="checkbox"
+                    checked={tutorProfile.is_publicly_discoverable || false}
+                    onChange={e => setTutorProfile({ ...tutorProfile, is_publicly_discoverable: e.target.checked })}
+                  />
+                  <span>Make My Profile Publicly Discoverable on the Tutor Directory</span>
+                </label>
+                <p style={{ margin: '4px 0 0 24px', fontSize: 12, color: '#64748b' }}>
+                  When enabled, parents and students can browse your profile and submit trial booking inquiries.
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+                <button
+                  disabled={savingProfile}
+                  onClick={async () => {
+                    setSavingProfile(true);
+                    try {
+                      await request('independent/teacher/profile/', {
+                        method: 'PATCH',
+                        body: JSON.stringify(tutorProfile)
+                      });
+                      notify('Tutor profile updated successfully!');
+                    } catch (err: any) {
+                      notify(err?.message || 'Failed to update profile.');
+                    } finally {
+                      setSavingProfile(false);
+                    }
+                  }}
+                  style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '10px 24px', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}
+                >
+                  {savingProfile ? 'Saving…' : 'Save Changes'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // RENDER: TUITION & BILLING
+  // --------------------------------------------------------------------------
+  if (view === 'billing') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingBottom: 40 }}>
+        <button
+          onClick={() => setView('classrooms')}
+          style={{ background: 'none', border: 'none', color: '#475569', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+        >
+          <ArrowLeft size={16} /> Back to Classrooms
+        </button>
+
+        {/* Top Billing KPI Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Total Billed</div>
+            <div style={{ fontSize: 26, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>
+              ${billingData?.total_billed || '0.00'}
+            </div>
+          </div>
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#16a34a', textTransform: 'uppercase' }}>Collected Revenue</div>
+            <div style={{ fontSize: 26, fontWeight: 800, color: '#16a34a', marginTop: 4 }}>
+              ${billingData?.total_paid || '0.00'}
+            </div>
+          </div>
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#dc2626', textTransform: 'uppercase' }}>Outstanding Due</div>
+            <div style={{ fontSize: 26, fontWeight: 800, color: '#dc2626', marginTop: 4 }}>
+              ${billingData?.total_unpaid || '0.00'}
+            </div>
+          </div>
+        </div>
+
+        {/* Invoices List */}
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+              Tuition Invoices ({billingData?.invoices?.length || 0})
+            </h3>
+            <button
+              onClick={() => setShowInvoiceModal(true)}
+              style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <Plus size={14} /> Create Invoice
+            </button>
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
+              <thead>
+                <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>
+                  <th style={{ padding: '10px 14px' }}>Invoice #</th>
+                  <th style={{ padding: '10px 14px' }}>Student</th>
+                  <th style={{ padding: '10px 14px' }}>Class</th>
+                  <th style={{ padding: '10px 14px' }}>Amount</th>
+                  <th style={{ padding: '10px 14px' }}>Status</th>
+                  <th style={{ padding: '10px 14px', textAlign: 'right' }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {billingData?.invoices?.map((inv: any) => (
+                  <tr key={inv.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                    <td style={{ padding: '12px 14px', fontFamily: 'monospace', fontWeight: 700, color: '#0f172a' }}>
+                      {inv.invoice_number}
+                    </td>
+                    <td style={{ padding: '12px 14px', fontWeight: 600 }}>{inv.student_name}</td>
+                    <td style={{ padding: '12px 14px', color: '#64748b' }}>{inv.classroom_name}</td>
+                    <td style={{ padding: '12px 14px', fontWeight: 800, color: '#0f172a' }}>${inv.amount}</td>
+                    <td style={{ padding: '12px 14px' }}>
+                      <span style={{
+                        background: inv.status === 'paid' ? '#dcfce7' : '#fee2e2',
+                        color: inv.status === 'paid' ? '#166534' : '#991b1b',
+                        padding: '3px 8px',
+                        borderRadius: 12,
+                        fontSize: 11,
+                        fontWeight: 800,
+                        textTransform: 'uppercase'
+                      }}>
+                        {inv.status}
+                      </span>
+                    </td>
+                    <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                      {inv.status !== 'paid' && (
+                        <button
+                          onClick={async () => {
+                            await request(`independent/billing/invoices/${inv.id}/record-payment/`, { method: 'POST' });
+                            notify(`Payment recorded! Receipt generated.`);
+                            fetchBilling();
+                          }}
+                          style={{ background: '#10b981', color: '#ffffff', border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Mark Paid
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Modal: Create Invoice */}
+        {showInvoiceModal && (
+          <CreateInvoiceModal
+            classrooms={classrooms}
+            onClose={() => setShowInvoiceModal(false)}
+            onSuccess={() => { setShowInvoiceModal(false); fetchBilling(); }}
+            notify={notify}
+          />
+        )}
+      </div>
+    );
+  }
+
+  return null;
+};
+
+
+// ============================================================================
+// HELPER MODALS
+// ============================================================================
+
+const CreateClassroomModal: React.FC<{ onClose: () => void; onSuccess: () => void; notify: (msg: string) => void }> = ({ onClose, onSuccess, notify }) => {
+  const [name, setName] = useState('');
+  const [subject, setSubject] = useState('');
+  const [grade, setGrade] = useState('');
+  const [curriculum, setCurriculum] = useState('IGCSE / Cambridge');
+  const [schedule, setSchedule] = useState('');
+  const [capacity, setCapacity] = useState(30);
+  const [color, setColor] = useState('#4f46e5');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !subject.trim()) {
+      notify('Classroom name and subject are required.');
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await request('independent/classrooms/', {
+        method: 'POST',
+        body: JSON.stringify({ name, subject, grade, curriculum, schedule, capacity, color })
+      });
+      notify('Classroom created successfully!');
+      onSuccess();
+    } catch (err: any) {
+      notify(err?.message || 'Failed to create classroom.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 500, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>Create Independent Classroom</h3>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Classroom Batch Name *</label>
+            <input required type="text" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Grade 10 AP Physics" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Subject *</label>
+              <input required type="text" value={subject} onChange={e => setSubject(e.target.value)} placeholder="e.g. Physics" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Grade / Level</label>
+              <input type="text" value={grade} onChange={e => setGrade(e.target.value)} placeholder="e.g. Grade 10" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+          </div>
+
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Schedule</label>
+            <input type="text" value={schedule} onChange={e => setSchedule(e.target.value)} placeholder="e.g. Mon, Wed 4:30 PM - 6:00 PM" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Student Capacity</label>
+              <input type="number" min="1" max="100" value={capacity} onChange={e => setCapacity(Number(e.target.value))} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Theme Color</label>
+              <input type="color" value={color} onChange={e => setColor(e.target.value)} style={{ width: '100%', height: 38, border: '1px solid #cbd5e1', borderRadius: 6, padding: 2, cursor: 'pointer' }} />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+            <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" disabled={submitting} style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>{submitting ? 'Creating…' : 'Create Class'}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSuccess: (receipt: any) => void; notify: (msg: string) => void }> = ({ classroom, onClose, onSuccess, notify }) => {
+  const [mode, setMode] = useState<'new' | 'link'>('new');
+  const [studentName, setStudentName] = useState('');
+  const [guardianName, setGuardianName] = useState('');
+  const [guardianPhone, setGuardianPhone] = useState('');
+  const [guardianEmail, setGuardianEmail] = useState('');
+  const [monthlyFee, setMonthlyFee] = useState('0.00');
+  const [existingUsername, setExistingUsername] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (mode === 'new' && !studentName.trim()) {
+      notify('Student name is required.');
+      return;
+    }
+    if (mode === 'link' && !existingUsername.trim()) {
+      notify('Existing student username is required.');
+      return;
+    }
+    try {
+      setSubmitting(true);
+      const res: any = await request(`independent/classrooms/${classroom.id}/students/`, {
+        method: 'POST',
+        body: JSON.stringify({
+          student_name: studentName,
+          guardian_name: guardianName,
+          guardian_phone: guardianPhone,
+          guardian_email: guardianEmail,
+          monthly_fee: monthlyFee,
+          existing_username: mode === 'link' ? existingUsername : ''
+        })
+      });
+      notify('Student enrolled! Credentials generated.');
+      onSuccess(res.receipt);
+    } catch (err: any) {
+      notify(err?.message || 'Failed to enrol student.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 500, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>Enrol Student in {classroom.name}</h3>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
+        </div>
+
+        {/* Toggle Mode */}
+        <div style={{ display: 'flex', gap: 8, background: '#f1f5f9', padding: 4, borderRadius: 8, marginBottom: 16 }}>
+          <button
+            type="button"
+            onClick={() => setMode('new')}
+            style={{ flex: 1, background: mode === 'new' ? '#ffffff' : 'transparent', color: mode === 'new' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 6, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+          >
+            Create New Account
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('link')}
+            style={{ flex: 1, background: mode === 'link' ? '#ffffff' : 'transparent', color: mode === 'link' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 6, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+          >
+            Link Existing Student Account
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {mode === 'new' ? (
+            <>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Student Full Name *</label>
+                <input required type="text" value={studentName} onChange={e => setStudentName(e.target.value)} placeholder="e.g. Lucas Montgomery" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Parent / Guardian Name</label>
+                  <input type="text" value={guardianName} onChange={e => setGuardianName(e.target.value)} placeholder="e.g. Sarah Montgomery" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Parent Mobile / WhatsApp</label>
+                  <input type="text" value={guardianPhone} onChange={e => setGuardianPhone(e.target.value)} placeholder="e.g. 15551234567" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Parent Email</label>
+                  <input type="email" value={guardianEmail} onChange={e => setGuardianEmail(e.target.value)} placeholder="parent@example.com" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Monthly Tuition Fee</label>
+                  <input type="number" step="0.01" value={monthlyFee} onChange={e => setMonthlyFee(e.target.value)} placeholder="0.00" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+                </div>
+              </div>
+            </>
+          ) : (
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Existing Student Username *</label>
+              <input required type="text" value={existingUsername} onChange={e => setExistingUsername(e.target.value)} placeholder="e.g. OO-STU-1234" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>Links student to this classroom without resetting their existing password.</div>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 12 }}>
+            <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" disabled={submitting} style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>{submitting ? 'Enrolling…' : 'Enrol & Issue Credentials'}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const CredentialsSlipDisplayModal: React.FC<{ receipt: any; onClose: () => void }> = ({ receipt, onClose }) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(`Username: ${receipt.username}\nPassword: ${receipt.temporary_password}\nLogin: https://optimus-orien.vercel.app/login`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.75)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 520, overflow: 'hidden', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)', border: '1px solid #cbd5e1' }}>
+        {/* Header */}
+        <div style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)', color: '#ffffff', padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, letterSpacing: '-0.3px' }}>{receipt.school_name}</h3>
+            <div style={{ fontSize: 11, color: '#c7d2fe' }}>Student Credentials Slip · {receipt.class_name} ({receipt.campus_code})</div>
+          </div>
+          <button onClick={onClose} style={{ background: 'rgba(255,255,255,0.15)', border: 'none', borderRadius: 6, padding: 5, color: '#ffffff', cursor: 'pointer' }}><X size={16} /></button>
+        </div>
+
+        <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Metadata */}
+          <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: 10, fontSize: 12 }}>
+            <div>
+              <span style={{ fontSize: 10, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Student</span>
+              <strong style={{ display: 'block', color: '#0f172a' }}>{receipt.student_name}</strong>
+            </div>
+            <div>
+              <span style={{ fontSize: 10, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Teacher</span>
+              <strong style={{ display: 'block', color: '#0f172a' }}>{receipt.class_teacher_name}</strong>
+            </div>
+            <div>
+              <span style={{ fontSize: 10, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Classroom</span>
+              <strong style={{ display: 'block', color: '#0f172a' }}>{receipt.class_name}</strong>
+            </div>
+          </div>
+
+          {/* Credentials Box */}
+          <div style={{ background: '#f8fafc', border: '1.5px dashed #94a3b8', borderRadius: 10, padding: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: '#475569', textTransform: 'uppercase' }}>Student Login Credentials</span>
+              <button onClick={handleCopy} style={{ background: copied ? '#10b981' : '#6366f1', color: '#ffffff', border: 'none', borderRadius: 6, padding: '4px 8px', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}>
+                {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div style={{ background: '#ffffff', padding: 8, borderRadius: 6, border: '1px solid #cbd5e1' }}>
+                <div style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>USERNAME</div>
+                <div style={{ fontSize: 14, fontFamily: 'monospace', fontWeight: 800, color: '#0f172a' }}>{receipt.username}</div>
+              </div>
+              <div style={{ background: '#ffffff', padding: 8, borderRadius: 6, border: '1px solid #cbd5e1' }}>
+                <div style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>TEMPORARY PASSWORD</div>
+                <div style={{ fontSize: 14, fontFamily: 'monospace', fontWeight: 800, color: '#dc2626' }}>{receipt.temporary_password}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Action Sharing Buttons */}
+          <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+            {receipt.whatsapp_url && (
+              <a
+                href={receipt.whatsapp_url}
+                target="_blank"
+                rel="noreferrer"
+                style={{ flex: 1, background: '#25D366', color: '#ffffff', borderRadius: 8, padding: '10px 14px', fontSize: 13, fontWeight: 800, textAlign: 'center', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+              >
+                <Phone size={16} /> Share via WhatsApp
+              </a>
+            )}
+            <a
+              href={receipt.pdf_url}
+              target="_blank"
+              rel="noreferrer"
+              style={{ flex: 1, background: '#4f46e5', color: '#ffffff', borderRadius: 8, padding: '10px 14px', fontSize: 13, fontWeight: 800, textAlign: 'center', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            >
+              <Download size={16} /> Download PDF Slip
+            </a>
+          </div>
+        </div>
+
+        <div style={{ background: '#f8fafc', borderTop: '1px solid #e2e8f0', padding: '12px 20px', display: 'flex', justifyContent: 'flex-end' }}>
+          <button onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '6px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CreateAssessmentModal: React.FC<{ classroom: any; onClose: () => void; onSuccess: () => void; notify: (msg: string) => void }> = ({ classroom, onClose, onSuccess, notify }) => {
+  const [title, setTitle] = useState('');
+  const [assessmentType, setAssessmentType] = useState('Quiz');
+  const [maxMarks, setMaxMarks] = useState('100.00');
+  const [topic, setTopic] = useState('');
+  const [published, setPublished] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    try {
+      setSubmitting(true);
+      await request(`independent/classrooms/${classroom.id}/assessments/`, {
+        method: 'POST',
+        body: JSON.stringify({ title, assessment_type: assessmentType, max_marks: maxMarks, topic, published })
+      });
+      notify('Assessment created!');
+      onSuccess();
+    } catch (err: any) {
+      notify(err?.message || 'Failed to create assessment.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24 }}>
+        <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 800 }}>Create Assessment / Quiz</h3>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Title *</label>
+            <input required type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Vectors & Projectile Motion Quiz" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Type</label>
+              <select value={assessmentType} onChange={e => setAssessmentType(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }}>
+                <option value="Quiz">Quiz</option>
+                <option value="Test">Test</option>
+                <option value="Exam">Examination</option>
+                <option value="Assignment">Assignment</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Max Points</label>
+              <input type="number" step="1" value={maxMarks} onChange={e => setMaxMarks(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+            <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
+            <button type="submit" disabled={submitting} style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Create</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const CreateHomeworkModal: React.FC<{ classroom: any; onClose: () => void; onSuccess: () => void; notify: (msg: string) => void }> = ({ classroom, onClose, onSuccess, notify }) => {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [totalPoints, setTotalPoints] = useState('100.00');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    try {
+      await request(`independent/classrooms/${classroom.id}/homework/`, {
+        method: 'POST',
+        body: JSON.stringify({ title, description, due_date: dueDate, total_points: totalPoints })
+      });
+      notify('Homework assigned!');
+      onSuccess();
+    } catch (err: any) {
+      notify(err?.message || 'Failed to assign homework.');
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24 }}>
+        <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 800 }}>Assign Homework</h3>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Title *</label>
+            <input required type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Chapter 4 Practice Questions" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Description / Instructions</label>
+            <textarea rows={3} value={description} onChange={e => setDescription(e.target.value)} placeholder="Explain the assignment problems…" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Due Date</label>
+              <input required type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Points</label>
+              <input type="number" value={totalPoints} onChange={e => setTotalPoints(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+            <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
+            <button type="submit" style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Assign</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const AwardStickerModal: React.FC<{ classroom: any; students: any[]; onClose: () => void; onSuccess: () => void; notify: (msg: string) => void }> = ({ classroom, students, onClose, onSuccess, notify }) => {
+  const [studentId, setStudentId] = useState(students[0]?.student_user_id || '');
+  const [category, setCategory] = useState('Consistency & Grit');
+  const [note, setNote] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!studentId) return;
+    try {
+      await request(`independent/classrooms/${classroom.id}/behaviours/`, {
+        method: 'POST',
+        body: JSON.stringify({ student_user_id: studentId, category, type: 'positive', badge_icon: 'star', note })
+      });
+      notify('Sticker awarded to student!');
+      onSuccess();
+    } catch (err: any) {
+      notify(err?.message || 'Failed to award sticker.');
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 440, padding: 24 }}>
+        <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 800 }}>Award Recognition Sticker</h3>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Select Student *</label>
+            <select value={studentId} onChange={e => setStudentId(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }}>
+              {students.map(s => <option key={s.student_user_id} value={s.student_user_id}>{s.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Category *</label>
+            <select value={category} onChange={e => setCategory(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }}>
+              <option value="Curiosity & Initiative">Curiosity & Initiative</option>
+              <option value="Consistency & Grit">Consistency & Grit</option>
+              <option value="Collaborative Spirit">Collaborative Spirit</option>
+              <option value="Academic Excellence">Academic Excellence</option>
+              <option value="Creative Problem Solving">Creative Problem Solving</option>
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Praise Note</label>
+            <input type="text" value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Solved the challenge problem with great persistence!" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+            <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
+            <button type="submit" style={{ background: '#f59e0b', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Award Sticker</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const GenerateWorksheetModal: React.FC<{ classroom: any; students: any[]; onClose: () => void; onSuccess: () => void; notify: (msg: string) => void }> = ({ classroom, students, onClose, onSuccess, notify }) => {
+  const [studentId, setStudentId] = useState(students[0]?.student_user_id || '');
+  const [topic, setTopic] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!studentId) return;
+    try {
+      await request(`independent/classrooms/${classroom.id}/remedial-worksheets/`, {
+        method: 'POST',
+        body: JSON.stringify({ student_user_id: studentId, topic })
+      });
+      notify('Remedial worksheet generated!');
+      onSuccess();
+    } catch (err: any) {
+      notify(err?.message || 'Failed to generate worksheet.');
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 440, padding: 24 }}>
+        <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 800 }}>Generate Remedial Worksheet</h3>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Target Student</label>
+            <select value={studentId} onChange={e => setStudentId(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }}>
+              {students.map(s => <option key={s.student_user_id} value={s.student_user_id}>{s.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Focus Concept / Topic</label>
+            <input required type="text" value={topic} onChange={e => setTopic(e.target.value)} placeholder="e.g. Free Body Diagrams & Friction" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+            <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
+            <button type="submit" style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Generate</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const CreateInvoiceModal: React.FC<{ classrooms: any[]; onClose: () => void; onSuccess: () => void; notify: (msg: string) => void }> = ({ classrooms, onClose, onSuccess, notify }) => {
+  const [classroomId, setClassroomId] = useState(classrooms[0]?.id || '');
+  const [students, setStudents] = useState<any[]>([]);
+  const [studentUserId, setStudentUserId] = useState('');
+  const [title, setTitle] = useState('Monthly Tuition Fee');
+  const [amount, setAmount] = useState('150.00');
+
+  useEffect(() => {
+    if (classroomId) {
+      request(`independent/classrooms/${classroomId}/students/`).then((res: any) => {
+        setStudents(res || []);
+        if (res && res.length > 0) setStudentUserId(res[0].student_user_id);
+      });
+    }
+  }, [classroomId]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!classroomId || !studentUserId) return;
+    try {
+      await request('independent/billing/invoices/', {
+        method: 'POST',
+        body: JSON.stringify({ classroom_id: classroomId, student_user_id: studentUserId, title, amount })
+      });
+      notify('Tuition invoice issued!');
+      onSuccess();
+    } catch (err: any) {
+      notify(err?.message || 'Failed to issue invoice.');
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 440, padding: 24 }}>
+        <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 800 }}>Issue Tuition Fee Invoice</h3>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Classroom</label>
+            <select value={classroomId} onChange={e => setClassroomId(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }}>
+              {classrooms.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Student</label>
+            <select value={studentUserId} onChange={e => setStudentUserId(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }}>
+              {students.map(s => <option key={s.student_user_id} value={s.student_user_id}>{s.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Amount ($)</label>
+            <input type="number" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+            <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
+            <button type="submit" style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Issue Invoice</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
