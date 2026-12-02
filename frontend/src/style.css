@@ -5707,5 +5707,215 @@ html, body {
   color: var(--portal-text-color) !important;
 }
 
+/* ============================================================================
+   DEDICATED INDEPENDENT TEACHER & STUDENT ECOSYSTEM SHELLS
+   (Completely separate visual design from School/Organization portal)
+   ============================================================================ */
+
+/* Shared soft canvas */
+.app.ind-teacher-shell .main-shell,
+.app.ind-student-shell .main-shell {
+  background: #f5f6fb;
+}
+
+.app.ind-teacher-shell .topbar,
+.app.ind-student-shell .topbar {
+  background: #ffffff;
+  border-bottom: 1px solid #e6e8f4;
+  box-shadow: 0 2px 10px rgba(30, 27, 75, 0.03);
+}
+
+/* ---------- INDEPENDENT TEACHER SHELL (Deep Indigo / Midnight Navy) ---------- */
+.app.ind-teacher-shell .sidebar {
+  background: linear-gradient(180deg, #1a1b4b 0%, #232161 55%, #1c194f 100%) !important;
+  border-right: none !important;
+  color: #e2e8f0;
+  box-shadow: 4px 0 24px rgba(26, 27, 75, 0.16);
+}
+
+.app.ind-teacher-shell .sidebar .brand strong,
+.app.ind-teacher-shell .sidebar .brand span {
+  color: #ffffff !important;
+}
+
+.app.ind-teacher-shell .sidebar .brand small {
+  color: #a5b4fc !important;
+}
+
+.app.ind-teacher-shell .sidebar .workspace-pill {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+.app.ind-teacher-shell .sidebar .workspace-pill b {
+  color: #ffffff !important;
+}
+
+.app.ind-teacher-shell .sidebar .workspace-pill small {
+  color: #c7d2fe !important;
+}
+
+.app.ind-teacher-shell .sidebar .nav-label,
+.app.ind-teacher-shell .sidebar .nav-sublabel {
+  color: #818cf8 !important;
+}
+
+.app.ind-teacher-shell .sidebar .nav-item {
+  color: #dbeafe !important;
+  border-radius: 12px !important;
+  margin: 2px 0 !important;
+  padding: 8px 11px !important;
+  transition: all 0.18s ease !important;
+}
+
+.app.ind-teacher-shell .sidebar .nav-item:hover {
+  background: var(--sidebar-hover-bg, rgba(255, 255, 255, 0.12)) !important;
+  color: #ffffff !important;
+}
+
+.app.ind-teacher-shell .sidebar .nav-item .nav-icon-badge {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #c7d2fe !important;
+}
+
+.app.ind-teacher-shell .sidebar .nav-item.selected {
+  background: var(--sidebar-active-color, #ffffff) !important;
+  color: #1a1b4b !important;
+  font-weight: 800 !important;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22) !important;
+}
+
+.app.ind-teacher-shell .sidebar .nav-item.selected .nav-item-title {
+  color: #1a1b4b !important;
+}
+
+.app.ind-teacher-shell .sidebar .nav-item.selected .nav-icon-badge {
+  background: #4f46e5 !important;
+  border-color: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+.app.ind-teacher-shell .sidebar .nav-item.selected .nav-icon-badge svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+
+.app.ind-teacher-shell .sidebar .account {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 14px;
+  padding: 10px 12px !important;
+  color: #ffffff !important;
+}
+
+.app.ind-teacher-shell .sidebar .account b,
+.app.ind-teacher-shell .sidebar .account button {
+  color: #ffffff !important;
+}
+
+.app.ind-teacher-shell .sidebar .account small {
+  color: #a5b4fc !important;
+}
+
+/* ---------- INDEPENDENT STUDENT SHELL (Royal Purple Gradient) ---------- */
+.app.ind-student-shell .sidebar {
+  background: linear-gradient(180deg, #5b51a3 0%, #4b4292 52%, #3a3178 100%) !important;
+  border-right: none !important;
+  color: #f8fafc;
+  box-shadow: 4px 0 24px rgba(58, 49, 120, 0.18);
+}
+
+.app.ind-student-shell .sidebar .brand strong,
+.app.ind-student-shell .sidebar .brand span {
+  color: #ffffff !important;
+}
+
+.app.ind-student-shell .sidebar .brand small {
+  color: #e0e7ff !important;
+}
+
+.app.ind-student-shell .sidebar .workspace-pill {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+}
+
+.app.ind-student-shell .sidebar .workspace-pill b {
+  color: #ffffff !important;
+}
+
+.app.ind-student-shell .sidebar .workspace-pill small {
+  color: #e0e7ff !important;
+}
+
+.app.ind-student-shell .sidebar .nav-label,
+.app.ind-student-shell .sidebar .nav-sublabel {
+  color: #c7d2fe !important;
+}
+
+.app.ind-student-shell .sidebar .nav-item {
+  color: #eef2ff !important;
+  border-radius: 14px !important;
+  margin: 2px 0 !important;
+  padding: 8px 12px !important;
+  transition: all 0.18s ease !important;
+}
+
+.app.ind-student-shell .sidebar .nav-item:hover {
+  background: var(--sidebar-hover-bg, rgba(255, 255, 255, 0.14)) !important;
+  color: #ffffff !important;
+}
+
+.app.ind-student-shell .sidebar .nav-item .nav-icon-badge {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+}
+
+.app.ind-student-shell .sidebar .nav-item.selected {
+  background: var(--sidebar-active-color, rgba(255, 255, 255, 0.24)) !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12) !important;
+}
+
+.app.ind-student-shell .sidebar .nav-item.selected .nav-item-title {
+  color: #ffffff !important;
+}
+
+.app.ind-student-shell .sidebar .nav-item.selected .nav-icon-badge {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #5b51a3 !important;
+}
+
+.app.ind-student-shell .sidebar .nav-item.selected .nav-icon-badge svg {
+  color: #5b51a3 !important;
+  stroke: #5b51a3 !important;
+}
+
+.app.ind-student-shell .sidebar .account {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  border-radius: 14px;
+  padding: 10px 12px !important;
+  color: #ffffff !important;
+}
+
+.app.ind-student-shell .sidebar .account b,
+.app.ind-student-shell .sidebar .account button {
+  color: #ffffff !important;
+}
+
+.app.ind-student-shell .sidebar .account small {
+  color: #e0e7ff !important;
+}
+
+.ind-custom-theme-dot {
+  color: inherit;
+}
+
 
 

@@ -68,6 +68,28 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
     fetchDashboard();
   }, [fetchDashboard]);
 
+  // Listen to sidebar navigation events from the dedicated Independent Student Shell
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('optimus_ind_student_nav') as StudentTab | null;
+      if (saved) setActiveTab(saved);
+    } catch { /* ignore */ }
+
+    const onNav = (e: Event) => {
+      const next = (e as CustomEvent).detail?.tab as StudentTab | undefined;
+      if (next) setActiveTab(next);
+    };
+    window.addEventListener('optimus-ind-student-nav', onNav);
+    return () => window.removeEventListener('optimus-ind-student-nav', onNav);
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('optimus_ind_student_nav', activeTab);
+      window.dispatchEvent(new CustomEvent('optimus-ind-student-synced', { detail: { tab: activeTab } }));
+    } catch { /* ignore */ }
+  }, [activeTab]);
+
   // Handle Homework Submit
   const handleHomeworkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,50 +141,8 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, paddingBottom: 40 }}>
-      {/* Welcome Banner */}
-      <div style={{
-        background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%)',
-        borderRadius: 20,
-        padding: '28px 32px',
-        color: '#ffffff',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: 20,
-        boxShadow: '0 10px 25px -5px rgba(49, 46, 129, 0.2)'
-      }}>
-        <div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(255, 255, 255, 0.12)', padding: '5px 12px', borderRadius: 30, fontSize: 12, fontWeight: 700, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: 10 }}>
-            <Sparkles size={14} color="#a5b4fc" />
-            STUDENT LEARNING PORTAL
-          </div>
-          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.5px' }}>
-            Welcome back, {dashboard?.student_name || user.name}!
-          </h1>
-          <p style={{ margin: '6px 0 0', fontSize: 14, color: '#c7d2fe', maxWidth: 500, lineHeight: 1.5 }}>
-            Access all your enrolled classes, submit homework, review test grades, and ask questions on the doubt board.
-          </p>
-        </div>
-
-        <div style={{ display: 'flex', gap: 16 }}>
-          <div style={{ background: 'rgba(255, 255, 255, 0.1)', border: '1px solid rgba(255, 255, 255, 0.2)', borderRadius: 12, padding: '12px 18px', textAlign: 'center' }}>
-            <div style={{ fontSize: 22, fontWeight: 800 }}>{dashboard?.classrooms?.length || 0}</div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#c7d2fe' }}>CLASSES</div>
-          </div>
-          <div style={{ background: 'rgba(255, 255, 255, 0.1)', border: '1px solid rgba(255, 255, 255, 0.2)', borderRadius: 12, padding: '12px 18px', textAlign: 'center' }}>
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#4ade80' }}>{dashboard?.attendance_rate || 100}%</div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#c7d2fe' }}>ATTENDANCE</div>
-          </div>
-          <div style={{ background: 'rgba(255, 255, 255, 0.1)', border: '1px solid rgba(255, 255, 255, 0.2)', borderRadius: 12, padding: '12px 18px', textAlign: 'center' }}>
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#fbbf24' }}>{dashboard?.stickers?.length || 0}</div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#c7d2fe' }}>STICKERS</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingBottom: 40 }}>
+      {/* Clean Visual Tab Switcher Strip */}
       <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #e2e8f0', paddingBottom: 2, overflowX: 'auto' }}>
         {[
           { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },

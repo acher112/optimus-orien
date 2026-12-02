@@ -273,24 +273,25 @@ export const HomeworkHubView: React.FC<{
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ background: 'linear-gradient(135deg, #1a1b4b 0%, #3730a3 100%)', borderRadius: 20, padding: '24px 28px', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, boxShadow: '0 10px 26px rgba(26, 27, 75, 0.16)' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
+          <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.8px', background: 'rgba(255,255,255,0.16)', padding: '3px 10px', borderRadius: 99, marginBottom: 8 }}>HOMEWORK STUDIO</span>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: '#ffffff' }}>
             Homework &amp; Assignment Manager
           </h2>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-            Create assignments across classes, attach instructions &amp; files, track pending/late students, and grade marks in one place.
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#e0e7ff' }}>
+            Assign work across classrooms, attach instructions &amp; files, auto-detect missing submissions, and grade with feedback.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <select value={filterClassId} onChange={e => setFilterClassId(e.target.value)} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, fontWeight: 600 }}>
-            <option value="">All Classrooms</option>
-            {classrooms.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          <select value={filterClassId} onChange={e => setFilterClassId(e.target.value)} style={{ border: '1px solid rgba(255,255,255,0.28)', background: 'rgba(255,255,255,0.14)', color: '#ffffff', borderRadius: 10, padding: '8px 12px', fontSize: 12.5, fontWeight: 700 }}>
+            <option value="" style={{ color: '#0f172a' }}>All Classrooms</option>
+            {classrooms.map(c => <option key={c.id} value={c.id} style={{ color: '#0f172a' }}>{c.name}</option>)}
           </select>
           <button
             disabled={classrooms.length === 0}
             onClick={() => setShowCreateModal(true)}
-            style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 9, padding: '9px 16px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            style={{ background: '#ffffff', color: '#1e1b4b', border: 'none', borderRadius: 10, padding: '9px 18px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.12)' }}
           >
             <Plus size={15} /> Create Assignment
           </button>
@@ -513,22 +514,38 @@ export const TestSchedulerView: React.FC<{
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ background: 'linear-gradient(135deg, #312e81 0%, #6d28d9 100%)', borderRadius: 20, padding: '24px 28px', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, boxShadow: '0 10px 26px rgba(49, 46, 129, 0.16)' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
+          <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.8px', background: 'rgba(255,255,255,0.16)', padding: '3px 10px', borderRadius: 99, marginBottom: 8 }}>ASSESSMENT CALENDAR</span>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: '#ffffff' }}>
             Test &amp; Examination Scheduler
           </h2>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#ede9fe' }}>
             Maintain your exam calendar, record chapter &amp; syllabus coverage, prevent same-day clashes, and notify students.
           </p>
         </div>
         <button
           disabled={classrooms.length === 0}
           onClick={() => setShowModal(true)}
-          style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 9, padding: '9px 16px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          style={{ background: '#ffffff', color: '#312e81', border: 'none', borderRadius: 10, padding: '9px 18px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.12)' }}
         >
           <Plus size={15} /> Schedule Test / Exam
         </button>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+        <div style={{ background: '#eef2ff', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#4338ca', textTransform: 'uppercase' }}>Upcoming Tests</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: '#1e1b4b', marginTop: 4 }}>{(data?.upcoming || []).length}</div>
+        </div>
+        <div style={{ background: '#ecfdf5', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#047857', textTransform: 'uppercase' }}>Completed History</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: '#064e3b', marginTop: 4 }}>{(data?.history || []).length}</div>
+        </div>
+        <div style={{ background: '#fffbeb', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#b45309', textTransform: 'uppercase' }}>Clash Dates</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: '#78350f', marginTop: 4 }}>{(data?.clash_dates || []).length}</div>
+        </div>
       </div>
 
       {data?.clash_dates?.length > 0 && (
@@ -753,30 +770,58 @@ export const ParentMeetingManagerView: React.FC<{
     }
   };
 
+  const bookedCount = slots.filter(s => s.status === 'booked').length;
+  const openCount = slots.filter(s => s.status === 'available').length;
+  const doneCount = slots.filter(s => s.status === 'completed').length;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #4338ca 65%, #7c3aed 100%)', borderRadius: 20, padding: '24px 28px', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, boxShadow: '0 10px 26px rgba(30, 27, 75, 0.16)' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
+          <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.8px', background: 'rgba(255,255,255,0.16)', padding: '3px 10px', borderRadius: 99, marginBottom: 8 }}>PARENT CONFERENCES</span>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: '#ffffff' }}>
             Parent Meeting Manager
           </h2>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#e0e7ff' }}>
             Publish time slots for parents to book, record meeting attendance, capture notes &amp; improvement targets, and schedule follow-ups.
           </p>
         </div>
         <button
           onClick={() => setShowCreateModal(true)}
-          style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 9, padding: '9px 16px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          style={{ background: '#ffffff', color: '#1e1b4b', border: 'none', borderRadius: 10, padding: '9px 18px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.12)' }}
         >
           <Plus size={15} /> Create Time Slots
         </button>
       </div>
 
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 14 }}>
+        <div style={{ background: '#eef2ff', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#4338ca', textTransform: 'uppercase' }}>Total Slots Published</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: '#1e1b4b', marginTop: 4 }}>{slots.length}</div>
+        </div>
+        <div style={{ background: '#eff6ff', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#1d4ed8', textTransform: 'uppercase' }}>Booked by Parents</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: '#1e3a8a', marginTop: 4 }}>{bookedCount}</div>
+        </div>
+        <div style={{ background: '#fff7ed', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#c2410c', textTransform: 'uppercase' }}>Available Slots</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: '#7c2d12', marginTop: 4 }}>{openCount}</div>
+        </div>
+        <div style={{ background: '#ecfdf5', borderRadius: 14, padding: 16 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#047857', textTransform: 'uppercase' }}>Completed Reviews</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: '#064e3b', marginTop: 4 }}>{doneCount}</div>
+        </div>
+      </div>
+
       {loading ? (
         <div style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>Loading meetings…</div>
       ) : slots.length === 0 ? (
-        <div style={{ background: '#ffffff', border: '1.5px dashed #cbd5e1', borderRadius: 14, padding: 40, textAlign: 'center', color: '#64748b' }}>
-          No parent meeting slots yet. Click <b>Create Time Slots</b> to publish availability.
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 18, padding: '42px 24px', textAlign: 'center', color: '#64748b', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.03)' }}>
+          <div style={{ width: 54, height: 54, borderRadius: 14, background: '#eef2ff', color: '#4f46e5', display: 'grid', placeItems: 'center', margin: '0 auto 12px' }}>
+            <Users size={24} />
+          </div>
+          <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginBottom: 4 }}>No parent meeting slots published yet</div>
+          <div style={{ fontSize: 13 }}>Click <b>Create Time Slots</b> above to let parents pick consultation times from their portal.</div>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1021,20 +1066,21 @@ export const ResourceLibraryView: React.FC<{
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ background: 'linear-gradient(135deg, #1a1b4b 0%, #4f46e5 100%)', borderRadius: 20, padding: '24px 28px', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, boxShadow: '0 10px 26px rgba(26, 27, 75, 0.16)' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
+          <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.8px', background: 'rgba(255,255,255,0.16)', padding: '3px 10px', borderRadius: 99, marginBottom: 8 }}>TEACHING VAULT</span>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: '#ffffff' }}>
             Classroom Resource Library
           </h2>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#e0e7ff' }}>
             Organize worksheets, presentations, and notes into folders, toggle personal vs. student-shared access, and reuse across academic years.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={() => setShowFolderModal(true)} style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 9, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button onClick={() => setShowFolderModal(true)} style={{ background: 'rgba(255,255,255,0.16)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.28)', borderRadius: 10, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <FolderOpen size={15} /> New Folder
           </button>
-          <button onClick={() => setShowUploadModal(true)} style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 9, padding: '8px 16px', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <button onClick={() => setShowUploadModal(true)} style={{ background: '#ffffff', color: '#1e1b4b', border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <UploadCloud size={15} /> Upload Resource
           </button>
         </div>
@@ -1251,18 +1297,19 @@ export const AnnouncementsNoticeboardView: React.FC<{
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ background: 'linear-gradient(135deg, #4338ca 0%, #db2777 100%)', borderRadius: 20, padding: '24px 28px', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, boxShadow: '0 10px 26px rgba(67, 56, 202, 0.16)' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
+          <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.8px', background: 'rgba(255,255,255,0.16)', padding: '3px 10px', borderRadius: 99, marginBottom: 8 }}>CLASSROOM NOTICEBOARD</span>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: '#ffffff' }}>
             Class Announcements &amp; Noticeboard
           </h2>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#fce7f3' }}>
             Publish announcements to specific classes, attach documents, set expiry dates, and track which students have viewed them.
           </p>
         </div>
         <button
           onClick={() => setShowModal(true)}
-          style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 9, padding: '9px 16px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          style={{ background: '#ffffff', color: '#831843', border: 'none', borderRadius: 10, padding: '9px 18px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.12)' }}
         >
           <Plus size={15} /> Publish Announcement
         </button>

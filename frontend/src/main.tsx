@@ -9,7 +9,8 @@ import {
   Pencil, Plus, Receipt, RefreshCw, Search, Settings2, ShieldCheck, ShieldAlert, SlidersHorizontal,
   Sparkles, Sun, Moon, Trash2, TrendingUp, Upload, UploadCloud, UserCheck, UserRound, Users,
   Wallet, X, AlertCircle, Clock, FileSpreadsheet, KeyRound, PhoneCall, AlertTriangle,
-  CreditCard, Lock, Crown, Globe, Home, Palette, Share2, Trophy, Eye
+  CreditCard, Lock, Crown, Globe, Home, Palette, Share2, Trophy, Eye,
+  FolderOpen, Grid, HelpCircle, Star, Timer
 } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, Line, ComposedChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts';
 import {
@@ -1678,6 +1679,52 @@ function App() {
     }
   };
 
+  const [indTeacherSection, setIndTeacherSection] = useState<{ view: string; classTab: string }>(() => {
+    try {
+      const raw = localStorage.getItem('optimus_ind_teacher_nav');
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return { view: 'classroom_detail', classTab: 'analytics' };
+  });
+  const [indStudentTab, setIndStudentTab] = useState<string>(() => {
+    try {
+      return localStorage.getItem('optimus_ind_student_nav') || 'dashboard';
+    } catch {
+      return 'dashboard';
+    }
+  });
+
+  useEffect(() => {
+    const onT = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail) setIndTeacherSection({ view: detail.view || 'classroom_detail', classTab: detail.classTab || 'analytics' });
+    };
+    const onS = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.tab) setIndStudentTab(detail.tab);
+    };
+    window.addEventListener('optimus-ind-teacher-synced', onT);
+    window.addEventListener('optimus-ind-student-synced', onS);
+    return () => {
+      window.removeEventListener('optimus-ind-teacher-synced', onT);
+      window.removeEventListener('optimus-ind-student-synced', onS);
+    };
+  }, []);
+
+  const goIndTeacherSection = (viewName: string, classTabName = 'analytics') => {
+    try { localStorage.setItem('optimus_ind_teacher_nav', JSON.stringify({ view: viewName, classTab: classTabName })); } catch {}
+    setIndTeacherSection({ view: viewName, classTab: classTabName });
+    switchPage('Overview');
+    window.dispatchEvent(new CustomEvent('optimus-ind-teacher-nav', { detail: { view: viewName, classTab: classTabName } }));
+  };
+
+  const goIndStudentTab = (tabName: string) => {
+    try { localStorage.setItem('optimus_ind_student_nav', tabName); } catch {}
+    setIndStudentTab(tabName);
+    switchPage('Overview');
+    window.dispatchEvent(new CustomEvent('optimus-ind-student-nav', { detail: { tab: tabName } }));
+  };
+
   const renderNavButton = useCallback((
     targetPage: string,
     label: string,
@@ -2442,8 +2489,11 @@ function App() {
     );
   }
 
+  const isIndTeacherShell = Boolean(user?.is_independent && user?.role === 'teacher');
+  const isIndStudentShell = Boolean(user?.is_independent && user?.role === 'student');
+
   return (
-    <div className={'app ' + (dark ? 'dark' : '')}>
+    <div className={'app ' + (dark ? 'dark ' : '') + (isIndTeacherShell ? 'ind-teacher-shell ' : '') + (isIndStudentShell ? 'ind-student-shell ' : '')}>
       <button className="sticky-settings-btn" title="Theme &amp; Settings" aria-label="Theme & Settings" onClick={() => switchPage('Theme & Colors')}>
         <Settings2 size={19} />
       </button>
@@ -2464,8 +2514,22 @@ function App() {
           title="Go to Landing Page (Home)"
         >
           <span className="brand-copy">
-            <strong>OPTIMUS <span>ORIEN</span></strong>
-            <small>EDUCATION INTELLIGENCE</small>
+            {isIndTeacherShell ? (
+              <>
+                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><GraduationCap size={19} /> TEACHER <span>STUDIO</span></strong>
+                <small>INDEPENDENT EDUCATOR</small>
+              </>
+            ) : isIndStudentShell ? (
+              <>
+                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><GraduationCap size={19} /> STUDENT <span>HUB</span></strong>
+                <small>PERSONAL LEARNING</small>
+              </>
+            ) : (
+              <>
+                <strong>OPTIMUS <span>ORIEN</span></strong>
+                <small>EDUCATION INTELLIGENCE</small>
+              </>
+            )}
           </span>
           <button className="mobile-x" onClick={(e) => { e.stopPropagation(); setSidebar(false); }}><X size={19} /></button>
         </div>
@@ -2610,10 +2674,38 @@ function App() {
         {user.role === 'teacher' ? (
           user.is_independent ? (
             <>
-              <div className="nav-label">INDEPENDENT TEACHER</div>
+              <div className="nav-label">STUDIO WORKSPACE</div>
               <nav>
-                <div className="nav-sublabel">CLASSROOM & TEACHING</div>
-                {renderNavButton('Overview', 'My Classrooms', BookOpen)}
+                <div className="nav-sublabel">CLASSROOM &amp; TEACHING</div>
+                {[
+                  { key: 'analytics', viewName: 'classroom_detail', tabName: 'analytics', label: 'Overview & Analytics', icon: Sparkles },
+                  { key: 'progress_grid', viewName: 'classroom_detail', tabName: 'progress_grid', label: 'Class Progress Grid', icon: Grid },
+                  { key: 'classrooms', viewName: 'classrooms', tabName: 'analytics', label: 'My Classrooms', icon: BookOpen },
+                  { key: 'homework_hub', viewName: 'homework_hub', tabName: 'analytics', label: 'Homework Manager', icon: ClipboardList },
+                  { key: 'test_scheduler', viewName: 'test_scheduler', tabName: 'analytics', label: 'Test Scheduler', icon: CalendarDays },
+                  { key: 'meetings', viewName: 'meetings', tabName: 'analytics', label: 'Parent Meetings', icon: Users },
+                  { key: 'resources', viewName: 'resources', tabName: 'analytics', label: 'Resource Library', icon: FolderOpen },
+                  { key: 'announcements', viewName: 'announcements', tabName: 'analytics', label: 'Announcements', icon: Megaphone },
+                  { key: 'tutor_profile', viewName: 'tutor_profile', tabName: 'analytics', label: 'Tutor Profile & Fees', icon: Award },
+                ].map(item => {
+                  const Icon = item.icon;
+                  const active = page === 'Overview' && (
+                    item.viewName === 'classroom_detail'
+                      ? indTeacherSection.view === 'classroom_detail' && indTeacherSection.classTab === item.tabName
+                      : indTeacherSection.view === item.viewName
+                  );
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => goIndTeacherSection(item.viewName, item.tabName)}
+                      className={'nav-item ' + (active ? 'selected' : '')}
+                    >
+                      <span className="nav-icon-badge"><Icon size={16} strokeWidth={1.9} /></span>
+                      <span className="nav-item-title">{item.label}</span>
+                    </button>
+                  );
+                })}
 
                 <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
                 {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
@@ -2624,7 +2716,7 @@ function App() {
                 {renderNavButton('Achievements', 'Achievements', Award)}
               </nav>
 
-              <div className="nav-label nav-lower">ACCOUNT & SYSTEM</div>
+              <div className="nav-label nav-lower">PREFERENCES</div>
               <nav>
                 {renderNavButton('Notifications', 'Notifications', Bell)}
                 {renderNavButton('Settings', 'My Profile', Settings2)}
@@ -2669,10 +2761,34 @@ function App() {
         ) : user.role === 'student' ? (
           user.is_independent ? (
             <>
-              <div className="nav-label">STUDENT PORTAL</div>
+              <div className="nav-label">MY LEARNING</div>
               <nav>
-                <div className="nav-sublabel">LEARNING & CLASSES</div>
-                {renderNavButton('Overview', 'My Dashboard', LayoutDashboard)}
+                <div className="nav-sublabel">STUDENT DASHBOARD</div>
+                {[
+                  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+                  { id: 'routine', label: 'Study Routine & Timer', icon: Timer },
+                  { id: 'schedule', label: 'Schedule & Calendar', icon: CalendarDays },
+                  { id: 'grades', label: 'Grades & Board', icon: Award },
+                  { id: 'classes', label: 'Classes & Groups', icon: BookOpen },
+                  { id: 'announcements', label: 'Noticeboard', icon: Megaphone },
+                  { id: 'resources', label: 'Resources', icon: FolderOpen },
+                  { id: 'doubts', label: 'Doubt Board', icon: HelpCircle },
+                  { id: 'stickers', label: 'Stickers & Badges', icon: Star },
+                ].map(item => {
+                  const Icon = item.icon;
+                  const active = page === 'Overview' && indStudentTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => goIndStudentTab(item.id)}
+                      className={'nav-item ' + (active ? 'selected' : '')}
+                    >
+                      <span className="nav-icon-badge"><Icon size={16} strokeWidth={1.9} /></span>
+                      <span className="nav-item-title">{item.label}</span>
+                    </button>
+                  );
+                })}
 
                 <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
                 {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
@@ -2907,7 +3023,15 @@ function App() {
           <div className="topbar-left">
             <button className="mobile-menu" onClick={() => setSidebar(true)} aria-label="Open menu"><Menu size={21} /></button>
             <div className="breadcrumb">
-              <strong className="breadcrumb-page-title">{page === 'Overview' && user.role === 'teacher' ? 'My Home' : page === 'Plan & Billing' ? 'Upgrade Plans' : page}</strong>
+              <strong className="breadcrumb-page-title">
+                {page === 'Overview'
+                  ? (user.is_independent
+                      ? (user.role === 'teacher' ? 'Teacher Studio' : 'Student Hub')
+                      : (user.role === 'teacher' ? 'My Home' : page))
+                  : page === 'Plan & Billing'
+                    ? 'Upgrade Plans'
+                    : page}
+              </strong>
               {activeCampus && (
                 <span
                   className="breadcrumb-campus-pill"

@@ -154,6 +154,40 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
     fetchClassrooms();
   }, [fetchClassrooms]);
 
+  // Listen to sidebar navigation events from the dedicated Independent Teacher Shell
+  useEffect(() => {
+    const applyNav = (payload: { view?: string; classTab?: string }) => {
+      if (!payload) return;
+      if (payload.view === 'classroom_detail') {
+        if (payload.classTab) setClassTab(payload.classTab as any);
+        setView('classroom_detail');
+      } else if (payload.view) {
+        if (payload.view === 'tutor_profile') fetchTutorProfile();
+        if (payload.view === 'billing') fetchBilling();
+        setView(payload.view as any);
+      }
+    };
+
+    try {
+      const saved = localStorage.getItem('optimus_ind_teacher_nav');
+      if (saved) applyNav(JSON.parse(saved));
+    } catch { /* ignore */ }
+
+    const onNav = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      applyNav(detail);
+    };
+    window.addEventListener('optimus-ind-teacher-nav', onNav);
+    return () => window.removeEventListener('optimus-ind-teacher-nav', onNav);
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('optimus_ind_teacher_nav', JSON.stringify({ view, classTab }));
+      window.dispatchEvent(new CustomEvent('optimus-ind-teacher-synced', { detail: { view, classTab } }));
+    } catch { /* ignore */ }
+  }, [view, classTab]);
+
   // Fetch Classroom Detail
   const fetchClassroomDetail = useCallback(async (clsId: number) => {
     try {
