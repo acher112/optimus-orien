@@ -320,6 +320,27 @@ export default function ParentPortal({ user, notify, initialPage }: Props) {
                 <span>Teacher Meetings</span>
               </button>
               <button
+                onClick={() => {
+                  window.history.pushState(null, '', '/tutors');
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                }}
+                style={{
+                  background: '#ffffff',
+                  color: '#0e7490',
+                  border: '1px solid #a5f3fc',
+                  borderRadius: '8px',
+                  padding: '8px 14px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                <span>Tutor Directory</span>
+              </button>
+              <button
                 onClick={() => setShowLinkModal(true)}
                 style={{
                   background: '#4f46e5',
@@ -348,6 +369,27 @@ export default function ParentPortal({ user, notify, initialPage }: Props) {
               <p style={{ color: '#64748b', maxWidth: '400px', margin: '8px auto 16px auto', fontSize: '14px' }}>
                 {t('Link your children to monitor their attendance, exam marks, private tutoring, and homework.')}
               </p>
+              <button
+                onClick={() => {
+                  window.history.pushState(null, '', '/tutors');
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                }}
+                style={{
+                  background: '#ffffff',
+                  color: '#0e7490',
+                  border: '1px solid #a5f3fc',
+                  borderRadius: '8px',
+                  padding: '8px 14px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                <span>Tutor Directory</span>
+              </button>
               <button
                 onClick={() => setShowLinkModal(true)}
                 style={{

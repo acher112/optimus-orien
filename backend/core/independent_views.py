@@ -41,6 +41,109 @@ from core.services.student_credentials import (
 from core.views import user_payload
 
 
+DEFAULT_INDEPENDENT_BANDS = [
+    {'min_percent': '90.00', 'max_percent': '100.00', 'letter': 'A+', 'grade_point': '4.00', 'description': 'Outstanding Performance'},
+    {'min_percent': '80.00', 'max_percent': '89.99', 'letter': 'A', 'grade_point': '3.70', 'description': 'Excellent Achievement'},
+    {'min_percent': '70.00', 'max_percent': '79.99', 'letter': 'B', 'grade_point': '3.00', 'description': 'Good Understanding'},
+    {'min_percent': '60.00', 'max_percent': '69.99', 'letter': 'C', 'grade_point': '2.00', 'description': 'Satisfactory Progress'},
+    {'min_percent': '40.00', 'max_percent': '59.99', 'letter': 'D', 'grade_point': '1.00', 'description': 'Passing Grade'},
+    {'min_percent': '0.00', 'max_percent': '39.99', 'letter': 'F', 'grade_point': '0.00', 'description': 'Needs Remedial Support'},
+]
+
+
+def _default_independent_criteria():
+    return {
+        'id': 1,
+        'name': 'Standard Teacher Criteria (60/20/15/5)',
+        'school_id': 0,
+        'school_name': 'Independent Teacher Studio',
+        'is_default': True,
+        'passing_percentage': '40.00',
+        'exam_weight': '60.00',
+        'homework_weight': '20.00',
+        'classwork_weight': '15.00',
+        'attendance_weight': '5.00',
+        'custom_components': [],
+        'custom_presets': [],
+        'description': 'Default evaluation breakdown: 60% Exams, 20% Homework, 15% Classwork/Quizzes, 5% Attendance.',
+        'bands': list(DEFAULT_INDEPENDENT_BANDS),
+        'updated_at': timezone.now().isoformat(),
+    }
+
+
+def _get_independent_criteria_list(teacher):
+    profile, _ = IndependentTeacherProfile.objects.get_or_create(user=teacher)
+    sched = profile.availability_schedule if isinstance(profile.availability_schedule, dict) else {}
+    scales = sched.get('exam_criteria')
+    if not isinstance(scales, list) or len(scales) == 0:
+        scales = [_default_independent_criteria()]
+        sched = dict(sched)
+        sched['exam_criteria'] = scales
+        profile.availability_schedule = sched
+        profile.save(update_fields=['availability_schedule'])
+    return profile, scales
+
+
+def _get_active_independent_criteria(teacher):
+    _, scales = _get_independent_criteria_list(teacher)
+    return next((s for s in scales if s.get('is_default')), scales[0])
+
+
+def _map_pct_to_band(pct, criteria):
+    if pct is None:
+        return None
+    bands = criteria.get('bands') or DEFAULT_INDEPENDENT_BANDS
+    sorted_bands = sorted(bands, key=lambda b: float(b.get('min_percent', 0)), reverse=True)
+    for b in sorted_bands:
+        mn = float(b.get('min_percent', 0))
+        mx = float(b.get('max_percent', 100))
+        if mn <= pct <= mx:
+            return b
+    # Fallback by min_percent threshold
+    for b in sorted_bands:
+        if pct >= float(b.get('min_percent', 0)):
+            return b
+    return sorted_bands[-1] if sorted_bands else None
+
+
+def _compute_independent_student_composite(criteria, exam_pct, hw_pct, cw_pct, att_pct):
+    """
+    Computes weighted composite percentage using active teacher exam criteria.
+    Only components with available data or attendance contribute; when none of
+    exam/hw/cw/att have data, returns None.
+    """
+    ew = float(criteria.get('exam_weight', 60) or 0)
+    hw_w = float(criteria.get('homework_weight', 20) or 0)
+    cw_w = float(criteria.get('classwork_weight', 15) or 0)
+    att_w = float(criteria.get('attendance_weight', 5) or 0)
+
+    parts = []
+    if exam_pct is not None and ew > 0:
+        parts.append((exam_pct, ew))
+    if hw_pct is not None and hw_w > 0:
+        parts.append((hw_pct, hw_w))
+    if cw_pct is not None and cw_w > 0:
+        parts.append((cw_pct, cw_w))
+    if att_pct is not None and att_w > 0:
+        parts.append((att_pct, att_w))
+
+    if not parts:
+        return None
+    total_w = sum(w for _, w in parts)
+    if total_w <= 0:
+        return None
+    score = sum(val * w for val, w in parts) / total_w
+    return round(score, 1)
+
+
+def _time_to_minutes(t_str):
+    try:
+        parts = str(t_str or '').strip().split(':')
+        return int(parts[0]) * 60 + int(parts[1])
+    except Exception:
+        return None
+
+
 def _generate_classroom_code(subject_prefix="IC"):
     """Generates unique readable join code like IC-7K9A2."""
     prefix = re.sub(r'[^A-Z0-9]', '', (subject_prefix or 'IC').upper()[:3]) or 'IC'
@@ -1108,6 +1211,10 @@ def independent_classroom_analytics(request, classroom_id):
         elif s >= 40: distribution['D'] += 1
         else: distribution['F'] += 1
 
+    # Load active Exam Criteria for this independent teacher
+    active_criteria = _get_active_independent_criteria(classroom.teacher)
+    passing_pct = float(active_criteria.get('passing_percentage', 40) or 40)
+
     # Preload homework & attendance
     homeworks = list(classroom.homeworks.prefetch_related('submissions').order_by('due_date'))
     total_hw = len(homeworks)
@@ -1126,27 +1233,69 @@ def independent_classroom_analytics(request, classroom_id):
         percentages = [float(g.score / g.assessment.max_marks * 100) for g in student_grades if g.assessment.max_marks > 0]
         st_avg = round(sum(percentages) / len(percentages), 1) if percentages else None
 
+        # Split exam vs classwork/quiz grades for criteria weighting
+        exam_pcts = [
+            float(g.score / g.assessment.max_marks * 100)
+            for g in student_grades
+            if g.assessment.max_marks > 0 and str(g.assessment.assessment_type or '').lower() not in ('quiz', 'classwork', 'worksheet', 'practice', 'lab')
+        ]
+        cw_pcts = [
+            float(g.score / g.assessment.max_marks * 100)
+            for g in student_grades
+            if g.assessment.max_marks > 0 and str(g.assessment.assessment_type or '').lower() in ('quiz', 'classwork', 'worksheet', 'practice', 'lab')
+        ]
+        exam_pct_val = round(sum(exam_pcts) / len(exam_pcts), 1) if exam_pcts else st_avg
+        cw_pct_val = round(sum(cw_pcts) / len(cw_pcts), 1) if cw_pcts else None
+
         st_att = [a for a in all_att if a.student_user_id == e.student_user_id]
         att_total = len(st_att)
         att_present = sum(1 for a in st_att if a.status in ('present', 'late'))
-        att_rate = round(att_present / att_total * 100, 1) if att_total > 0 else 100.0
+        att_rate = round(att_present / att_total * 100, 1) if att_total > 0 else 0.0
 
+        hw_subs_st = [
+            s for h in homeworks for s in h.submissions.all()
+            if s.student_user_id == e.student_user_id
+        ]
+        hw_graded_st = [
+            float(s.grade / s.homework.total_points * 100)
+            for s in hw_subs_st if s.grade is not None and s.homework.total_points > 0
+        ]
         submitted_hw = sum(
             1 for h in homeworks
             if any(s.student_user_id == e.student_user_id and s.status in ('submitted', 'graded', 'late') for s in h.submissions.all())
         )
         missing_hw = max(0, total_hw - submitted_hw)
+        hw_pct_val = round(sum(hw_graded_st) / len(hw_graded_st), 1) if hw_graded_st else (
+            round(submitted_hw / total_hw * 100, 1) if total_hw > 0 and submitted_hw > 0 else None
+        )
+
+        composite_pct = _compute_independent_student_composite(
+            active_criteria,
+            exam_pct_val,
+            hw_pct_val,
+            cw_pct_val,
+            att_rate if att_total > 0 else None,
+        )
+        band = _map_pct_to_band(composite_pct if composite_pct is not None else st_avg, active_criteria)
+        letter_grade = band['letter'] if band else '—'
+        grade_point = band['grade_point'] if band else None
+        effective_score = composite_pct if composite_pct is not None else st_avg
+        passed = (effective_score >= passing_pct) if effective_score is not None else None
 
         student_stats.append({
             'student_id': e.student_user_id,
             'name': e.student_name,
             'average': st_avg,
+            'composite_score': composite_pct,
+            'letter_grade': letter_grade,
+            'grade_point': grade_point,
+            'passed': passed,
             'attendance_rate': att_rate,
             'missing_homework': missing_hw,
             'submitted_homework': submitted_hw,
         })
 
-        # Early Warning Checks
+        # Early Warning Checks (using active criteria passing_percentage)
         reasons = []
         interventions = []
         if len(percentages) >= 2 and percentages[-1] < percentages[-2] - 5:
@@ -1158,7 +1307,10 @@ def independent_classroom_analytics(request, classroom_id):
         if missing_hw >= 2:
             reasons.append(f"{missing_hw} outstanding homework assignments.")
             interventions.append("Review homework workload and assign a peer study buddy.")
-        if st_avg is not None and st_avg < 60.0:
+        if effective_score is not None and effective_score < passing_pct:
+            reasons.append(f"Weighted score ({effective_score}%) is below passing criteria ({passing_pct}%).")
+            interventions.append("Assign targeted remedial worksheet for weak chapters.")
+        elif st_avg is not None and st_avg < 60.0:
             reasons.append(f"Overall class average below 60% ({st_avg}%).")
             interventions.append("Assign targeted remedial worksheet for weak chapters.")
 
@@ -1197,6 +1349,10 @@ def independent_classroom_analytics(request, classroom_id):
             'name': e.student_name,
             'admission_number': e.admission_number,
             'overall_average': st_avg,
+            'composite_score': composite_pct,
+            'letter_grade': letter_grade,
+            'grade_point': grade_point,
+            'passed': passed,
             'attendance_rate': att_rate,
             'scores': cell_scores,
         })
@@ -1347,32 +1503,38 @@ def independent_classroom_analytics(request, classroom_id):
     ann_views = sum(a.reads.count() for a in ann_qs)
     disc_count = classroom.discussions.count()
     att_present_total = sum(1 for a in all_att if a.status in ('present', 'late'))
-    att_rate_overall = round(att_present_total / len(all_att) * 100, 1) if all_att else 100.0
+    att_rate_overall = round(att_present_total / len(all_att) * 100, 1) if all_att else 0.0
 
-    # Behaviour & Well-Being stacked bars (Image 11)
+    # Behaviour & Well-Being stacked bars (All 0 when no records exist!)
     beh_records = list(classroom.behaviour_records.all())
     pos_beh = sum(1 for b in beh_records if b.type in ('positive', 'participation', 'punctuality', 'homework_discipline'))
     mid_beh = sum(1 for b in beh_records if b.type in ('neutral',))
     chk_beh = sum(1 for b in beh_records if b.type in ('improvement_area', 'warning'))
     beh_total = max(1, pos_beh + mid_beh + chk_beh)
+    att_high = round(att_rate_overall) if all_att else 0
+    att_between = max(0, min(100 - att_high, 15)) if all_att else 0
+    att_checkin = max(0, 100 - att_high - att_between) if all_att else 0
+    hw_high = round(hw_submitted_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 0
+    hw_between = round(hw_late_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 0
+    hw_checkin = max(0, 100 - hw_high - hw_between) if hw_total_slots > 0 else 0
     wellbeing_bars = [
         {
             'name': 'Behaviour',
-            'high': round(pos_beh / beh_total * 100) if beh_records else 65,
-            'between': round(mid_beh / beh_total * 100) if beh_records else 25,
-            'checkin': round(chk_beh / beh_total * 100) if beh_records else 10,
+            'high': round(pos_beh / beh_total * 100) if beh_records else 0,
+            'between': round(mid_beh / beh_total * 100) if beh_records else 0,
+            'checkin': round(chk_beh / beh_total * 100) if beh_records else 0,
         },
         {
             'name': 'Attendance',
-            'high': round(att_rate_overall),
-            'between': max(0, min(100 - round(att_rate_overall), 15)),
-            'checkin': max(0, 100 - round(att_rate_overall) - max(0, min(100 - round(att_rate_overall), 15))),
+            'high': att_high,
+            'between': att_between,
+            'checkin': att_checkin,
         },
         {
             'name': 'Homework',
-            'high': round(hw_submitted_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 70,
-            'between': round(hw_late_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 15,
-            'checkin': max(0, 100 - (round(hw_submitted_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 70) - (round(hw_late_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 15)),
+            'high': hw_high,
+            'between': hw_between,
+            'checkin': hw_checkin,
         },
     ]
 
@@ -1389,6 +1551,16 @@ def independent_classroom_analytics(request, classroom_id):
         'attendance_rate_overall': att_rate_overall,
         'grade_distribution': distribution,
         'total_students': len(enrollments),
+        'active_criteria': {
+            'id': active_criteria.get('id'),
+            'name': active_criteria.get('name'),
+            'passing_percentage': active_criteria.get('passing_percentage'),
+            'exam_weight': active_criteria.get('exam_weight'),
+            'homework_weight': active_criteria.get('homework_weight'),
+            'classwork_weight': active_criteria.get('classwork_weight'),
+            'attendance_weight': active_criteria.get('attendance_weight'),
+            'bands': active_criteria.get('bands', []),
+        },
         'early_warnings': early_warnings,
         'student_performance': sorted(student_stats, key=lambda x: (x['average'] is None, -(x['average'] or 0))),
         'matrix_columns': matrix_columns,
@@ -1410,7 +1582,7 @@ def independent_classroom_analytics(request, classroom_id):
         'homework_insights': {
             'submission_rate': round(hw_submitted_cnt / hw_total_slots * 100, 1) if hw_total_slots > 0 else 0,
             'avg_completion': round(len(hw_subs_all) / hw_total_slots * 100, 1) if hw_total_slots > 0 else 0,
-            'avg_correctness': round(sum(hw_graded_scores) / len(hw_graded_scores), 1) if hw_graded_scores else (class_average or 0),
+            'avg_correctness': round(sum(hw_graded_scores) / len(hw_graded_scores), 1) if hw_graded_scores else 0,
             'at_risk_count': len(early_warnings),
             'trends': hw_trends,
             'score_buckets': hw_score_buckets,
@@ -1993,38 +2165,93 @@ def independent_remedial_worksheets(request, classroom_id):
 def independent_tutors_directory(request):
     """
     Public directory of independent tutors and private teachers.
-    Filterable by subject, grade, and mode (online, in_person).
+    Filterable by search query (q), subject, grade, and mode (online, in_person).
     """
     qs = IndependentTeacherProfile.objects.filter(is_publicly_discoverable=True).select_related('user')
 
-    subject = request.query_params.get('subject')
-    grade = request.query_params.get('grade')
-    mode = request.query_params.get('mode')
+    q = (request.query_params.get('q') or '').strip()
+    subject = (request.query_params.get('subject') or '').strip()
+    grade = (request.query_params.get('grade') or '').strip()
+    mode = (request.query_params.get('mode') or '').strip()
 
-    if subject:
+    if q:
+        qs = qs.filter(
+            Q(user__first_name__icontains=q) |
+            Q(user__last_name__icontains=q) |
+            Q(user__username__icontains=q) |
+            Q(headline__icontains=q) |
+            Q(bio__icontains=q) |
+            Q(qualification__icontains=q) |
+            Q(subjects_offered__icontains=q)
+        )
+    if subject and subject != 'all':
         qs = qs.filter(subjects_offered__icontains=subject)
-    if grade:
+    if grade and grade != 'all':
         qs = qs.filter(grades_offered__icontains=grade)
-    if mode:
+    if mode and mode != 'all':
         qs = qs.filter(mode=mode)
 
-    return Response([{
-        'id': p.id,
-        'teacher_user_id': p.user_id,
-        'name': p.user.get_full_name() or p.user.username,
-        'headline': p.headline,
-        'bio': p.bio,
-        'qualification': p.qualification,
-        'is_verified': p.is_verified,
-        'subjects': p.subjects_offered,
-        'grades': p.grades_offered,
-        'hourly_rate': str(p.hourly_rate) if p.hourly_rate else None,
-        'monthly_rate': str(p.monthly_rate) if p.monthly_rate else None,
-        'currency': p.currency,
-        'mode': p.mode,
-        'phone_number': p.phone_number,
-        'whatsapp_number': p.whatsapp_number,
-    } for p in qs])
+    results = []
+    for p in qs:
+        cls_qs = IndependentClassroom.objects.filter(teacher=p.user, archived=False)
+        cls_subjects = list(cls_qs.values_list('subject', flat=True).distinct())
+        cls_grades = list(cls_qs.values_list('grade', flat=True).distinct())
+        merged_subjects = list(dict.fromkeys([s for s in (p.subjects_offered or []) + cls_subjects if s]))
+        merged_grades = list(dict.fromkeys([g for g in (p.grades_offered or []) + cls_grades if g]))
+        results.append({
+            'id': p.id,
+            'teacher_user_id': p.user_id,
+            'name': p.user.get_full_name() or p.user.username,
+            'headline': p.headline,
+            'bio': p.bio,
+            'qualification': p.qualification,
+            'is_verified': p.is_verified,
+            'subjects': merged_subjects,
+            'grades': merged_grades,
+            'hourly_rate': str(p.hourly_rate) if p.hourly_rate else None,
+            'monthly_rate': str(p.monthly_rate) if p.monthly_rate else None,
+            'currency': p.currency,
+            'mode': p.mode,
+            'phone_number': p.phone_number,
+            'whatsapp_number': p.whatsapp_number,
+            'classroom_count': cls_qs.count(),
+            'student_count': IndependentEnrollment.objects.filter(classroom__teacher=p.user, status='active').count(),
+        })
+    return Response(results)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def independent_tutor_trial_inquiry(request, teacher_user_id):
+    """
+    Allows parents, students, or visitors to submit a trial session inquiry to a discoverable tutor.
+    """
+    profile = IndependentTeacherProfile.objects.filter(
+        user_id=teacher_user_id,
+        is_publicly_discoverable=True
+    ).select_related('user').first()
+    if not profile:
+        raise Http404("Discoverable tutor profile not found.")
+
+    data = request.data
+    inquirer_name = str(data.get('name', '')).strip()
+    contact = str(data.get('contact', '')).strip()
+    subject = str(data.get('subject', '')).strip()
+    preferred_mode = str(data.get('preferred_mode', 'online')).strip()
+    message = str(data.get('message', '')).strip()
+    if not inquirer_name or not contact:
+        raise APIValidationError({'detail': 'Your name and phone/email contact are required.'})
+
+    Notification.objects.create(
+        user=profile.user,
+        title=f"New Trial Inquiry from {inquirer_name}"[:180],
+        body=(
+            f"{inquirer_name} ({contact}) requested a {preferred_mode.replace('_', ' ')} trial session"
+            f"{f' for {subject}' if subject else ''}. "
+            f"{message}"
+        ).strip()[:400]
+    )
+    return Response({'ok': True, 'message': 'Trial session inquiry sent to the tutor.'}, status=status.HTTP_201_CREATED)
 
 
 @api_view(['GET', 'PATCH'])
@@ -2287,27 +2514,32 @@ def independent_student_dashboard(request):
     subject_grades = []
     for e in enrollments:
         c = e.classroom
+        t_profile = getattr(c.teacher, 'independent_teacher_profile', None)
+        t_sched = (t_profile.availability_schedule if t_profile and isinstance(t_profile.availability_schedule, dict) else {})
+        t_saved_scales = t_sched.get('exam_criteria') if isinstance(t_sched.get('exam_criteria'), list) else None
+        t_criteria = next((s for s in t_saved_scales if s.get('is_default')), t_saved_scales[0]) if t_saved_scales else None
         c_pcts = [
             float(g.score / g.assessment.max_marks * 100)
             for g in all_grades_qs
             if g.assessment.classroom_id == c.id and g.score is not None and g.assessment.max_marks > 0
         ]
         c_avg = round(sum(c_pcts) / len(c_pcts), 1) if c_pcts else None
+        c_band = _map_pct_to_band(c_avg, t_criteria) if (c_avg is not None and t_criteria) else None
         subject_grades.append({
             'classroom_id': c.id,
             'classroom_name': c.name,
             'subject': c.subject,
             'teacher_name': c.teacher.get_full_name() or c.teacher.username,
             'average_pct': c_avg,
-            'gpa': round(min(5.0, c_avg / 20.0), 1) if c_avg is not None else None,
-            'letter_grade': _letter_grade(c_avg),
+            'gpa': float(c_band['grade_point']) if c_band else (round(min(5.0, c_avg / 20.0), 1) if c_avg is not None else None),
+            'letter_grade': c_band['letter'] if c_band else _letter_grade(c_avg),
             'assessments_count': len(c_pcts),
         })
 
-    # Attendance Stats
+    # Attendance Stats (0.0 when no attendance recorded yet)
     att_total = IndependentAttendance.objects.filter(classroom_id__in=classroom_ids, student_user=user).count()
     att_present = IndependentAttendance.objects.filter(classroom_id__in=classroom_ids, student_user=user, status__in=['present', 'late']).count()
-    att_rate = round(att_present / att_total * 100, 1) if att_total > 0 else 100.0
+    att_rate = round(att_present / att_total * 100, 1) if att_total > 0 else 0.0
 
     # Badges & Stickers (exclude private teacher-only observations!)
     stickers = IndependentBehaviourRecord.objects.filter(
@@ -2450,6 +2682,21 @@ def independent_student_dashboard(request):
 
     avg_goal_pct = round(sum(g.progress_percent for g in goals_qs) / len(goals_qs)) if goals_qs else (100 if sessions_qs else 0)
 
+    parent_meetings = [{
+        'id': pm.id,
+        'title': pm.title,
+        'teacher_name': pm.teacher.get_full_name() or pm.teacher.username,
+        'classroom_name': pm.classroom.name if pm.classroom else 'All Classes',
+        'date': pm.date.isoformat(),
+        'start_time': pm.start_time,
+        'end_time': pm.end_time,
+        'meeting_mode': pm.meeting_mode,
+        'location_or_link': pm.location_or_link,
+        'status': pm.status,
+    } for pm in IndependentParentMeetingSlot.objects.filter(
+        student_user=user
+    ).exclude(status='cancelled').select_related('teacher', 'classroom').order_by('date', 'start_time')[:15]]
+
     return Response({
         'student_name': user.get_full_name() or user.username,
         'username': user.username,
@@ -2469,6 +2716,7 @@ def independent_student_dashboard(request):
         'shared_resources': resources_data,
         'my_groups': my_groups,
         'todos': todos,
+        'parent_meetings': parent_meetings,
         'study_routine': {
             'sessions': [{
                 'id': s.id,
@@ -2764,24 +3012,56 @@ def independent_meetings_list_create(request):
         end_time = str(data.get('end_time', '16:20')).strip()
         raw_slots = [{'start_time': start_time, 'end_time': end_time}]
 
-    created = []
+    # Check time/date clashes against existing non-cancelled slots for this teacher on this date
+    existing_day_slots = list(
+        IndependentParentMeetingSlot.objects.filter(
+            teacher=user,
+            date=m_date
+        ).exclude(status='cancelled').select_related('student_user', 'classroom')
+    )
+
+    parsed_new_slots = []
     for s in raw_slots:
         st = str(s.get('start_time', '')).strip()
         et = str(s.get('end_time', '')).strip()
         if not st or not et:
             continue
-        student_user = None
-        parent_name = str(data.get('parent_name', '')).strip()
-        parent_phone = str(data.get('parent_phone', '')).strip()
-        slot_status = 'available'
-        if data.get('student_user_id'):
-            student_user = User.objects.filter(pk=data['student_user_id']).first()
-            if student_user:
-                slot_status = 'booked'
-                enr = IndependentEnrollment.objects.filter(student_user=student_user, classroom__teacher=user).first()
-                if enr and not parent_name:
-                    parent_name = enr.guardian_name or f"Parent of {enr.student_name}"
-                    parent_phone = parent_phone or enr.guardian_phone
+        ns = _time_to_minutes(st)
+        ne = _time_to_minutes(et)
+        if ns is None or ne is None or ne <= ns:
+            raise APIValidationError({'detail': f'Invalid time range {st}–{et}. End time must be after start time.'})
+        for ex in existing_day_slots:
+            es = _time_to_minutes(ex.start_time)
+            ee = _time_to_minutes(ex.end_time)
+            if es is not None and ee is not None and es < ne and ns < ee:
+                ex_student = (ex.student_user.get_full_name() or ex.student_user.username) if ex.student_user else ''
+                who = f"student {ex_student}" if ex_student else f"existing slot '{ex.title}'"
+                msg = (
+                    f"Time clash on {m_date.isoformat()} ({st}–{et}): "
+                    f"overlaps with {who} ({ex.start_time}–{ex.end_time}). Please choose another time."
+                )
+                raise APIValidationError({'time_clash': msg, 'detail': msg})
+        parsed_new_slots.append((st, et))
+
+    student_user = None
+    enr = None
+    parent_name = str(data.get('parent_name', '')).strip()
+    parent_phone = str(data.get('parent_phone', '')).strip()
+    slot_status = 'available'
+    if data.get('student_user_id'):
+        student_user = User.objects.filter(pk=data['student_user_id']).first()
+        if student_user:
+            slot_status = 'booked'
+            enr_qs = IndependentEnrollment.objects.filter(student_user=student_user, classroom__teacher=user)
+            if classroom:
+                enr_qs = enr_qs.filter(classroom=classroom)
+            enr = enr_qs.first()
+            if enr and not parent_name:
+                parent_name = enr.guardian_name or f"Parent of {enr.student_name}"
+                parent_phone = parent_phone or enr.guardian_phone
+
+    created = []
+    for st, et in parsed_new_slots:
         slot = IndependentParentMeetingSlot.objects.create(
             teacher=user,
             classroom=classroom,
@@ -2796,7 +3076,36 @@ def independent_meetings_list_create(request):
             parent_name=parent_name,
             parent_phone=parent_phone,
         )
-        created.append({'id': slot.id, 'date': slot.date.isoformat(), 'start_time': slot.start_time, 'end_time': slot.end_time, 'status': slot.status})
+        created.append({
+            'id': slot.id,
+            'date': slot.date.isoformat(),
+            'start_time': slot.start_time,
+            'end_time': slot.end_time,
+            'status': slot.status,
+            'student_user_id': slot.student_user_id,
+        })
+
+    # Send portal notification directly to the selected student (and linked guardian if present)
+    if student_user and created:
+        slot_summary = ', '.join(f"{c['start_time']}–{c['end_time']}" for c in created)
+        cls_label = f" ({classroom.name})" if classroom else ''
+        mode_label = meeting_mode.replace('_', ' ').title()
+        link_note = f" · Link/Location: {location_or_link}" if location_or_link else ''
+        notif_msg = (
+            f"{user.get_full_name() or user.username} scheduled a Parent-Teacher Meeting{cls_label} "
+            f"for {m_date.isoformat()} at {slot_summary} [{mode_label}]{link_note}."
+        )
+        Notification.objects.create(
+            user=student_user,
+            title=f"Parent-Teacher Meeting: {title}"[:180],
+            body=notif_msg[:400],
+        )
+        if enr and enr.guardian_user:
+            Notification.objects.create(
+                user=enr.guardian_user,
+                title=f"Parent-Teacher Meeting Scheduled for {enr.student_name}"[:180],
+                body=notif_msg[:400],
+            )
 
     return Response({'created': created, 'count': len(created)}, status=status.HTTP_201_CREATED)
 
@@ -3668,5 +3977,310 @@ def independent_student_study_goal_detail(request, goal_id):
             g.progress_percent = 100
     g.save()
     return Response({'ok': True, 'progress_percent': g.progress_percent, 'is_completed': g.is_completed})
+
+
+# ============================================================================
+# 18. EXAM CRITERIA & GRADING SCALES (INDEPENDENT TEACHER SYSTEM)
+# ============================================================================
+
+def _save_independent_criteria_list(profile, scales):
+    sched = dict(profile.availability_schedule) if isinstance(profile.availability_schedule, dict) else {}
+    sched['exam_criteria'] = scales
+    profile.availability_schedule = sched
+    profile.save(update_fields=['availability_schedule'])
+
+
+def _validate_criteria_weights(data, existing=None):
+    exam_w = Decimal(str(data.get('exam_weight', existing.get('exam_weight', '60.00') if existing else '60.00')))
+    hw_w = Decimal(str(data.get('homework_weight', existing.get('homework_weight', '20.00') if existing else '20.00')))
+    cw_w = Decimal(str(data.get('classwork_weight', existing.get('classwork_weight', '15.00') if existing else '15.00')))
+    att_w = Decimal(str(data.get('attendance_weight', existing.get('attendance_weight', '5.00') if existing else '5.00')))
+    custom_components = data.get('custom_components', existing.get('custom_components', []) if existing else []) or []
+
+    custom_sum = Decimal('0.00')
+    for c in custom_components:
+        try:
+            custom_sum += Decimal(str(c.get('weight', 0)))
+        except Exception:
+            pass
+
+    total_w = exam_w + hw_w + cw_w + att_w + custom_sum
+    if abs(total_w - Decimal('100.00')) > Decimal('0.01'):
+        raise APIValidationError({'weights': f"Total assessment weightage must equal 100.00%. Current sum: {total_w}%"})
+    return exam_w, hw_w, cw_w, att_w, custom_components
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_exam_criteria(request):
+    """
+    List or create grading scales and exam weightage criteria for an independent teacher.
+    Uses the same structure as the institutional GradingScale API while staying 100% isolated.
+    """
+    user = request.user
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can manage exam criteria.")
+
+    profile, scales = _get_independent_criteria_list(user)
+    if request.method == 'GET':
+        ordered = sorted(scales, key=lambda s: (not bool(s.get('is_default')), str(s.get('name', ''))))
+        return Response({'results': ordered})
+
+    data = request.data
+    name = str(data.get('name', '')).strip()[:80]
+    if not name:
+        raise APIValidationError({'name': 'Scale name required.'})
+
+    exam_w, hw_w, cw_w, att_w, custom_components = _validate_criteria_weights(data)
+    pass_pct = Decimal(str(data.get('passing_percentage', '40.00')))
+    is_default = bool(data.get('is_default', False)) or len(scales) == 0
+    custom_presets = data.get('custom_presets') or []
+    raw_bands = data.get('bands')
+    bands = [
+        {
+            'min_percent': str(Decimal(str(b.get('min_percent', 0)))),
+            'max_percent': str(Decimal(str(b.get('max_percent', 100)))),
+            'letter': str(b.get('letter', 'P'))[:8],
+            'grade_point': str(Decimal(str(b.get('grade_point', 0)))),
+            'description': str(b.get('description', ''))[:60],
+        }
+        for b in (raw_bands if isinstance(raw_bands, list) and len(raw_bands) > 0 else DEFAULT_INDEPENDENT_BANDS)
+    ]
+
+    if is_default:
+        for s in scales:
+            s['is_default'] = False
+
+    next_id = max((int(s.get('id', 0)) for s in scales), default=0) + 1
+    new_scale = {
+        'id': next_id,
+        'name': name,
+        'school_id': 0,
+        'school_name': 'Independent Teacher Studio',
+        'is_default': is_default,
+        'passing_percentage': str(pass_pct),
+        'exam_weight': str(exam_w),
+        'homework_weight': str(hw_w),
+        'classwork_weight': str(cw_w),
+        'attendance_weight': str(att_w),
+        'custom_components': custom_components,
+        'custom_presets': custom_presets,
+        'description': str(data.get('description', '')).strip()[:255],
+        'bands': bands,
+        'updated_at': timezone.now().isoformat(),
+    }
+    scales.append(new_scale)
+    _save_independent_criteria_list(profile, scales)
+    return Response(new_scale, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET', 'PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_exam_criteria_detail(request, scale_id):
+    """Retrieve, update, or delete an independent teacher exam criteria scale."""
+    user = request.user
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can manage exam criteria.")
+
+    profile, scales = _get_independent_criteria_list(user)
+    idx = next((i for i, s in enumerate(scales) if int(s.get('id', 0)) == int(scale_id)), None)
+    if idx is None:
+        raise Http404("Exam criteria scale not found.")
+
+    scale = scales[idx]
+    if request.method == 'GET':
+        return Response(scale)
+
+    if request.method == 'DELETE':
+        if len(scales) <= 1:
+            raise APIValidationError({'detail': 'At least one exam criteria scale must remain active.'})
+        was_default = bool(scale.get('is_default'))
+        scales.pop(idx)
+        if was_default and scales:
+            scales[0]['is_default'] = True
+        _save_independent_criteria_list(profile, scales)
+        return Response({'ok': True})
+
+    data = request.data
+    if 'custom_presets' in data and len(data) == 1:
+        scale['custom_presets'] = data.get('custom_presets') or []
+        scale['updated_at'] = timezone.now().isoformat()
+        _save_independent_criteria_list(profile, scales)
+        return Response(scale)
+
+    exam_w, hw_w, cw_w, att_w, custom_components = _validate_criteria_weights(data, existing=scale)
+    is_default = bool(data.get('is_default', scale.get('is_default', False)))
+    if is_default:
+        for s in scales:
+            s['is_default'] = False
+
+    scale['name'] = str(data.get('name', scale['name'])).strip()[:80] or scale['name']
+    scale['is_default'] = is_default
+    scale['passing_percentage'] = str(Decimal(str(data.get('passing_percentage', scale.get('passing_percentage', '40.00')))))
+    scale['exam_weight'] = str(exam_w)
+    scale['homework_weight'] = str(hw_w)
+    scale['classwork_weight'] = str(cw_w)
+    scale['attendance_weight'] = str(att_w)
+    scale['custom_components'] = custom_components
+    if 'custom_presets' in data:
+        scale['custom_presets'] = data.get('custom_presets') or []
+    if 'description' in data:
+        scale['description'] = str(data.get('description', '')).strip()[:255]
+    if isinstance(data.get('bands'), list) and len(data['bands']) > 0:
+        scale['bands'] = [
+            {
+                'min_percent': str(Decimal(str(b.get('min_percent', 0)))),
+                'max_percent': str(Decimal(str(b.get('max_percent', 100)))),
+                'letter': str(b.get('letter', 'P'))[:8],
+                'grade_point': str(Decimal(str(b.get('grade_point', 0)))),
+                'description': str(b.get('description', ''))[:60],
+            }
+            for b in data['bands']
+        ]
+    scale['updated_at'] = timezone.now().isoformat()
+    scales[idx] = scale
+    _save_independent_criteria_list(profile, scales)
+    return Response(scale)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def independent_exam_criteria_set_default(request, scale_id):
+    """Set the active default exam criteria for this independent teacher."""
+    user = request.user
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can manage exam criteria.")
+
+    profile, scales = _get_independent_criteria_list(user)
+    target = next((s for s in scales if int(s.get('id', 0)) == int(scale_id)), None)
+    if not target:
+        raise Http404("Exam criteria scale not found.")
+
+    for s in scales:
+        s['is_default'] = (int(s.get('id', 0)) == int(scale_id))
+    _save_independent_criteria_list(profile, scales)
+    return Response({'ok': True, 'id': scale_id})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def independent_exam_criteria_composite(request):
+    """
+    Live Verification endpoint for independent teachers: calculates composite scores
+    for enrolled independent students using the active Exam Criteria.
+    """
+    user = request.user
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can evaluate exam criteria.")
+
+    _, scales = _get_independent_criteria_list(user)
+    scale_id = request.query_params.get('scale')
+    student_id = request.query_params.get('student')
+    classroom_id = request.query_params.get('classroom')
+
+    scale = next((s for s in scales if scale_id and int(s.get('id', 0)) == int(scale_id)), None)
+    if not scale:
+        scale = next((s for s in scales if s.get('is_default')), scales[0])
+
+    enr_qs = IndependentEnrollment.objects.filter(
+        classroom__teacher=user,
+        status='active'
+    ).select_related('classroom', 'student_user')
+    if classroom_id:
+        enr_qs = enr_qs.filter(classroom_id=int(classroom_id))
+    if student_id:
+        enr_qs = enr_qs.filter(student_user_id=int(student_id))
+
+    enrollments = list(enr_qs[:20])
+    if not enrollments:
+        return Response({'results': [], 'message': 'Enrol students in a classroom to run live verification.'})
+
+    exam_w = float(scale.get('exam_weight', 60) or 0)
+    hw_w = float(scale.get('homework_weight', 20) or 0)
+    cw_w = float(scale.get('classwork_weight', 15) or 0)
+    att_w = float(scale.get('attendance_weight', 5) or 0)
+    pass_thresh = float(scale.get('passing_percentage', 40) or 40)
+
+    results = []
+    for enr in enrollments:
+        cls = enr.classroom
+        st_uid = enr.student_user_id
+
+        grades = list(IndependentGrade.objects.filter(
+            assessment__classroom=cls,
+            student_user_id=st_uid,
+            score__isnull=False
+        ).select_related('assessment'))
+
+        exam_pcts = [
+            float(g.score / g.assessment.max_marks * 100)
+            for g in grades
+            if g.assessment.max_marks > 0 and str(g.assessment.assessment_type or '').lower() not in ('quiz', 'classwork', 'worksheet', 'practice', 'lab')
+        ]
+        cw_pcts = [
+            float(g.score / g.assessment.max_marks * 100)
+            for g in grades
+            if g.assessment.max_marks > 0 and str(g.assessment.assessment_type or '').lower() in ('quiz', 'classwork', 'worksheet', 'practice', 'lab')
+        ]
+        exam_score = round(sum(exam_pcts) / len(exam_pcts), 2) if exam_pcts else None
+        cw_score = round(sum(cw_pcts) / len(cw_pcts), 2) if cw_pcts else None
+
+        homeworks = list(cls.homeworks.prefetch_related('submissions'))
+        hw_subs = [s for h in homeworks for s in h.submissions.all() if s.student_user_id == st_uid]
+        hw_graded = [float(s.grade / s.homework.total_points * 100) for s in hw_subs if s.grade is not None and s.homework.total_points > 0]
+        hw_submitted = sum(1 for h in homeworks if any(s.student_user_id == st_uid and s.status in ('submitted', 'graded', 'late') for s in h.submissions.all()))
+        hw_score = round(sum(hw_graded) / len(hw_graded), 2) if hw_graded else (
+            round(hw_submitted / len(homeworks) * 100, 2) if homeworks and hw_submitted > 0 else None
+        )
+
+        att_qs = IndependentAttendance.objects.filter(classroom=cls, student_user_id=st_uid)
+        att_total = att_qs.count()
+        att_score = round(att_qs.filter(status__in=['present', 'late']).count() / att_total * 100, 2) if att_total > 0 else None
+
+        components = []
+        if exam_score is not None:
+            components.append({'component': 'Examinations', 'score': exam_score, 'weight': exam_w, 'contribution': round(exam_score * exam_w / 100.0, 2)})
+        if hw_score is not None:
+            components.append({'component': 'Homework & Assignments', 'score': hw_score, 'weight': hw_w, 'contribution': round(hw_score * hw_w / 100.0, 2)})
+        if cw_score is not None:
+            components.append({'component': 'Class Assessments', 'score': cw_score, 'weight': cw_w, 'contribution': round(cw_score * cw_w / 100.0, 2)})
+        if att_score is not None:
+            components.append({'component': 'Attendance & Standing', 'score': att_score, 'weight': att_w, 'contribution': round(att_score * att_w / 100.0, 2)})
+
+        if components:
+            tot_w = sum(c['weight'] for c in components)
+            composite_percentage = round(sum(c['contribution'] for c in components) * (100.0 / tot_w), 2) if tot_w > 0 else None
+        else:
+            composite_percentage = None
+
+        band = _map_pct_to_band(composite_percentage, scale)
+        passed = (composite_percentage >= pass_thresh) if composite_percentage is not None else None
+
+        results.append({
+            'student_id': st_uid,
+            'student_name': enr.student_name,
+            'admission_number': enr.admission_number,
+            'school_id': 0,
+            'school_name': cls.name,
+            'scale_id': scale.get('id'),
+            'scale_name': scale.get('name'),
+            'composite_percentage': composite_percentage,
+            'letter_grade': band['letter'] if band else 'N/A',
+            'grade_point': band['grade_point'] if band else '0.00',
+            'description': band['description'] if band else 'Pending Assessment',
+            'passed': passed,
+            'passing_threshold': pass_thresh,
+            'components': components,
+            'weights_configured': {
+                'exam_weight': exam_w,
+                'homework_weight': hw_w,
+                'classwork_weight': cw_w,
+                'attendance_weight': att_w,
+                'custom_components': scale.get('custom_components') or [],
+            }
+        })
+
+    return Response({'results': results})
+
 
 

@@ -185,6 +185,25 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
         })}
       </div>
 
+      {/* Scheduled Parent-Teacher Meetings Alert Banner */}
+      {Array.isArray(dashboard?.parent_meetings) && dashboard.parent_meetings.length > 0 && (
+        <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1d4ed8', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Calendar size={15} /> Scheduled Parent-Teacher Meetings
+          </div>
+          {dashboard.parent_meetings.map((pm: any) => (
+            <div key={pm.id} style={{ fontSize: 12.5, color: '#1e3a8a', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <span>
+                <b>{pm.title}</b> ({pm.classroom_name}) with {pm.teacher_name} — <b>{pm.date}</b> · {pm.start_time}–{pm.end_time} [{String(pm.meeting_mode || 'online').replace('_', ' ')}]
+              </span>
+              {pm.location_or_link && (
+                <span style={{ fontWeight: 700, color: '#0369a1' }}>{pm.location_or_link}</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Tab: Visual Student Dashboard (Screenshots 1, 6, 8) */}
       {activeTab === 'dashboard' && (
         <StudentDashboardView

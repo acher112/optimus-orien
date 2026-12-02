@@ -157,11 +157,15 @@ export default function GradingScalePage({
   const [testResult, setTestResult] = useState<any>(null);
   const [testLoading, setTestLoading] = useState(false);
 
+  const isIndependent = user.role === 'teacher' && Boolean(user.is_independent);
+  const criteriaBaseUrl = isIndependent ? 'independent/exam-criteria/' : 'exams/grading-scales/';
+
   const effectiveCampusId = useMemo(() => {
+    if (isIndependent) return null;
     if (activeCampusId) return activeCampusId;
     if (user.school) return user.school;
     return campuses.length > 0 ? campuses[0].id : null;
-  }, [activeCampusId, user.school, campuses]);
+  }, [isIndependent, activeCampusId, user.school, campuses]);
 
   // Compute total weight (core components + all dynamic custom components)
   const totalWeight = useMemo(() => {
@@ -176,8 +180,8 @@ export default function GradingScalePage({
     setLoading(true);
     setError('');
     try {
-      let url = 'exams/grading-scales/';
-      if (effectiveCampusId) {
+      let url = criteriaBaseUrl;
+      if (!isIndependent && effectiveCampusId) {
         url += `?school=${effectiveCampusId}`;
       }
       const res = await request<{ results: GradingScaleItem[] }>(url);
@@ -190,7 +194,7 @@ export default function GradingScalePage({
         setSelectedScaleId(prev => (prev && list.some(s => s.id === prev)) ? prev : def.id);
         populateForm(def);
       } else {
-        // Prepare new default form for campus
+        // Prepare new default form for campus / independent studio
         resetFormForNew(effectiveCampusId);
       }
     } catch (err: any) {
@@ -198,7 +202,7 @@ export default function GradingScalePage({
     } finally {
       setLoading(false);
     }
-  }, [effectiveCampusId]);
+  }, [criteriaBaseUrl, isIndependent, effectiveCampusId]);
 
   // Populate form with scale data
   const populateForm = (scale: GradingScaleItem) => {
@@ -314,7 +318,7 @@ export default function GradingScalePage({
     // If currently editing an existing scale, persist preset immediately
     if (selectedScaleId) {
       try {
-        await request(`exams/grading-scales/${selectedScaleId}/`, {
+        await request(`${criteriaBaseUrl}${selectedScaleId}/`, {
           method: 'PUT',
           body: JSON.stringify({
             custom_presets: updatedPresets
@@ -333,7 +337,7 @@ export default function GradingScalePage({
     setCustomPresets(updated);
     if (selectedScaleId) {
       try {
-        await request(`exams/grading-scales/${selectedScaleId}/`, {
+        await request(`${criteriaBaseUrl}${selectedScaleId}/`, {
           method: 'PUT',
           body: JSON.stringify({
             custom_presets: updated
@@ -381,13 +385,13 @@ export default function GradingScalePage({
       };
 
       if (selectedScaleId) {
-        await request(`exams/grading-scales/${selectedScaleId}/`, {
+        await request(`${criteriaBaseUrl}${selectedScaleId}/`, {
           method: 'PUT',
           body: JSON.stringify(payload)
         });
         notify('Grading scale and assessment weightage criteria updated successfully!');
       } else {
-        const created = await request<GradingScaleItem>('exams/grading-scales/', {
+        const created = await request<GradingScaleItem>(criteriaBaseUrl, {
           method: 'POST',
           body: JSON.stringify(payload)
         });
@@ -406,8 +410,8 @@ export default function GradingScalePage({
   // Quick Set Default
   const handleSetDefault = async (id: number) => {
     try {
-      await request(`exams/grading-scales/${id}/set-default/`, { method: 'POST' });
-      notify('Scale set as active default for campus.');
+      await request(`${criteriaBaseUrl}${id}/set-default/`, { method: 'POST' });
+      notify(isIndependent ? 'Criteria set as active default for your classrooms.' : 'Scale set as active default for campus.');
       await loadScales();
     } catch (err: any) {
       notify(err?.message || 'Failed to set default scale.');
@@ -418,7 +422,7 @@ export default function GradingScalePage({
   const handleDeleteScale = async (id: number) => {
     if (!confirm('Are you sure you want to delete this grading scale?')) return;
     try {
-      await request(`exams/grading-scales/${id}/`, { method: 'DELETE' });
+      await request(`${criteriaBaseUrl}${id}/`, { method: 'DELETE' });
       notify('Grading scale removed.');
       await loadScales();
     } catch (err: any) {
@@ -454,10 +458,10 @@ export default function GradingScalePage({
   const runCompositeTest = async () => {
     setTestLoading(true);
     try {
-      let url = 'exams/grading-scales/composite-evaluation/';
+      let url = isIndependent ? 'independent/exam-criteria/composite-evaluation/' : 'exams/grading-scales/composite-evaluation/';
       if (selectedTestStudentId) {
         url += `?student=${selectedTestStudentId}`;
-      } else if (effectiveCampusId) {
+      } else if (!isIndependent && effectiveCampusId) {
         url += `?school=${effectiveCampusId}`;
       }
       const res = await request<{ results: any[] }>(url);
@@ -472,17 +476,46 @@ export default function GradingScalePage({
   // Load sample students for testing
   useEffect(() => {
     if (activeTab === 'test') {
-      request<{ results?: any[] }>(`students/?limit=20${effectiveCampusId ? `&school=${effectiveCampusId}` : ''}`)
-        .then(res => {
-          const list = res.results || (Array.isArray(res) ? res : []);
-          setTestStudents(list);
-          if (list.length > 0 && !selectedTestStudentId) {
-            setSelectedTestStudentId(String(list[0].id));
-          }
-        })
-        .catch(() => {});
+      if (isIndependent) {
+        request<any[]>('independent/classrooms/')
+          .then(async (clsList) => {
+            const classrooms = Array.isArray(clsList) ? clsList : [];
+            const studentLists = await Promise.all(
+              classrooms.slice(0, 5).map(c => request<any[]>(`independent/classrooms/${c.id}/students/`).catch(() => []))
+            );
+            const seen = new Set<number>();
+            const merged: any[] = [];
+            studentLists.forEach((arr, idx) => {
+              (arr || []).forEach((st: any) => {
+                if (!seen.has(st.student_user_id)) {
+                  seen.add(st.student_user_id);
+                  merged.push({
+                    id: st.student_user_id,
+                    full_name: st.name,
+                    admission_number: classrooms[idx]?.name || st.username,
+                  });
+                }
+              });
+            });
+            setTestStudents(merged);
+            if (merged.length > 0 && !selectedTestStudentId) {
+              setSelectedTestStudentId(String(merged[0].id));
+            }
+          })
+          .catch(() => {});
+      } else {
+        request<{ results?: any[] }>(`students/?limit=20${effectiveCampusId ? `&school=${effectiveCampusId}` : ''}`)
+          .then(res => {
+            const list = res.results || (Array.isArray(res) ? res : []);
+            setTestStudents(list);
+            if (list.length > 0 && !selectedTestStudentId) {
+              setSelectedTestStudentId(String(list[0].id));
+            }
+          })
+          .catch(() => {});
+      }
     }
-  }, [activeTab, effectiveCampusId]);
+  }, [activeTab, effectiveCampusId, isIndependent]);
 
   return (
     <div style={{ maxWidth: 1200, margin: '0 auto', paddingBottom: 60 }}>
@@ -547,7 +580,7 @@ export default function GradingScalePage({
           className={activeTab === 'matrix' ? 'on' : ''}
           onClick={() => setActiveTab('matrix')}
         >
-          <Building2 size={14} /> Campus Overview ({scales.length})
+          <Building2 size={14} /> {isIndependent ? `Saved Criteria (${scales.length})` : `Campus Overview (${scales.length})`}
         </button>
         <button
           className={activeTab === 'test' ? 'on' : ''}
@@ -581,7 +614,9 @@ export default function GradingScalePage({
                   <BookmarkPlus size={14} /> + Save Current Breakdown as Preset
                 </button>
                 <span className="pill purple" style={{ fontSize: 11, padding: '3px 8px' }}>
-                  Campus: {String(campuses.find((c: any) => c.id === effectiveCampusId)?.name || 'All Campuses')}
+                  {isIndependent
+                    ? 'Teacher Studio (All Classrooms)'
+                    : `Campus: ${String(campuses.find((c: any) => c.id === effectiveCampusId)?.name || 'All Campuses')}`}
                 </span>
               </div>
             </div>

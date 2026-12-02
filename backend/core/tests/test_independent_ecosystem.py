@@ -439,3 +439,131 @@ class IndependentEcosystemTests(TestCase):
         self.assertEqual(d['study_routine']['weekly_goal_pct'], 100)
         self.assertEqual(len(d['study_routine']['consistency_series']), 7)
 
+    def test_empty_analytics_zero_values_meetings_clash_tutor_directory_and_exam_criteria(self):
+        from core.models import Notification
+
+        # 1. Register teacher
+        reg = self.client.post('/api/v1/independent/register/', {
+            'first_name': 'Tariq',
+            'last_name': 'Mehmood',
+            'email': 'tariq.m@tutor.org',
+            'username': 'tariq_tutor',
+            'password': 'StrongPassword!2026',
+            'headline': 'O-Level Mathematics Tutor',
+        }, content_type='application/json')
+        self.assertEqual(reg.status_code, 201)
+
+        # 2. Create empty classroom -> verify ALL analytics metrics are 0 (no dummy 100% / 65% data)
+        cls_resp = self.client.post('/api/v1/independent/classrooms/', {
+            'name': 'Grade 10 Math',
+            'subject': 'Mathematics',
+            'grade': 'Grade 10',
+            'schedule': 'Mon 16:30–18:00 (Online) | Wed 16:30–18:00 (Online)',
+        }, content_type='application/json')
+        self.assertEqual(cls_resp.status_code, 201)
+        cid = cls_resp.json()['id']
+
+        empty_an = self.client.get(f'/api/v1/independent/classrooms/{cid}/analytics/')
+        self.assertEqual(empty_an.status_code, 200)
+        an_data = empty_an.json()
+        self.assertEqual(an_data['attendance_rate_overall'], 0.0)
+        self.assertEqual(an_data['homework_insights']['avg_correctness'], 0)
+        for bar in an_data['wellbeing_bars']:
+            self.assertEqual(bar['high'], 0)
+            self.assertEqual(bar['between'], 0)
+            self.assertEqual(bar['checkin'], 0)
+
+        # 3. Enrol two students
+        s1 = self.client.post(f'/api/v1/independent/classrooms/{cid}/students/', {
+            'student_name': 'Ayesha Khan',
+            'guardian_name': 'Imran Khan',
+            'guardian_phone': '923001112233',
+        }, content_type='application/json').json()
+        s2 = self.client.post(f'/api/v1/independent/classrooms/{cid}/students/', {
+            'student_name': 'Bilal Ahmed',
+            'guardian_name': 'Naveed Ahmed',
+            'guardian_phone': '923004445566',
+        }, content_type='application/json').json()
+
+        # 4. Parent Meeting: student selection + notification + clash detection
+        meet_date = (timezone.localdate() + timezone.timedelta(days=2)).isoformat()
+        m1 = self.client.post('/api/v1/independent/meetings/', {
+            'title': 'Progress Check-in',
+            'classroom_id': cid,
+            'student_user_id': s1['student_user_id'],
+            'date': meet_date,
+            'slots': [{'start_time': '16:00', 'end_time': '16:20'}],
+        }, content_type='application/json')
+        self.assertEqual(m1.status_code, 201)
+        self.assertTrue(
+            Notification.objects.filter(user_id=s1['student_user_id'], title__icontains='Parent-Teacher Meeting').exists()
+        )
+
+        # Overlapping slot for student 2 must return 400 time_clash
+        m_clash = self.client.post('/api/v1/independent/meetings/', {
+            'title': 'Progress Check-in 2',
+            'classroom_id': cid,
+            'student_user_id': s2['student_user_id'],
+            'date': meet_date,
+            'slots': [{'start_time': '16:10', 'end_time': '16:30'}],
+        }, content_type='application/json')
+        self.assertEqual(m_clash.status_code, 400)
+        self.assertIn('Ayesha Khan', str(m_clash.json()))
+
+        # Non-overlapping slot succeeds
+        m2 = self.client.post('/api/v1/independent/meetings/', {
+            'title': 'Progress Check-in 2',
+            'classroom_id': cid,
+            'student_user_id': s2['student_user_id'],
+            'date': meet_date,
+            'slots': [{'start_time': '16:30', 'end_time': '16:50'}],
+        }, content_type='application/json')
+        self.assertEqual(m2.status_code, 201)
+
+        # 5. Tutor Directory: enable public discoverability & test trial inquiry
+        prof = self.client.patch('/api/v1/independent/teacher/profile/', {
+            'is_publicly_discoverable': True,
+            'subjects_offered': ['Mathematics'],
+            'monthly_rate': '120.00',
+        }, content_type='application/json')
+        self.assertEqual(prof.status_code, 200)
+
+        dir_resp = self.client.get('/api/v1/independent/tutors/?q=Tariq')
+        self.assertEqual(dir_resp.status_code, 200)
+        tutors = dir_resp.json()
+        self.assertEqual(len(tutors), 1)
+        t_uid = tutors[0]['teacher_user_id']
+
+        inq_resp = self.client.post(f'/api/v1/independent/tutors/{t_uid}/inquire/', {
+            'name': 'Parent Visitor',
+            'contact': '+923009998877',
+            'subject': 'Mathematics',
+            'message': 'Looking for O-Level math tuition.',
+        }, content_type='application/json')
+        self.assertEqual(inq_resp.status_code, 201)
+        self.assertTrue(
+            Notification.objects.filter(user_id=t_uid, title__icontains='Trial Inquiry').exists()
+        )
+
+        # 6. Exam Criteria CRUD + Composite Evaluation + Analytics integration
+        crit_create = self.client.post('/api/v1/independent/exam-criteria/', {
+            'name': 'Exam Focused (70/20/10/0)',
+            'is_default': True,
+            'passing_percentage': 50,
+            'exam_weight': 70,
+            'homework_weight': 20,
+            'classwork_weight': 10,
+            'attendance_weight': 0,
+        }, content_type='application/json')
+        self.assertEqual(crit_create.status_code, 201)
+
+        an_after = self.client.get(f'/api/v1/independent/classrooms/{cid}/analytics/').json()
+        self.assertEqual(an_after['active_criteria']['name'], 'Exam Focused (70/20/10/0)')
+        self.assertEqual(float(an_after['active_criteria']['passing_percentage']), 50.0)
+
+        comp = self.client.get(f"/api/v1/independent/exam-criteria/composite-evaluation/?student={s1['student_user_id']}")
+        self.assertEqual(comp.status_code, 200)
+        self.assertEqual(len(comp.json()['results']), 1)
+        self.assertEqual(comp.json()['results'][0]['scale_name'], 'Exam Focused (70/20/10/0)')
+
+

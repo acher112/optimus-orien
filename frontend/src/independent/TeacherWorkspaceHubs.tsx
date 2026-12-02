@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ClipboardList, Calendar, Users, FolderOpen, Megaphone, Plus, Check, X,
   Clock, AlertTriangle, FileText, Download, UploadCloud, Eye, Copy, Trash2,
@@ -694,12 +694,90 @@ export const ParentMeetingManagerView: React.FC<{
   // Create form
   const [title, setTitle] = useState('Parent-Teacher Progress Review');
   const [classroomId, setClassroomId] = useState('');
+  const [studentUserId, setStudentUserId] = useState('');
+  const [classStudents, setClassStudents] = useState<any[]>([]);
+  const [loadingStudents, setLoadingStudents] = useState(false);
   const [date, setDate] = useState(new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0]);
   const [startTime, setStartTime] = useState('16:00');
   const [endTime, setEndTime] = useState('16:20');
-  const [slotCount, setSlotCount] = useState('3');
+  const [slotCount, setSlotCount] = useState('1');
   const [meetingMode, setMeetingMode] = useState('online');
   const [locationOrLink, setLocationOrLink] = useState('');
+
+  // Load students for selected classroom (or all classrooms when "All My Classes")
+  useEffect(() => {
+    let active = true;
+    const loadStudents = async () => {
+      if (!showCreateModal) return;
+      setLoadingStudents(true);
+      try {
+        if (classroomId) {
+          const res: any = await request(`independent/classrooms/${classroomId}/students/`);
+          if (active) setClassStudents(res || []);
+        } else if (classrooms.length > 0) {
+          const lists: any[] = await Promise.all(
+            classrooms.map(c => request(`independent/classrooms/${c.id}/students/`).catch(() => []))
+          );
+          const seen = new Set<number>();
+          const merged: any[] = [];
+          lists.forEach((arr, idx) => {
+            (arr || []).forEach((st: any) => {
+              if (!seen.has(st.student_user_id)) {
+                seen.add(st.student_user_id);
+                merged.push({ ...st, _className: classrooms[idx]?.name });
+              }
+            });
+          });
+          if (active) setClassStudents(merged);
+        } else if (active) {
+          setClassStudents([]);
+        }
+      } catch {
+        if (active) setClassStudents([]);
+      } finally {
+        if (active) setLoadingStudents(false);
+      }
+    };
+    loadStudents();
+    return () => { active = false; };
+  }, [classroomId, classrooms, showCreateModal]);
+
+  // Compute generated slots & detect time/date clashes with existing non-cancelled meetings
+  const generatedPreviewSlots = useMemo(() => {
+    const count = Math.max(1, Math.min(12, Number(slotCount) || 1));
+    const [sh, sm] = startTime.split(':').map(Number);
+    const [eh, em] = endTime.split(':').map(Number);
+    if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return [];
+    const durationMin = Math.max(10, (eh * 60 + em) - (sh * 60 + sm) || 20);
+    const out: { start_time: string; end_time: string; startMin: number; endMin: number }[] = [];
+    for (let i = 0; i < count; i++) {
+      const sMin = sh * 60 + sm + i * durationMin;
+      const eMin = sMin + durationMin;
+      const fmt = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      out.push({ start_time: fmt(sMin), end_time: fmt(eMin), startMin: sMin, endMin: eMin });
+    }
+    return out;
+  }, [startTime, endTime, slotCount]);
+
+  const timeClashes = useMemo(() => {
+    if (!date || generatedPreviewSlots.length === 0) return [];
+    const toMins = (t: string) => {
+      const [h, m] = String(t || '').split(':').map(Number);
+      return isNaN(h) || isNaN(m) ? null : h * 60 + m;
+    };
+    const sameDay = slots.filter(s => s.date === date && s.status !== 'cancelled');
+    const found: { slot: any; newSlot: any }[] = [];
+    for (const ns of generatedPreviewSlots) {
+      for (const ex of sameDay) {
+        const es = toMins(ex.start_time);
+        const ee = toMins(ex.end_time);
+        if (es !== null && ee !== null && es < ns.endMin && ns.startMin < ee) {
+          found.push({ slot: ex, newSlot: ns });
+        }
+      }
+    }
+    return found;
+  }, [date, generatedPreviewSlots, slots]);
 
   const load = useCallback(async () => {
     try {
@@ -717,30 +795,32 @@ export const ParentMeetingManagerView: React.FC<{
 
   const handleCreateSlots = async (e: React.FormEvent) => {
     e.preventDefault();
-    const count = Math.max(1, Math.min(12, Number(slotCount) || 1));
-    const [sh, sm] = startTime.split(':').map(Number);
-    const [eh, em] = endTime.split(':').map(Number);
-    const durationMin = Math.max(10, (eh * 60 + em) - (sh * 60 + sm) || 20);
-    const generatedSlots = [];
-    for (let i = 0; i < count; i++) {
-      const sMin = sh * 60 + sm + i * durationMin;
-      const eMin = sMin + durationMin;
-      const fmt = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      generatedSlots.push({ start_time: fmt(sMin), end_time: fmt(eMin) });
+    if (timeClashes.length > 0) {
+      const c = timeClashes[0].slot;
+      const who = c.student_name ? `student ${c.student_name}` : `"${c.title}"`;
+      notify(`Time clash with ${who} (${c.start_time}–${c.end_time}) on ${date}. Please choose another time.`);
+      return;
     }
+    const generatedSlots = generatedPreviewSlots.map(s => ({ start_time: s.start_time, end_time: s.end_time }));
     try {
       await request('independent/meetings/', {
         method: 'POST',
         body: JSON.stringify({
           title,
           classroom_id: classroomId || null,
+          student_user_id: studentUserId ? Number(studentUserId) : null,
           date,
           meeting_mode: meetingMode,
           location_or_link: locationOrLink,
           slots: generatedSlots,
         }),
       });
-      notify(`${generatedSlots.length} meeting slot(s) created!`);
+      notify(
+        studentUserId
+          ? 'Meeting scheduled & notification sent to the student portal!'
+          : `${generatedSlots.length} meeting slot(s) created!`
+      );
+      setStudentUserId('');
       setShowCreateModal(false);
       load();
     } catch (err: any) {
@@ -885,7 +965,7 @@ export const ParentMeetingManagerView: React.FC<{
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Target Classroom</label>
-                  <select value={classroomId} onChange={e => setClassroomId(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}>
+                  <select value={classroomId} onChange={e => { setClassroomId(e.target.value); setStudentUserId(''); }} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}>
                     <option value="">All My Classes</option>
                     {classrooms.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
@@ -895,6 +975,46 @@ export const ParentMeetingManagerView: React.FC<{
                   <input required type="date" value={date} onChange={e => setDate(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
                 </div>
               </div>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>
+                  Student (for Parent-Teacher Meeting &amp; Portal Notification)
+                </label>
+                <select
+                  value={studentUserId}
+                  onChange={e => {
+                    setStudentUserId(e.target.value);
+                    if (e.target.value) setSlotCount('1');
+                  }}
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}
+                >
+                  <option value="">
+                    {loadingStudents
+                      ? 'Loading class students…'
+                      : 'Open Slot (Any parent in class can book)'}
+                  </option>
+                  {classStudents.map((st: any) => (
+                    <option key={st.student_user_id} value={st.student_user_id}>
+                      {st.name}{st.guardian_name ? ` (Parent: ${st.guardian_name})` : ''}{st._className ? ` · ${st._className}` : ''}
+                    </option>
+                  ))}
+                </select>
+                {studentUserId && (
+                  <div style={{ fontSize: 11, color: '#0369a1', marginTop: 4, fontWeight: 600 }}>
+                    Notification will be sent directly to this student&apos;s portal (and linked parent).
+                  </div>
+                )}
+              </div>
+              {timeClashes.length > 0 && (
+                <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '10px 12px', fontSize: 12, color: '#991b1b', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                  <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <div>
+                    <b>Schedule Clash Detected on {date}:</b>{' '}
+                    {timeClashes[0].newSlot.start_time}–{timeClashes[0].newSlot.end_time} overlaps with{' '}
+                    <b>{timeClashes[0].slot.student_name ? `student ${timeClashes[0].slot.student_name}` : timeClashes[0].slot.title}</b>{' '}
+                    ({timeClashes[0].slot.start_time}–{timeClashes[0].slot.end_time}). Please select a different time or date.
+                  </div>
+                </div>
+              )}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>First Slot Start</label>
@@ -925,7 +1045,7 @@ export const ParentMeetingManagerView: React.FC<{
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
                 <button type="button" onClick={() => setShowCreateModal(false)} style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
-                <button type="submit" style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Publish Slots</button>
+                <button type="submit" disabled={timeClashes.length > 0} style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Publish Slots</button>
               </div>
             </form>
           </div>

@@ -73,15 +73,17 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
   assessments: any[];
   homeworks: any[];
   onOpenTab: (tab: string) => void;
-}> = ({ classroom, analytics, assessments, homeworks, onOpenTab }) => {
+  onOpenView?: (view: string) => void;
+}> = ({ classroom, analytics, assessments, homeworks, onOpenTab, onOpenView }) => {
   const [groupWallByTopic, setGroupWallByTopic] = useState(false);
 
   const totalStudents = analytics?.total_students ?? classroom?.student_count ?? 0;
   const atRiskCount = analytics?.early_warnings?.length ?? 0;
   const classAvg = analytics?.class_average;
   const median = analytics?.median_score;
-  const attOverall = analytics?.attendance_rate_overall ?? 100;
+  const attOverall = analytics?.attendance_rate_overall ?? 0;
   const hwRate = analytics?.homework_insights?.submission_rate ?? 0;
+  const activeCriteria = analytics?.active_criteria;
   const activityWall = analytics?.activity_wall || [];
   const matrixCols = analytics?.matrix_columns || [];
   const matrixRows = analytics?.matrix_rows || [];
@@ -144,16 +146,22 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
             <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0d9488', marginBottom: 4 }}>Classroom Health</div>
             <div style={{ fontSize: 11, color: '#64748b', marginBottom: 10 }}>Behaviour, Attendance &amp; Homework Balance</div>
             <div style={{ height: 160 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={wellbeingBars}>
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
-                  <YAxis hide domain={[0, 100]} />
-                  <Tooltip />
-                  <Bar dataKey="checkin" stackId="a" name="Check-in Needed %" fill="#eb6b40" />
-                  <Bar dataKey="between" stackId="a" name="In Between %" fill="#10b981" />
-                  <Bar dataKey="high" stackId="a" name="Strong / On-Track %" fill="#6895d2" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              {wellbeingBars.every((b: any) => (b.high || 0) === 0 && (b.between || 0) === 0 && (b.checkin || 0) === 0) ? (
+                <div style={{ height: '100%', display: 'grid', placeItems: 'center', textAlign: 'center', color: '#94a3b8', fontSize: 12, background: '#f8fafc', borderRadius: 10, border: '1px dashed #e2e8f0', padding: 12 }}>
+                  0% — Record attendance, behaviour, or homework to populate classroom health
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={wellbeingBars}>
+                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
+                    <YAxis hide domain={[0, 100]} />
+                    <Tooltip />
+                    <Bar dataKey="checkin" stackId="a" name="Check-in Needed %" fill="#eb6b40" />
+                    <Bar dataKey="between" stackId="a" name="In Between %" fill="#10b981" />
+                    <Bar dataKey="high" stackId="a" name="Strong / On-Track %" fill="#6895d2" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
             </div>
             <div style={{ display: 'flex', gap: 12, fontSize: 10.5, color: '#475569', marginTop: 6 }}>
               <span><b style={{ color: '#6895d2' }}>●</b> On-track</span>
@@ -189,7 +197,12 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
 
           {/* Big Average Score + ClickView Rings (Image 2 & 6) */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', textAlign: 'center' }}>
+            <button
+              type="button"
+              onClick={() => onOpenTab('progress_grid')}
+              style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', textAlign: 'center', cursor: 'pointer', width: '100%' }}
+              title="Open Class Progress Grid"
+            >
               <div style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Average score</div>
               <div style={{ fontSize: 36, fontWeight: 800, color: (classAvg ?? 0) >= 65 ? '#4ade80' : '#f59e0b', lineHeight: 1.15 }}>
                 {classAvg !== null && classAvg !== undefined ? `${classAvg}%` : '—'}
@@ -197,20 +210,54 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
               <div style={{ fontSize: 11.5, color: '#334155', fontWeight: 700 }}>
                 {classAvg === null || classAvg === undefined ? 'Awaiting grades' : classAvg >= 75 ? 'Looking good! Everyone is doing well.' : 'Review highlighted topics below.'}
               </div>
-            </div>
+            </button>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => onOpenTab('attendance')}
+                style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', textAlign: 'left' }}
+                title="Open Attendance Register"
+              >
                 <RingGauge value={attOverall} color="#22c55e" size={48} />
                 <div style={{ fontSize: 11, color: '#475569', fontWeight: 700 }}>Attendance Rate</div>
-              </div>
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px', display: 'flex', alignItems: 'center', gap: 8 }}>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenTab('homework_insights')}
+                style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', textAlign: 'left' }}
+                title="Open Homework Insights"
+              >
                 <RingGauge value={hwRate} color="#6366f1" size={48} />
                 <div style={{ fontSize: 11, color: '#475569', fontWeight: 700 }}>Homework Rate</div>
-              </div>
+              </button>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Active Exam Criteria Strip */}
+      {activeCriteria && (
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '10px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ fontSize: 12, color: '#334155', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ background: 'var(--brand-primary-light, #eef2ff)', color: 'var(--brand-primary, #4f46e5)', fontWeight: 800, padding: '2px 8px', borderRadius: 6, fontSize: 11 }}>
+              Active Exam Criteria
+            </span>
+            <b>{activeCriteria.name}</b>
+            <span style={{ color: '#64748b' }}>
+              ({activeCriteria.exam_weight}% Exams · {activeCriteria.homework_weight}% HW · {activeCriteria.classwork_weight}% CW · {activeCriteria.attendance_weight}% Att · Pass ≥ {activeCriteria.passing_percentage}%)
+            </span>
+          </div>
+          {onOpenView && (
+            <button
+              type="button"
+              onClick={() => onOpenView('exam_criteria')}
+              style={{ background: 'none', border: 'none', color: 'var(--brand-primary, #4f46e5)', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+            >
+              Configure Exam Criteria →
+            </button>
+          )}
+        </div>
+      )}
 
       {/* IMAGE 14: LIVE CLASSROOM 5-COLUMN TOP-BORDERED STRIP + STUDENT ACTIVITY WALL */}
       <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, overflow: 'hidden', boxShadow: '0 2px 8px rgba(15,23,42,0.03)' }}>
@@ -224,21 +271,36 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
           {[
-            { label: 'TOTAL STUDENTS', val: totalStudents, color: '#84cc16', icon: Users },
-            { label: 'HOMEWORK RATE', val: `${hwRate}%`, color: '#94a3b8', icon: Clock },
-            { label: 'STUDENT MAY NEED HELP', val: atRiskCount, color: '#ef4444', icon: AlertTriangle },
-            { label: 'ASSESSMENTS', val: assessments.length, color: '#0ea5e9', icon: BookOpen },
-            { label: 'CLASS AVERAGE', val: classAvg !== null && classAvg !== undefined ? `${classAvg}%` : '—', color: '#8b5cf6', icon: Award },
+            { label: 'TOTAL STUDENTS', val: totalStudents, color: '#84cc16', icon: Users, tab: 'students' },
+            { label: 'HOMEWORK RATE', val: `${hwRate}%`, color: '#94a3b8', icon: Clock, tab: 'homework_insights' },
+            { label: 'STUDENT MAY NEED HELP', val: atRiskCount, color: '#ef4444', icon: AlertTriangle, tab: 'gaps' },
+            { label: 'ASSESSMENTS', val: assessments.length, color: '#0ea5e9', icon: BookOpen, tab: 'assessments' },
+            { label: 'CLASS AVERAGE', val: classAvg !== null && classAvg !== undefined ? `${classAvg}%` : '—', color: '#8b5cf6', icon: Award, tab: 'progress_grid' },
           ].map((k, i) => {
             const Icon = k.icon;
             return (
-              <div key={i} style={{ borderTop: `4px solid ${k.color}`, borderRight: i < 4 ? '1px solid #f1f5f9' : 'none', padding: '18px 14px', textAlign: 'center' }}>
+              <button
+                key={i}
+                type="button"
+                onClick={() => onOpenTab(k.tab)}
+                title={`Open ${k.label.toLowerCase()}`}
+                style={{
+                  background: '#ffffff',
+                  border: 'none',
+                  borderTop: `4px solid ${k.color}`,
+                  borderRight: i < 4 ? '1px solid #f1f5f9' : 'none',
+                  padding: '18px 14px',
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                  transition: 'background 0.15s ease',
+                }}
+              >
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
                   <Icon size={20} color={k.color} />
                   <span style={{ fontSize: 26, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>{k.val}</span>
                 </div>
-                <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.6px', color: '#64748b', marginTop: 4 }}>{k.label}</div>
-              </div>
+                <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.6px', color: '#64748b', marginTop: 4 }}>{k.label} →</div>
+              </button>
             );
           })}
         </div>
@@ -513,41 +575,54 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
           </div>
 
           {/* Image 6 Minimal Trend Cards */}
-          <div style={{ border: '1px solid #f1f5f9', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' }}>
+          <button
+            type="button"
+            onClick={() => onOpenTab('attendance')}
+            style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', cursor: 'pointer' }}
+          >
             <div style={{ width: 28, height: 28, borderRadius: 8, background: '#dcfce7', color: '#16a34a', display: 'grid', placeItems: 'center', marginBottom: 8 }}>
               <ArrowUpRight size={15} />
             </div>
             <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a' }}>{engagement.attendance_sessions || 0} sessions</div>
-            <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>Attendance check-ins recorded</div>
-          </div>
+            <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>Attendance check-ins recorded →</div>
+          </button>
 
-          <div style={{ border: '1px solid #f1f5f9', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' }}>
+          <button
+            type="button"
+            onClick={() => onOpenView ? onOpenView('announcements') : onOpenTab('discussions')}
+            style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', cursor: 'pointer' }}
+          >
             <div style={{ width: 28, height: 28, borderRadius: 8, background: '#fee2e2', color: '#dc2626', display: 'grid', placeItems: 'center', marginBottom: 8 }}>
               <ArrowDownRight size={15} />
             </div>
             <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a' }}>{engagement.notice_views || 0} views</div>
-            <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>Announcement &amp; noticeboard reads</div>
-          </div>
+            <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>Announcement &amp; noticeboard reads →</div>
+          </button>
         </div>
       </div>
 
       {/* IMAGE 5: PASTEL KPI CARDS + TOPIC PERFORMANCE OVERVIEW TABLE + STRENGTHS & IMPROVEMENTS */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 14 }}>
         {[
-          { title: 'Total Students', val: totalStudents, sub: 'Active enrolled', bg: '#eff6ff', border: '#bfdbfe', trend: '+Active', trendColor: '#2563eb' },
-          { title: 'Class Average', val: classAvg !== null && classAvg !== undefined ? `${classAvg}%` : '—', sub: 'Published marks', bg: '#f0fdf4', border: '#bbf7d0', trend: (classAvg ?? 0) >= 75 ? '↗ Strong' : '→ Steady', trendColor: '#16a34a' },
-          { title: 'Median Score', val: median !== null && median !== undefined ? `${median}%` : '—', sub: 'Class midpoint', bg: '#ecfeff', border: '#a5f3fc', trend: 'Balanced', trendColor: '#0891b2' },
-          { title: 'At-Risk Alerts', val: atRiskCount, sub: 'Needs attention', bg: '#fffbeb', border: '#fde68a', trend: atRiskCount > 0 ? '↘ Review' : '✓ Clear', trendColor: '#d97706' },
-          { title: 'Total Exams & HW', val: assessments.length + homeworks.length, sub: `${hwRate}% HW submitted`, bg: '#f5f3ff', border: '#ddd6fe', trend: 'Tracked', trendColor: '#7c3aed' },
+          { title: 'Total Students', val: totalStudents, sub: 'Active enrolled', bg: '#eff6ff', border: '#bfdbfe', trend: '+Active', trendColor: '#2563eb', tab: 'students' },
+          { title: 'Class Average', val: classAvg !== null && classAvg !== undefined ? `${classAvg}%` : '—', sub: 'Published marks', bg: '#f0fdf4', border: '#bbf7d0', trend: (classAvg ?? 0) >= 75 ? '↗ Strong' : '→ Steady', trendColor: '#16a34a', tab: 'progress_grid' },
+          { title: 'Median Score', val: median !== null && median !== undefined ? `${median}%` : '—', sub: 'Class midpoint', bg: '#ecfeff', border: '#a5f3fc', trend: 'Balanced', trendColor: '#0891b2', tab: 'progress_grid' },
+          { title: 'At-Risk Alerts', val: atRiskCount, sub: 'Needs attention', bg: '#fffbeb', border: '#fde68a', trend: atRiskCount > 0 ? '↘ Review' : '✓ Clear', trendColor: '#d97706', tab: 'gaps' },
+          { title: 'Total Exams & HW', val: assessments.length + homeworks.length, sub: `${hwRate}% HW submitted`, bg: '#f5f3ff', border: '#ddd6fe', trend: 'Tracked', trendColor: '#7c3aed', tab: 'assessments' },
         ].map((card, i) => (
-          <div key={i} style={{ background: card.bg, border: `1px solid ${card.border}`, borderRadius: 14, padding: '14px 16px' }}>
+          <button
+            key={i}
+            type="button"
+            onClick={() => onOpenTab(card.tab)}
+            style={{ background: card.bg, border: `1px solid ${card.border}`, borderRadius: 14, padding: '14px 16px', textAlign: 'left', cursor: 'pointer' }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, fontWeight: 700, color: '#475569' }}>
               <span>{card.title}</span>
               <span style={{ color: card.trendColor, fontSize: 11, fontWeight: 800 }}>{card.trend}</span>
             </div>
             <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)', marginTop: 6 }}>{card.val}</div>
-            <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{card.sub}</div>
-          </div>
+            <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{card.sub} →</div>
+          </button>
         ))}
       </div>
 
@@ -912,6 +987,8 @@ export const ClassProgressMatrixView: React.FC<{
                 <tr style={{ borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: 12 }}>
                   <th style={{ padding: '12px 14px' }}>Students</th>
                   <th style={{ padding: '12px 14px' }}>Overall average</th>
+                  <th style={{ padding: '12px 14px' }}>Weighted (Criteria)</th>
+                  <th style={{ padding: '12px 14px' }}>Grade</th>
                   {cols.map((c: any) => (
                     <th key={c.id} style={{ padding: '12px 14px' }}>
                       <div>{c.title}</div>
@@ -934,6 +1011,10 @@ export const ClassProgressMatrixView: React.FC<{
                       {analytics?.class_average !== null ? `${analytics.class_average}%` : '—'}
                     </span>
                   </td>
+                  <td style={{ padding: '12px 14px', fontSize: 11.5, color: '#64748b' }}>
+                    {analytics?.active_criteria?.name ? analytics.active_criteria.name.split('(')[0].trim() : 'Criteria'}
+                  </td>
+                  <td style={{ padding: '12px 14px', fontSize: 11.5, color: '#64748b' }}>Pass ≥ {analytics?.active_criteria?.passing_percentage ?? 40}%</td>
                   {cols.map((c: any) => (
                     <td key={c.id} style={{ padding: '12px 14px' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -956,6 +1037,21 @@ export const ClassProgressMatrixView: React.FC<{
                           {r.overall_average}%
                         </span>
                       ) : '—'}
+                    </td>
+                    <td style={{ padding: '12px 14px', fontWeight: 700, color: '#334155' }}>
+                      {r.composite_score !== null && r.composite_score !== undefined ? `${r.composite_score}%` : '—'}
+                    </td>
+                    <td style={{ padding: '12px 14px' }}>
+                      <span style={{
+                        padding: '3px 8px',
+                        borderRadius: 6,
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        background: r.passed === false ? '#fee2e2' : r.letter_grade && r.letter_grade !== '—' ? '#eef2ff' : '#f1f5f9',
+                        color: r.passed === false ? '#991b1b' : r.letter_grade && r.letter_grade !== '—' ? '#4338ca' : '#64748b'
+                      }}>
+                        {r.letter_grade || '—'}
+                      </span>
                     </td>
                     {cols.map((c: any) => {
                       const sc = r.scores?.[String(c.id)];
@@ -1120,7 +1216,7 @@ export const HomeworkInsightsView: React.FC<{
     { topic: 'Completion', average_pct: displayCompRate },
     { topic: 'Accuracy', average_pct: hw.avg_correctness || 0 },
     { topic: 'Submission', average_pct: displaySubRate },
-    { topic: 'Attendance', average_pct: analytics?.attendance_rate_overall ?? 90 },
+    { topic: 'Attendance', average_pct: analytics?.attendance_rate_overall ?? 0 },
     { topic: 'Consistency', average_pct: analytics?.class_average || 0 },
   ]).map((t: any) => ({
     skill: (t.topic || t.title || '').slice(0, 14),

@@ -5633,13 +5633,74 @@ html, body {
   border-left-color: rgba(51, 65, 85, 0.7);
 }
 
-/* 1. Mobile screen responsive size reduction (ss1) */
+/* 1. Mobile screen responsive size reduction (ss1 & ss6 mobile center fit) */
 @media (max-width: 760px) {
+  .sidebar {
+    width: min(272px, 84vw) !important;
+    max-width: 100vw !important;
+    padding: 18px 12px 18px !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    box-sizing: border-box !important;
+  }
+
+  .sidebar .brand {
+    padding: 4px 6px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+
+  .sidebar .brand-copy {
+    min-width: 0 !important;
+    flex: 1 !important;
+  }
+
+  .sidebar .brand-copy strong {
+    font-size: 18px !important;
+    letter-spacing: -0.6px !important;
+  }
+
+  .sidebar .workspace-pill-wrap,
+  .sidebar .workspace-pill,
+  .sidebar nav,
+  .sidebar .sidebar-bottom {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .sidebar .workspace-pill {
+    margin: 8px 0 18px !important;
+    padding: 10px !important;
+  }
+
   .sidebar .nav-item {
     gap: 9px !important;
-    padding: 5px 6px !important;
+    padding: 7px 8px !important;
     margin: 2px 0 !important;
     font-size: 13px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+
+  .sidebar .nav-item-title {
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  .sidebar .account {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 14px 4px 0 !important;
+    gap: 8px !important;
   }
 
   .nav-icon-badge {

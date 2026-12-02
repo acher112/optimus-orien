@@ -47,6 +47,7 @@ const PublicSchoolsPage = React.lazy(() => import('./public-directory/PublicScho
 const PublicSchoolProfilePage = React.lazy(() => import('./public-directory/PublicSchoolProfilePage'));
 const PublicSchoolComparePage = React.lazy(() => import('./public-directory/PublicSchoolComparePage').then(m => ({ default: m.PublicSchoolComparePage })));
 const PublicMethodologyPage = React.lazy(() => import('./public-directory/PublicMethodologyPage').then(m => ({ default: m.PublicMethodologyPage })));
+const PublicTutorsPage = React.lazy(() => import('./public-directory/PublicTutorsPage'));
 const LeaderboardView = React.lazy(() => import('./communication/LeaderboardView'));
 const CommunityView = React.lazy(() => import('./communication/CommunityView'));
 const InboxView = React.lazy(() => import('./communication/InboxView'));
@@ -2243,6 +2244,7 @@ function App() {
 
   const isPublicHomeRoute = (currentPathname === '/' || currentPathname === '') && !isAuthRoute;
   const isPublicSchoolsRoute = currentPathname.startsWith('/schools') && !isAuthRoute;
+  const isPublicTutorsRoute = currentPathname.startsWith('/tutors') && !isAuthRoute;
   const isPublicInfoRoute =
     (currentPathname.startsWith('/about') ||
     currentPathname.startsWith('/privacy') ||
@@ -2352,6 +2354,19 @@ function App() {
     return (
       <React.Suspense fallback={<div className="loader-screen"><div className="loader-brand-title">OPTIMUS <span>ORIEN</span></div><div>Loading Campus Directory…</div></div>}>
         <PublicSchoolsPage onNavigate={handleNav} authenticated={Boolean(user)} />
+      </React.Suspense>
+    );
+  }
+
+  if (isPublicTutorsRoute) {
+    const handleNav = (p: string) => {
+      window.history.pushState(null, '', p);
+      setCurrentPathname(p);
+      window.scrollTo(0, 0);
+    };
+    return (
+      <React.Suspense fallback={<div className="loader-screen"><div className="loader-brand-title">OPTIMUS <span>ORIEN</span></div><div>Loading Tutor Directory…</div></div>}>
+        <PublicTutorsPage onNavigate={handleNav} authenticated={Boolean(user)} />
       </React.Suspense>
     );
   }
@@ -2686,6 +2701,7 @@ function App() {
                   { key: 'meetings', viewName: 'meetings', tabName: 'analytics', label: 'Parent Meetings', icon: Users },
                   { key: 'resources', viewName: 'resources', tabName: 'analytics', label: 'Resource Library', icon: FolderOpen },
                   { key: 'announcements', viewName: 'announcements', tabName: 'analytics', label: 'Announcements', icon: Megaphone },
+                  { key: 'exam_criteria', viewName: 'exam_criteria', tabName: 'analytics', label: 'Set Exam Criteria', icon: SlidersHorizontal },
                   { key: 'tutor_profile', viewName: 'tutor_profile', tabName: 'analytics', label: 'Tutor Profile & Fees', icon: Award },
                 ].map(item => {
                   const Icon = item.icon;
@@ -2708,6 +2724,18 @@ function App() {
                 })}
 
                 <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebar(false);
+                    window.history.pushState(null, '', '/tutors');
+                    setCurrentPathname('/tutors');
+                  }}
+                  className="nav-item"
+                >
+                  <span className="nav-icon-badge"><GraduationCap size={16} strokeWidth={1.9} /></span>
+                  <span className="nav-item-title">Tutor Directory</span>
+                </button>
                 {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
                 {renderNavButton('Community', 'Community', Globe)}
                 {renderNavButton('Inbox', 'Inbox & Direct Chat', MessageSquare, inboxUnreadCount > 0 ? <em>{inboxUnreadCount}</em> : null)}
@@ -2743,6 +2771,18 @@ function App() {
                 {teacherScope?.can_view_my_class && isItemUnlocked('Review cases') && renderNavButton('Review cases', 'Review Cases', ShieldAlert)}
 
                 <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebar(false);
+                    window.history.pushState(null, '', '/tutors');
+                    setCurrentPathname('/tutors');
+                  }}
+                  className="nav-item"
+                >
+                  <span className="nav-icon-badge"><GraduationCap size={16} strokeWidth={1.9} /></span>
+                  <span className="nav-item-title">Tutor Directory</span>
+                </button>
                 {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
                 {renderNavButton('Community', 'Community', Globe)}
                 {renderNavButton('Inbox', 'Inbox & Direct Chat', MessageSquare, inboxUnreadCount > 0 ? <em>{inboxUnreadCount}</em> : null)}
@@ -2791,6 +2831,18 @@ function App() {
                 })}
 
                 <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebar(false);
+                    window.history.pushState(null, '', '/tutors');
+                    setCurrentPathname('/tutors');
+                  }}
+                  className="nav-item"
+                >
+                  <span className="nav-icon-badge"><GraduationCap size={16} strokeWidth={1.9} /></span>
+                  <span className="nav-item-title">Tutor Directory</span>
+                </button>
                 {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
                 {renderNavButton('Community', 'Community', Globe)}
                 {renderNavButton('Inbox', 'Inbox & Direct Chat', MessageSquare, inboxUnreadCount > 0 ? <em>{inboxUnreadCount}</em> : null)}
@@ -2819,6 +2871,18 @@ function App() {
                 {isItemUnlocked('Examinations') && renderNavButton('Examinations', 'Examinations', Award)}
                 {isItemUnlocked('Timetable') && renderNavButton('Timetable', 'Timetable', CalendarDays)}
                 <div className="nav-sublabel" style={{ marginTop: 14 }}>COMMUNICATION & NETWORKING</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebar(false);
+                    window.history.pushState(null, '', '/tutors');
+                    setCurrentPathname('/tutors');
+                  }}
+                  className="nav-item"
+                >
+                  <span className="nav-icon-badge"><GraduationCap size={16} strokeWidth={1.9} /></span>
+                  <span className="nav-item-title">Tutor Directory</span>
+                </button>
                 {renderNavButton('Leaderboard', 'Leaderboard', Trophy)}
                 {renderNavButton('Community', 'Community', Globe)}
                 {renderNavButton('Inbox', 'Inbox & Direct Chat', MessageSquare, inboxUnreadCount > 0 ? <em>{inboxUnreadCount}</em> : null)}

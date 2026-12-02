@@ -155,7 +155,26 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                 </p>
               </div>
 
-              <div style={{ display: 'flex', gap: '10px' }}>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <button
+                  onClick={() => navigate('/tutors')}
+                  style={{
+                    background: '#ffffff',
+                    color: '#0e7490',
+                    border: '1.5px solid #06b6d4',
+                    padding: '10px 18px',
+                    borderRadius: '10px',
+                    fontWeight: 700,
+                    fontSize: '0.92rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                  }}
+                >
+                  <span>Browse Tutor Directory</span>
+                  <ArrowRight size={16} />
+                </button>
                 <button
                   onClick={() => navigate('/schools')}
                   style={{

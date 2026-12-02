@@ -514,7 +514,12 @@ urlpatterns = [
 
     # Tutoring Marketplace & Billing
     path('independent/tutors/', independent_views.independent_tutors_directory),
+    path('independent/tutors/<int:teacher_user_id>/inquire/', independent_views.independent_tutor_trial_inquiry),
     path('independent/teacher/profile/', independent_views.independent_teacher_profile),
+    path('independent/exam-criteria/', independent_views.independent_exam_criteria),
+    path('independent/exam-criteria/composite-evaluation/', independent_views.independent_exam_criteria_composite),
+    path('independent/exam-criteria/<int:scale_id>/', independent_views.independent_exam_criteria_detail),
+    path('independent/exam-criteria/<int:scale_id>/set-default/', independent_views.independent_exam_criteria_set_default),
     path('independent/billing/invoices/', independent_views.independent_billing_invoices),
     path('independent/billing/invoices/<int:invoice_id>/record-payment/', independent_views.independent_invoice_record_payment),
 

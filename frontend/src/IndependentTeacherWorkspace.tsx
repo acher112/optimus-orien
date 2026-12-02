@@ -4,9 +4,11 @@ import {
   Award, MessageSquare, DollarSign, Sparkles, Printer, Download,
   Phone, Send, RefreshCw, X, Check, Copy, AlertCircle, FileText,
   SlidersHorizontal, ChevronRight, UserCheck, ShieldAlert, ArrowLeft,
-  Wifi, WifiOff, Star, HelpCircle, Palette, ClipboardList, FolderOpen, Megaphone, Grid, FolderKanban
+  Wifi, WifiOff, Star, HelpCircle, Palette, ClipboardList, FolderOpen, Megaphone, Grid, FolderKanban,
+  Trash2, Globe, ExternalLink
 } from 'lucide-react';
 import { request, type User } from './api';
+import GradingScalePage from './GradingScalePage';
 import {
   HomeworkSubmissionsModal,
   HomeworkHubView,
@@ -39,7 +41,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   // Main view state
   const [view, setView] = useState<
     'classrooms' | 'classroom_detail' | 'homework_hub' | 'test_scheduler' |
-    'meetings' | 'resources' | 'announcements' | 'tutor_profile' | 'billing'
+    'meetings' | 'resources' | 'announcements' | 'tutor_profile' | 'billing' | 'exam_criteria'
   >('classrooms');
   const [classrooms, setClassrooms] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -463,6 +465,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
             { id: 'meetings', label: 'Parent Meetings', icon: Users },
             { id: 'resources', label: 'Resource Library', icon: FolderOpen },
             { id: 'announcements', label: 'Announcements', icon: Megaphone },
+            { id: 'exam_criteria', label: 'Set Exam Criteria', icon: SlidersHorizontal },
           ].map(item => {
             const Icon = item.icon;
             const active = view === item.id;
@@ -603,9 +606,9 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   }
 
   // --------------------------------------------------------------------------
-  // RENDER: TEACHER PRO WORKSPACE HUBS (HOMEWORK / TESTS / MEETINGS / RESOURCES / NOTICES)
+  // RENDER: TEACHER PRO WORKSPACE HUBS (HOMEWORK / TESTS / MEETINGS / RESOURCES / NOTICES / EXAM CRITERIA)
   // --------------------------------------------------------------------------
-  if (['homework_hub', 'test_scheduler', 'meetings', 'resources', 'announcements'].includes(view)) {
+  if (['homework_hub', 'test_scheduler', 'meetings', 'resources', 'announcements', 'exam_criteria'].includes(view)) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingBottom: 40 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -623,6 +626,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               { id: 'meetings', label: 'Parent Meetings', icon: Users },
               { id: 'resources', label: 'Resource Library', icon: FolderOpen },
               { id: 'announcements', label: 'Announcements', icon: Megaphone },
+              { id: 'exam_criteria', label: 'Set Exam Criteria', icon: SlidersHorizontal },
             ].map(item => {
               const Icon = item.icon;
               const active = view === item.id;
@@ -657,6 +661,15 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
         {view === 'meetings' && <ParentMeetingManagerView classrooms={classrooms} notify={notify} />}
         {view === 'resources' && <ResourceLibraryView classrooms={classrooms} notify={notify} />}
         {view === 'announcements' && <AnnouncementsNoticeboardView classrooms={classrooms} notify={notify} />}
+        {view === 'exam_criteria' && (
+          <GradingScalePage
+            user={user}
+            notify={notify}
+            activeCampusId={null}
+            campuses={[]}
+            onNavigate={onNavigate}
+          />
+        )}
       </div>
     );
   }
@@ -858,6 +871,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
             { id: 'meetings', label: 'Parent Meetings', icon: Users },
             { id: 'resources', label: 'Resource Library', icon: FolderOpen },
             { id: 'announcements', label: 'Announcements', icon: Megaphone },
+            { id: 'exam_criteria', label: 'Set Exam Criteria', icon: SlidersHorizontal },
           ].map(hub => {
             const Icon = hub.icon;
             return (
@@ -1273,6 +1287,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
             assessments={assessmentsList}
             homeworks={homeworkList}
             onOpenTab={(t) => setClassTab(t as any)}
+            onOpenView={(v) => setView(v as any)}
           />
         )}
 
@@ -1637,6 +1652,32 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                 />
               </div>
 
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>Qualification / Degree</label>
+                  <input
+                    type="text"
+                    value={tutorProfile.qualification || ''}
+                    onChange={e => setTutorProfile({ ...tutorProfile, qualification: e.target.value })}
+                    placeholder="e.g. M.Sc. Physics / B.Ed."
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '9px 12px', fontSize: 13 }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>Subjects Offered (comma-separated)</label>
+                  <input
+                    type="text"
+                    value={Array.isArray(tutorProfile.subjects_offered) ? tutorProfile.subjects_offered.join(', ') : (tutorProfile.subjects_offered || '')}
+                    onChange={e => setTutorProfile({
+                      ...tutorProfile,
+                      subjects_offered: e.target.value.split(',').map(s => s.trim()).filter(Boolean)
+                    })}
+                    placeholder="e.g. Physics, Mathematics, Chemistry"
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '9px 12px', fontSize: 13 }}
+                  />
+                </div>
+              </div>
+
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>Monthly Rate ({tutorProfile.currency || 'USD'})</label>
@@ -1686,17 +1727,31 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               </div>
 
               <div style={{ background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0', marginTop: 10 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
-                  <input
-                    type="checkbox"
-                    checked={tutorProfile.is_publicly_discoverable || false}
-                    onChange={e => setTutorProfile({ ...tutorProfile, is_publicly_discoverable: e.target.checked })}
-                  />
-                  <span>Make My Profile Publicly Discoverable on the Tutor Directory</span>
-                </label>
-                <p style={{ margin: '4px 0 0 24px', fontSize: 12, color: '#64748b' }}>
-                  When enabled, parents and students can browse your profile and submit trial booking inquiries.
-                </p>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
+                  <div style={{ flex: 1, minWidth: 220 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
+                      <input
+                        type="checkbox"
+                        checked={tutorProfile.is_publicly_discoverable || false}
+                        onChange={e => setTutorProfile({ ...tutorProfile, is_publicly_discoverable: e.target.checked })}
+                      />
+                      <span>Make My Profile Publicly Discoverable on the Tutor Directory</span>
+                    </label>
+                    <p style={{ margin: '4px 0 0 24px', fontSize: 12, color: '#64748b' }}>
+                      When enabled, parents and students can browse your profile and submit trial booking inquiries.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.history.pushState(null, '', '/tutors');
+                      window.dispatchEvent(new PopStateEvent('popstate'));
+                    }}
+                    style={{ background: '#ffffff', border: '1px solid #cbd5e1', color: 'var(--brand-primary, #06b6d4)', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Globe size={14} /> Open Tutor Directory <ExternalLink size={12} />
+                  </button>
+                </div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
@@ -1853,15 +1908,38 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
 // HELPER MODALS
 // ============================================================================
 
+interface ScheduleRow {
+  day: string;
+  start: string;
+  end: string;
+  mode: string;
+}
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function formatScheduleTable(rows: ScheduleRow[]): string {
+  return rows
+    .filter(r => r.day && r.start && r.end)
+    .map(r => `${r.day} ${r.start}–${r.end}${r.mode ? ` (${r.mode})` : ''}`)
+    .join(' | ');
+}
+
 const CreateClassroomModal: React.FC<{ onClose: () => void; onSuccess: () => void; notify: (msg: string) => void }> = ({ onClose, onSuccess, notify }) => {
   const [name, setName] = useState('');
   const [subject, setSubject] = useState('');
   const [grade, setGrade] = useState('');
   const [curriculum, setCurriculum] = useState('IGCSE / Cambridge');
-  const [schedule, setSchedule] = useState('');
+  const [scheduleRows, setScheduleRows] = useState<ScheduleRow[]>([
+    { day: 'Mon', start: '16:30', end: '18:00', mode: 'Online' },
+    { day: 'Wed', start: '16:30', end: '18:00', mode: 'Online' },
+  ]);
   const [capacity, setCapacity] = useState(30);
-  const [color, setColor] = useState('#4f46e5');
+  const [color, setColor] = useState('#06b6d4');
   const [submitting, setSubmitting] = useState(false);
+
+  const updateRow = (idx: number, field: keyof ScheduleRow, val: string) => {
+    setScheduleRows(prev => prev.map((r, i) => (i === idx ? { ...r, [field]: val } : r)));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1869,6 +1947,7 @@ const CreateClassroomModal: React.FC<{ onClose: () => void; onSuccess: () => voi
       notify('Classroom name and subject are required.');
       return;
     }
+    const schedule = formatScheduleTable(scheduleRows).slice(0, 200);
     try {
       setSubmitting(true);
       await request('independent/classrooms/', {
@@ -1886,7 +1965,7 @@ const CreateClassroomModal: React.FC<{ onClose: () => void; onSuccess: () => voi
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 500, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 620, maxHeight: '92vh', overflowY: 'auto', padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>Create Independent Classroom</h3>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
@@ -1909,9 +1988,107 @@ const CreateClassroomModal: React.FC<{ onClose: () => void; onSuccess: () => voi
             </div>
           </div>
 
+          {/* Structured Professional Timetable Schedule Table */}
           <div>
-            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Schedule</label>
-            <input type="text" value={schedule} onChange={e => setSchedule(e.target.value)} placeholder="e.g. Mon, Wed 4:30 PM - 6:00 PM" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>Weekly Class Schedule Table</label>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => setScheduleRows([
+                    { day: 'Mon', start: '16:30', end: '18:00', mode: 'Online' },
+                    { day: 'Wed', start: '16:30', end: '18:00', mode: 'Online' },
+                    { day: 'Fri', start: '16:30', end: '18:00', mode: 'Online' },
+                  ])}
+                  style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: 6, padding: '3px 8px', fontSize: 11, fontWeight: 700, cursor: 'pointer', color: '#334155' }}
+                >
+                  Mon/Wed/Fri
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScheduleRows([
+                    { day: 'Tue', start: '17:00', end: '18:30', mode: 'Online' },
+                    { day: 'Thu', start: '17:00', end: '18:30', mode: 'Online' },
+                  ])}
+                  style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: 6, padding: '3px 8px', fontSize: 11, fontWeight: 700, cursor: 'pointer', color: '#334155' }}
+                >
+                  Tue/Thu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScheduleRows(prev => [...prev, { day: 'Fri', start: '16:30', end: '18:00', mode: 'Online' }])}
+                  style={{ background: 'var(--brand-primary-light, #ecfeff)', border: '1px solid var(--brand-primary-border, #a5f3fc)', borderRadius: 6, padding: '3px 9px', fontSize: 11, fontWeight: 800, cursor: 'pointer', color: 'var(--brand-primary, #0891b2)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                >
+                  <Plus size={12} /> Add Slot
+                </button>
+              </div>
+            </div>
+
+            <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 10 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase' }}>
+                    <th style={{ padding: '7px 8px' }}>Day</th>
+                    <th style={{ padding: '7px 8px' }}>Start</th>
+                    <th style={{ padding: '7px 8px' }}>End</th>
+                    <th style={{ padding: '7px 8px' }}>Mode / Room</th>
+                    <th style={{ padding: '7px 6px', width: 32 }} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {scheduleRows.map((row, idx) => (
+                    <tr key={idx} style={{ borderBottom: idx < scheduleRows.length - 1 ? '1px solid #f1f5f9' : 'none' }}>
+                      <td style={{ padding: '6px 6px' }}>
+                        <select
+                          value={row.day}
+                          onChange={e => updateRow(idx, 'day', e.target.value)}
+                          style={{ border: '1px solid #cbd5e1', borderRadius: 6, padding: '5px 6px', fontSize: 12, fontWeight: 700, background: '#ffffff' }}
+                        >
+                          {WEEKDAYS.map(d => <option key={d} value={d}>{d}</option>)}
+                        </select>
+                      </td>
+                      <td style={{ padding: '6px 6px' }}>
+                        <input
+                          type="time"
+                          value={row.start}
+                          onChange={e => updateRow(idx, 'start', e.target.value)}
+                          style={{ border: '1px solid #cbd5e1', borderRadius: 6, padding: '4px 6px', fontSize: 12 }}
+                        />
+                      </td>
+                      <td style={{ padding: '6px 6px' }}>
+                        <input
+                          type="time"
+                          value={row.end}
+                          onChange={e => updateRow(idx, 'end', e.target.value)}
+                          style={{ border: '1px solid #cbd5e1', borderRadius: 6, padding: '4px 6px', fontSize: 12 }}
+                        />
+                      </td>
+                      <td style={{ padding: '6px 6px' }}>
+                        <input
+                          type="text"
+                          value={row.mode}
+                          onChange={e => updateRow(idx, 'mode', e.target.value)}
+                          placeholder="Online / Room"
+                          style={{ width: '100%', minWidth: 80, border: '1px solid #cbd5e1', borderRadius: 6, padding: '5px 7px', fontSize: 12 }}
+                        />
+                      </td>
+                      <td style={{ padding: '6px 4px', textAlign: 'center' }}>
+                        {scheduleRows.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setScheduleRows(prev => prev.filter((_, i) => i !== idx))}
+                            style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: 2 }}
+                            title="Remove row"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
