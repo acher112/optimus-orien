@@ -221,10 +221,13 @@ export function applyTheme(mode: ThemeMode, colorInput?: string, overrides?: The
   const activeContrastText = activeLum > 0.62 ? '#1e2433' : '#ffffff';
   const activeBadgeBg = activeLum > 0.62 ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255, 255, 255, 0.20)';
   const activeBadgeBorder = activeLum > 0.62 ? 'rgba(15, 23, 42, 0.25)' : 'rgba(255, 255, 255, 0.50)';
+  const activeBorder = activeLum > 0.85
+    ? 'rgba(15, 23, 42, 0.16)'
+    : `rgba(${activeRgb.r}, ${activeRgb.g}, ${activeRgb.b}, 0.55)`;
 
   root.style.setProperty('--sidebar-active-bg', effectiveActiveHex);
   root.style.setProperty('--sidebar-active-text', activeContrastText);
-  root.style.setProperty('--sidebar-active-border', `rgba(${activeRgb.r}, ${activeRgb.g}, ${activeRgb.b}, 0.55)`);
+  root.style.setProperty('--sidebar-active-border', activeBorder);
   root.style.setProperty('--sidebar-active-badge-bg', activeBadgeBg);
   root.style.setProperty('--sidebar-active-badge-border', activeBadgeBorder);
 

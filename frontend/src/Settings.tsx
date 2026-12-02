@@ -515,7 +515,7 @@ export default function Settings({ user, onUserUpdated, notify, initialTab = 'pr
           />
         </div>
       ) : (
-        <div className="settings-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))' }}>
+        <div className="settings-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))' }}>
         {/* Appearance & Themes Section */}
         <section className="panel setting-card" style={{ gridColumn: '1 / -1' }}>
           <div className="setting-icon">
@@ -791,7 +791,7 @@ export default function Settings({ user, onUserUpdated, notify, initialTab = 'pr
                 )}
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 14 }}>
                 <GranularColorPicker
                   label="Portal Text Color"
                   description="Main headings, card titles, table text, and sidebar labels"

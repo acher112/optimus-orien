@@ -313,7 +313,7 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
 
       {/* IMAGE 1 ATMOSPHERIC SUITE: AI INSIGHT + MASTERY HEAT MAP + CLASS PERFORMANCE BAR + GROWTH TRAJECTORY */}
       <div style={{ background: 'linear-gradient(135deg, #f0f6ff 0%, #eef2ff 100%)', borderRadius: 20, padding: 18, border: '1px solid #dbeafe', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(210px, 0.8fr) minmax(330px, 1.8fr) minmax(250px, 1.2fr)', gap: 16, alignItems: 'stretch' }}>
+        <div className="ind-analytics-suite-grid">
           {/* Smart Insight */}
           <div style={{ background: '#ffffff', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 10, boxShadow: '0 6px 18px rgba(37, 99, 235, 0.06)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -830,7 +830,7 @@ export const ClassProgressMatrixView: React.FC<{
           </div>
         ) : viewMode === 'modules' ? (
           /* AMIRA SKILLS STATUS MATRIX (Image 7) */
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 230px) 1fr', gap: 18, alignItems: 'start' }}>
+          <div className="ind-modules-split-grid">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <button
                 onClick={() => setSelectedModuleTopic('all')}
@@ -980,7 +980,7 @@ export const ClassProgressMatrixView: React.FC<{
 
       {/* IMAGE 15: ASSESSMENT BAR DISTRIBUTION + MIN / AVG / MAX HEATMAP MATRIX */}
       {topics.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1.4fr) minmax(240px, 1fr)', gap: 16 }}>
+        <div className="ind-assessment-split-grid">
           <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 18 }}>
             <h4 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 800, color: '#0f172a' }}>Achievement by Assessment</h4>
             <div style={{ height: 200 }}>
