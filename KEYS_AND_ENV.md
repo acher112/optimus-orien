@@ -50,17 +50,21 @@ All commercial parameters are configured dynamically in the database via `Platfo
 
 ---
 
-## 5. Card Payment Provider & Webhook Settings (Sandbox First)
+## 5. Paddle Billing v2 Payment Gateway & Webhook Settings (Sandbox First)
 
-The platform supports pluggable payment providers (`FakeProvider` for automated testing and CI; `PaddleProvider` for live/sandbox Merchant of Record card processing).
-Card credentials (numbers, CVV, expiry) **never touch frontend state, backend, database or logs**.
+The platform uses **Paddle Billing (v2)** as the primary payment gateway and Merchant of Record (`PaddleProvider`), with `FakeProvider` available for offline automated unit testing.
+Card and wallet credentials (card numbers, CVV, expiry, PayPal/Apple Pay tokens) **never touch frontend application state, backend code, database, or logs** — all payment entry happens inside Paddle's hosted checkout or Paddle.js v2 PCI-DSS Level 1 overlay.
 
 | Variable Name | Required? | Default / Example | Purpose / Description |
 | :--- | :--- | :--- | :--- |
-| `PAYMENT_PROVIDER` | Optional | `fake` (default) / `paddle` | Controls which payment adapter processes hosted checkout requests. |
-| `PADDLE_API_KEY` | Optional | `paddlev2_sandbox_...` | Paddle Billing v2 API key for creating transactions and adjustments. Leave empty in `fake` mode. |
-| `PADDLE_WEBHOOK_SECRET` | Optional | `pdl_ntf_set_...` | Secret key used to verify incoming `Paddle-Signature` HMAC-SHA256 headers. |
-| `PADDLE_SANDBOX` | Optional | `true` | When `true`, targets `https://sandbox-api.paddle.com`. Must be explicitly set to `false` for live production. |
-| `PADDLE_CLIENT_TOKEN` | Optional | `test_...` | Client-side overlay token for Paddle.js in frontend checkout overlay (Stage 2/3). |
-| `FRONTEND_BASE_URL` | Optional | `http://localhost:5173` | Base URL used to construct checkout completion and cancellation return redirects. |
+| `PAYMENT_PROVIDER` | Yes | `paddle` | Active payment gateway adapter (`paddle` or `fake`). |
+| `PADDLE_API_KEY` | Yes (for Paddle) | `pdl_sdbx_apikey_...` | Secret Bearer API key from Paddle Dashboard (`Developer Tools > Authentication`). Never expose to frontend JS. |
+| `PADDLE_WEBHOOK_SECRET` | Yes (for webhooks) | `pdl_ntfset_...` | Notification endpoint signing secret (`Developer Tools > Notifications`) used to verify `Paddle-Signature` (`ts=...;h1=...` HMAC-SHA256) with replay protection. |
+| `PADDLE_SANDBOX` | Yes | `true` | `true` targets `https://sandbox-api.paddle.com` and initializes `Paddle.Environment.set('sandbox')`; set `false` only after live account approval to use `https://api.paddle.com`. |
+| `PADDLE_CLIENT_TOKEN` | Optional (Recommended) | `test_...` / `live_...` | Public client-side token for Paddle.js v2 overlay checkout. When omitted, checkout automatically falls back to Paddle's hosted `checkout.url` redirect. |
+| `PADDLE_ALLOWED_CURRENCIES` | Optional | `USD` | Comma-separated billing currencies permitted by server checkout creation. |
+| `PADDLE_VERIFY_WEBHOOK_WITH_API` | Optional | `true` | Cross-verifies `transaction.completed` / `transaction.paid` webhooks against `GET /transactions/{id}` before activating the subscription. |
+| `PADDLE_PRODUCT_ID_STANDARD` | Optional | `pro_...` | Optional catalog product ID for the Standard Plan (if empty, inline `tax_category: "saas"` product is sent automatically). |
+| `PADDLE_PRODUCT_ID_PREMIUM` | Optional | `pro_...` | Optional catalog product ID for the Premium Plan (if empty, inline `tax_category: "saas"` product is sent automatically). |
+| `FRONTEND_BASE_URL` | Yes | `http://localhost:5173` | Public frontend base URL used to build `/billing/success` and `/billing/cancel` return URLs. |
 

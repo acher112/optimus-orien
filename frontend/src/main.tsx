@@ -24,6 +24,7 @@ import { AVATAR_PRESETS, DEFAULT_AVATAR_URI, getEffectiveAvatar } from './avatar
 import { Avatar } from './components/Avatar';
 import { AvatarPicker } from './components/AvatarPicker';
 import PlanAndBilling from './PlanAndBilling';
+import PaymentResultPage from './PaymentResultPage';
 import FeatureLockedScreen from './FeatureLockedScreen';
 import RegistrationPlanSelection from './RegistrationPlanSelection';
 import PublicHome from './PublicHome';
@@ -266,12 +267,6 @@ const NAV_GROUPS = [
 const NAV_ITEM_TIERS: Record<string, 'free' | 'standard' | 'premium'> = {
   // Free tier
   'Overview': 'free',
-  'Communication': 'free',
-  'Leaderboard': 'free',
-  'Community': 'free',
-  'Inbox': 'free',
-  'Online Assessments & Quiz Competitions': 'free',
-  'Achievements': 'free',
   'Campuses': 'free',
   'Campus setup': 'free',
   'Academic years': 'free',
@@ -296,9 +291,15 @@ const NAV_ITEM_TIERS: Record<string, 'free' | 'standard' | 'premium'> = {
   'My Subjects': 'free',
   'My Dashboard': 'free',
   'Results & Progress': 'free',
-  'Discussion': 'free',
 
   // Standard tier additions
+  'Communication': 'standard',
+  'Leaderboard': 'standard',
+  'Community': 'standard',
+  'Inbox': 'standard',
+  'Discussion': 'standard',
+  'Online Assessments & Quiz Competitions': 'standard',
+  'Achievements': 'standard',
   'Homework': 'standard',
   'Grading Scale': 'standard',
   'Examinations': 'standard',
@@ -371,7 +372,13 @@ const NAV_ITEM_FEATURE_KEYS: Record<string, string> = {
   'Fees': 'student_fees',
   'Student Fees': 'student_fees',
   'Data import': 'data_import',
-  'Communication': 'communication_limited',
+  'Communication': 'communication_network',
+  'Leaderboard': 'leaderboard',
+  'Community': 'community',
+  'Inbox': 'inbox_chat',
+  'Discussion': 'qa_discussions',
+  'Online Assessments & Quiz Competitions': 'online_assessments',
+  'Achievements': 'achievements_badges',
   'Staff Salaries': 'staff_salaries',
   'Finance': 'finance',
   'Reports': 'reports_standard',
@@ -406,7 +413,7 @@ const NAV_ITEM_FEATURE_KEYS: Record<string, string> = {
 };
 
 // Global toggle to hide plan selection & payment methods from the UI while keeping underlying packages intact
-const HIDE_PAYMENT_AND_PLANS = true;
+const HIDE_PAYMENT_AND_PLANS = false;
 
 const initials = (name: string) => name.split(/\s+/).map(s => s[0]).join('').slice(0, 2).toUpperCase();
 const fmt = (n: number | null | undefined, suffix = '%') => n === null || n === undefined ? '—' : `${n}${suffix}`;
@@ -856,7 +863,11 @@ function App() {
       const p = window.location.pathname.toLowerCase();
       setCurrentPathname(window.location.pathname);
       setCurrentSearch(window.location.search);
-      if (p.includes('leaderboard')) setPage('Leaderboard');
+      if (p.includes('billing/success')) setPage('PaymentSuccess');
+      else if (p.includes('billing/failed')) setPage('PaymentFailed');
+      else if (p.includes('billing/cancel')) setPage('PaymentCancelled');
+      else if (p.includes('billing')) setPage('Plan & Billing');
+      else if (p.includes('leaderboard')) setPage('Leaderboard');
       else if (p.includes('community')) setPage('Community');
       else if (p.includes('inbox') || p.includes('messages')) setPage('Inbox');
       else if (p.includes('discussion') || p.includes('qa')) setPage('Discussion');
@@ -933,6 +944,10 @@ function App() {
     try {
       if (typeof window !== 'undefined') {
         const p = window.location.pathname.toLowerCase();
+        if (p.includes('billing/success')) return 'PaymentSuccess';
+        if (p.includes('billing/failed')) return 'PaymentFailed';
+        if (p.includes('billing/cancel')) return 'PaymentCancelled';
+        if (p.includes('billing')) return 'Plan & Billing';
         if (p.includes('leaderboard')) return 'Leaderboard';
         if (p.includes('community')) return 'Community';
         if (p.includes('inbox') || p.includes('messages')) return 'Inbox';
@@ -954,22 +969,6 @@ function App() {
     return 'Overview';
   });
   const [inboxUnreadCount, setInboxUnreadCount] = useState<number>(0);
-
-  useEffect(() => {
-    if (!user) return;
-    const updateInboxUnread = () => {
-      communicationApi.getInboxUnreadCount()
-        .then(res => setInboxUnreadCount(res.unread_count || 0))
-        .catch(() => {});
-    };
-    updateInboxUnread();
-    const interval = setInterval(updateInboxUnread, 12000);
-    window.addEventListener('optimus:refresh-inbox-unread', updateInboxUnread);
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener('optimus:refresh-inbox-unread', updateInboxUnread);
-    };
-  }, [user]);
 
   const [dash, setDash] = useState<Dashboard | null>(null);
   const [records, setRecords] = useState<Resource[]>([]);
@@ -1084,6 +1083,8 @@ function App() {
     }
   }, [user, fetchSubscription]);
 
+  const [billingFocusPlan, setBillingFocusPlan] = useState<'all' | 'premium'>('all');
+
   const orgPlan = useMemo<'free' | 'standard' | 'premium' | 'custom'>(() => {
     if (HIDE_PAYMENT_AND_PLANS) return 'custom';
     if (user?.role === 'platform_admin' && !user?.school && !activeCampusId) return 'custom';
@@ -1109,6 +1110,26 @@ function App() {
   }, [user, entitlements, subscription, activeCampusId]);
   const isFreePlan = HIDE_PAYMENT_AND_PLANS ? false : (orgPlan === 'free');
 
+  useEffect(() => {
+    if (!user) return;
+    if (!user.is_independent && orgPlan === 'free' && !(user.role === 'platform_admin' && !user.school && !activeCampusId)) {
+      setInboxUnreadCount(0);
+      return;
+    }
+    const updateInboxUnread = () => {
+      communicationApi.getInboxUnreadCount()
+        .then(res => setInboxUnreadCount(res.unread_count || 0))
+        .catch(() => {});
+    };
+    updateInboxUnread();
+    const interval = setInterval(updateInboxUnread, 12000);
+    window.addEventListener('optimus:refresh-inbox-unread', updateInboxUnread);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('optimus:refresh-inbox-unread', updateInboxUnread);
+    };
+  }, [user, orgPlan, activeCampusId]);
+
   const isFeatureUnlocked = useCallback((key: string) => {
     // When plans/payments are hidden, all features remain unlocked without paywall gates
     if (HIDE_PAYMENT_AND_PLANS) {
@@ -1129,7 +1150,7 @@ function App() {
     const premiumOnlyKeys = [
       'finance_dashboard', 'salary_exports', 'academic_quality_index', 'aqi', 'aqi_history',
       'psychological_evaluation', 'psych_eval', 'students_at_risk', 'interventions', 'early_intervention',
-      'communication_full', 'audit_log', 'audit_log_viewer',
+      'audit_log', 'audit_log_viewer',
       'permissions_custom_roles', 'reports_drilldown_exports'
     ];
 
@@ -1321,8 +1342,11 @@ function App() {
 
   useEffect(() => {
     const handleNav = (e: Event) => {
-      const ce = e as CustomEvent<{ page?: string }>;
+      const ce = e as CustomEvent<{ page?: string; focusPlan?: string }>;
       if (ce.detail?.page) {
+        if (ce.detail.page === 'Plan & Billing') {
+          setBillingFocusPlan(ce.detail.focusPlan === 'premium' ? 'premium' : 'all');
+        }
         setPage(ce.detail.page);
         scrollToPageTop();
       }
@@ -1574,6 +1598,9 @@ function App() {
   const switchPage = (p: string, initialFilters?: Record<string, any>) => {
     let target = p;
     if (target === 'Fees' || target === 'Student Fees') target = 'Student fees';
+    if (target === 'Plan & Billing') {
+      setBillingFocusPlan(initialFilters?.focusPlan === 'premium' ? 'premium' : 'all');
+    }
     setPage(target);
     setSearch('');
     setFilter('All');
@@ -3029,7 +3056,7 @@ function App() {
         )}
 
         <div className="sidebar-bottom">
-          {!HIDE_PAYMENT_AND_PLANS && ['organisation_admin', 'school_admin', 'principal'].includes(user.role) && (
+          {['organisation_admin', 'school_admin', 'principal', 'owner'].includes(user.role) && (
             <div className="sidebar-upgrade-wrap">
               <button
                 type="button"
@@ -3038,16 +3065,16 @@ function App() {
                 title="View Plans & Billing"
               >
                 <div className="upgrade-btn-icon-wrap">
-                  <Sparkles size={17} />
+                  <CreditCard size={17} />
                 </div>
                 <div className="upgrade-btn-text">
-                  <strong>Upgrade Plans</strong>
+                  <strong>Plans &amp; Billing</strong>
                   <small>
                     {orgPlan === 'premium' || orgPlan === 'custom'
-                      ? 'Premium Active'
+                      ? 'Paddle · Cards, Apple Pay, PayPal'
                       : orgPlan === 'standard'
-                        ? 'Standard Active'
-                        : 'Choose Plan'}
+                        ? 'Standard · Pay with Paddle'
+                        : 'Pay with Paddle'}
                   </small>
                 </div>
                 <ArrowRight size={15} className="upgrade-btn-arrow" />
@@ -4339,7 +4366,7 @@ function App() {
                 featureName="Security Audit Log Viewer"
                 description="Tamper-evident system audit log, administrative change history, and security compliance exports."
                 requiredPlan="Premium"
-                onUpgrade={() => switchPage('Plan & Billing')}
+                onUpgrade={() => switchPage('Plan & Billing', { focusPlan: 'premium' })}
               />
             ) : (
               <AuditLogView notify={notify} />
@@ -4374,7 +4401,7 @@ function App() {
                 activeCampusId={activeCampusId}
                 campuses={campuses}
                 isPremiumUnlocked={isFeatureUnlocked('finance_dashboard')}
-                onUpgrade={() => switchPage('Plan & Billing')}
+                onUpgrade={() => switchPage('Plan & Billing', { focusPlan: 'premium' })}
               />
             )
           )}
@@ -4383,6 +4410,25 @@ function App() {
               user={user}
               activeCampusId={activeCampusId}
               notify={notify}
+              focusPlan={billingFocusPlan}
+              onShowAllPlans={() => setBillingFocusPlan('all')}
+              onPlanChanged={() => {
+                load();
+                fetchSubscription();
+              }}
+            />
+          )}
+          {(page === 'PaymentSuccess' || page === 'PaymentFailed' || page === 'PaymentCancelled') && (
+            <PaymentResultPage
+              mode={page === 'PaymentSuccess' ? 'success' : page === 'PaymentCancelled' ? 'cancel' : 'failed'}
+              onGoToBilling={() => {
+                try { window.history.pushState(null, '', '/app/billing'); } catch {}
+                switchPage('Plan & Billing');
+              }}
+              onGoToDashboard={() => {
+                try { window.history.pushState(null, '', '/app'); } catch {}
+                switchPage('Overview');
+              }}
               onPlanChanged={() => {
                 load();
                 fetchSubscription();
@@ -4453,7 +4499,7 @@ function App() {
                 notify={notify}
                 plan={orgPlan}
                 isPremiumUnlocked={isFeatureUnlocked('salary_exports')}
-                onUpgrade={() => switchPage('Plan & Billing')}
+                onUpgrade={() => switchPage('Plan & Billing', { focusPlan: isFreePlan ? 'all' : 'premium' })}
                 activeCampusId={activeCampusId}
                 campuses={campuses}
               />
@@ -4511,7 +4557,7 @@ function App() {
                 featureName="Academic Quality Index (AQI)"
                 description="Multi-factor academic scoring, longitudinal term tracking, teacher effectiveness ratings, and predictive interventions."
                 requiredPlan="Premium"
-                onUpgrade={() => switchPage('Plan & Billing')}
+                onUpgrade={() => switchPage('Plan & Billing', { focusPlan: 'premium' })}
               />
             ) : (
               <ErrorBoundary fallbackTitle="Academic Quality Index">
@@ -4563,20 +4609,29 @@ function App() {
           )}
           {page === 'My performance' && <MyPerformance />}
           {page === 'Communication' && (
-            <Communication
-              user={user}
-              notify={notify}
-              activeCampusId={activeCampusId}
-              campuses={campuses}
-              onSelectCampus={(newId) => {
-                setActiveCampusId(newId);
-                if (newId) {
-                  localStorage.setItem('optimus_active_campus_id', String(newId));
-                } else {
-                  localStorage.removeItem('optimus_active_campus_id');
-                }
-              }}
-            />
+            (!user.is_independent && !isFeatureUnlocked('communication_network')) ? (
+              <FeatureLockedScreen
+                featureName="Communication & Networking Suite"
+                description="Institutional community directory, verified leaderboards, direct chat, Q&A forums, online quizzes, and achievements."
+                requiredPlan="Standard"
+                onUpgrade={() => switchPage('Plan & Billing')}
+              />
+            ) : (
+              <Communication
+                user={user}
+                notify={notify}
+                activeCampusId={activeCampusId}
+                campuses={campuses}
+                onSelectCampus={(newId) => {
+                  setActiveCampusId(newId);
+                  if (newId) {
+                    localStorage.setItem('optimus_active_campus_id', String(newId));
+                  } else {
+                    localStorage.removeItem('optimus_active_campus_id');
+                  }
+                }}
+              />
+            )
           )}
           {page === 'Announcements' && <Announcements user={user} notify={notify} />}
           {(page === 'Settings' || page === 'Theme & Colors') && (
@@ -4594,7 +4649,7 @@ function App() {
                 featureName="Psychological Evaluation & Development Profile"
                 description="Clinical evaluation templates, psychological dimension scoring, behavioural milestones, and developmental observation logs."
                 requiredPlan="Premium"
-                onUpgrade={() => switchPage('Plan & Billing')}
+                onUpgrade={() => switchPage('Plan & Billing', { focusPlan: 'premium' })}
               />
             ) : (
               <ErrorBoundary fallbackTitle="Psychological Evaluation">
@@ -4614,7 +4669,7 @@ function App() {
                 featureName="Early Intervention & Support Cases"
                 description="Student risk indicators, multi-tier intervention plans, case notes, and remediation tracking."
                 requiredPlan="Premium"
-                onUpgrade={() => switchPage('Plan & Billing')}
+                onUpgrade={() => switchPage('Plan & Billing', { focusPlan: 'premium' })}
               />
             ) : (
               <StudentsAtRisk user={user} notify={notify} initialTab={page} onNavigate={switchPage} activeCampusId={activeCampusId} campuses={campuses} />
@@ -4638,7 +4693,7 @@ function App() {
                 featureName="Teacher Performance & Instructional Insights"
                 description="Evidence-based instructional analytics, class benchmark tracking, value-added intake growth, and supportive intervention plans."
                 requiredPlan="Premium"
-                onUpgrade={() => switchPage('Plan & Billing')}
+                onUpgrade={() => switchPage('Plan & Billing', { focusPlan: 'premium' })}
               />
             ) : (
               <ErrorBoundary fallbackTitle="Teacher Performance">
@@ -4658,50 +4713,104 @@ function App() {
             )
           )}
           {page === 'Leaderboard' && (
-            <ErrorBoundary fallbackTitle="Leaderboard">
-              <LeaderboardView notify={notify} />
-            </ErrorBoundary>
+            (!user.is_independent && !isFeatureUnlocked('leaderboard')) ? (
+              <FeatureLockedScreen
+                featureName="Institutional & Global Leaderboards"
+                description="Verified academic, campus, principal, teacher, and student achievement leaderboards."
+                requiredPlan="Standard"
+                onUpgrade={() => switchPage('Plan & Billing')}
+              />
+            ) : (
+              <ErrorBoundary fallbackTitle="Leaderboard">
+                <LeaderboardView notify={notify} />
+              </ErrorBoundary>
+            )
           )}
           {page === 'Community' && (
-            <ErrorBoundary fallbackTitle="Community">
-              <CommunityView notify={notify} />
-            </ErrorBoundary>
+            (!user.is_independent && !isFeatureUnlocked('community')) ? (
+              <FeatureLockedScreen
+                featureName="Educational Network & Community Directory"
+                description="Connect with verified educators, campuses, principals, and institutional peers across the network."
+                requiredPlan="Standard"
+                onUpgrade={() => switchPage('Plan & Billing')}
+              />
+            ) : (
+              <ErrorBoundary fallbackTitle="Community">
+                <CommunityView notify={notify} />
+              </ErrorBoundary>
+            )
           )}
           {['Inbox', 'Messages'].includes(page) && (
-            <ErrorBoundary fallbackTitle="Inbox & Direct Messaging">
-              <InboxView
-                currentUser={user}
-                notify={notify}
+            (!user.is_independent && !isFeatureUnlocked('inbox_chat')) ? (
+              <FeatureLockedScreen
+                featureName="Inbox & Encrypted Direct Chat"
+                description="Real-time end-to-end encrypted direct messaging across connected campus staff, teachers, parents, and students."
+                requiredPlan="Standard"
+                onUpgrade={() => switchPage('Plan & Billing')}
               />
-            </ErrorBoundary>
+            ) : (
+              <ErrorBoundary fallbackTitle="Inbox & Direct Messaging">
+                <InboxView
+                  currentUser={user}
+                  notify={notify}
+                />
+              </ErrorBoundary>
+            )
           )}
           {['Discussion', 'Discussions', 'Q&A Discussions', 'QA Discussions'].includes(page) && (
-            <ErrorBoundary fallbackTitle="Academic Q&A Discussions">
-              <QADiscussionView
-                currentUser={user}
-                notify={notify}
-                campuses={campuses}
-                activeCampusId={activeCampusId}
+            (!user.is_independent && !isFeatureUnlocked('qa_discussions')) ? (
+              <FeatureLockedScreen
+                featureName="Academic Q&A Discussions"
+                description="Moderated academic Q&A threads, accepted solutions, and cross-campus scholarly discussions."
+                requiredPlan="Standard"
+                onUpgrade={() => switchPage('Plan & Billing')}
               />
-            </ErrorBoundary>
+            ) : (
+              <ErrorBoundary fallbackTitle="Academic Q&A Discussions">
+                <QADiscussionView
+                  currentUser={user}
+                  notify={notify}
+                  campuses={campuses}
+                  activeCampusId={activeCampusId}
+                />
+              </ErrorBoundary>
+            )
           )}
           {['Online Assessments & Quiz Competitions', 'Online Assessments', 'Assessments'].includes(page) && (
-            <ErrorBoundary fallbackTitle="Online Assessments">
-              <OnlineAssessmentsView
-                notify={notify}
-                user={user}
-                activeCampusId={activeCampusId}
-                campuses={campuses}
+            (!user.is_independent && !isFeatureUnlocked('online_assessments')) ? (
+              <FeatureLockedScreen
+                featureName="Online Assessments & Quiz Competitions"
+                description="Host timed online quizzes, campus and global competitions, join-by-code contests, and instant peer standings."
+                requiredPlan="Standard"
+                onUpgrade={() => switchPage('Plan & Billing')}
               />
-            </ErrorBoundary>
+            ) : (
+              <ErrorBoundary fallbackTitle="Online Assessments">
+                <OnlineAssessmentsView
+                  notify={notify}
+                  user={user}
+                  activeCampusId={activeCampusId}
+                  campuses={campuses}
+                />
+              </ErrorBoundary>
+            )
           )}
           {['Achievements', 'Badges', 'Achievements & Badges'].includes(page) && (
-            <ErrorBoundary fallbackTitle="Achievements & Badges">
-              <AchievementsView
-                currentUser={user}
-                notify={notify}
+            (!user.is_independent && !isFeatureUnlocked('achievements_badges')) ? (
+              <FeatureLockedScreen
+                featureName="Achievements, Badges & Recognition"
+                description="Award verified academic merit badges, track student milestones, and showcase institutional honours."
+                requiredPlan="Standard"
+                onUpgrade={() => switchPage('Plan & Billing')}
               />
-            </ErrorBoundary>
+            ) : (
+              <ErrorBoundary fallbackTitle="Achievements & Badges">
+                <AchievementsView
+                  currentUser={user}
+                  notify={notify}
+                />
+              </ErrorBoundary>
+            )
           )}
           {['Independent Classrooms', 'Classrooms & Tutoring', 'My Classrooms'].includes(page) && (
             <IndependentTeacherWorkspace

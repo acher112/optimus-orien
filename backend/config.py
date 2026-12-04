@@ -79,12 +79,20 @@ DEFAULT_AUTO_FIELD='django.db.models.BigAutoField'
 PRIVATE_STORAGE_ROOT=Path(os.getenv('PRIVATE_STORAGE_ROOT',str(BASE_DIR/'private_storage')))
 os.makedirs(PRIVATE_STORAGE_ROOT,exist_ok=True)
 
-# Payment Provider Configuration (Paddle Sandbox first, swappable by configuration)
+# Payment Provider Configuration (Paddle Billing v2 — Merchant of Record, Sandbox First)
 PAYMENT_PROVIDER = os.getenv('PAYMENT_PROVIDER', 'paddle').lower()
 PADDLE_API_KEY = os.getenv('PADDLE_API_KEY', '')
 PADDLE_WEBHOOK_SECRET = os.getenv('PADDLE_WEBHOOK_SECRET', '')
 PADDLE_SANDBOX = os.getenv('PADDLE_SANDBOX', 'true').lower() == 'true'
 PADDLE_CLIENT_TOKEN = os.getenv('PADDLE_CLIENT_TOKEN', '')
+PADDLE_ALLOWED_CURRENCIES = [
+    c.strip().upper()
+    for c in os.getenv('PADDLE_ALLOWED_CURRENCIES', 'USD').split(',')
+    if c.strip()
+]
+PADDLE_VERIFY_WEBHOOK_WITH_API = os.getenv('PADDLE_VERIFY_WEBHOOK_WITH_API', 'true').lower() == 'true'
+PADDLE_PRODUCT_ID_STANDARD = os.getenv('PADDLE_PRODUCT_ID_STANDARD', '')
+PADDLE_PRODUCT_ID_PREMIUM = os.getenv('PADDLE_PRODUCT_ID_PREMIUM', '')
 FRONTEND_BASE_URL = os.getenv('FRONTEND_BASE_URL', 'http://localhost:5173')
 
 LOGGING={'version':1,'disable_existing_loggers':False,'handlers':{'console':{'class':'logging.StreamHandler'}},'loggers':{'django.request':{'handlers':['console'],'level':'WARNING','propagate':False},'core':{'handlers':['console'],'level':'INFO','propagate':False}}}

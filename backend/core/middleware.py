@@ -9,7 +9,7 @@ import logging
 from django.db import connection
 from django.conf import settings
 from django.http import JsonResponse
-from core.services.entitlements import get_effective_subscription_status
+from core.services.entitlements import check_feature_access, get_effective_subscription_status
 
 logger = logging.getLogger('core.performance')
 
@@ -104,6 +104,20 @@ class SubscriptionEntitlementsAndLimitedGuardMiddleware:
             return self.get_response(request)
 
         path = request.path
+
+        # Communication & Networking endpoints are strictly gated to Standard and Premium plans
+        if (
+            path.startswith(('/api/v1/communication/', '/api/v1/network/', '/api/v1/badges/'))
+            and not getattr(user, 'is_independent', False)
+        ):
+            allowed, reason, req_plan = check_feature_access(user.school, 'communication_network')
+            if not allowed:
+                return JsonResponse({
+                    'detail': reason or 'Communication and Network features require an active Standard or Premium plan.',
+                    'code': 'feature_locked',
+                    'feature': 'communication_network',
+                    'required_plan': req_plan or 'standard',
+                }, status=403)
 
         # Always allow data exports (compliance & portability guarantees)
         if 'export' in path.lower() or 'download' in path.lower():

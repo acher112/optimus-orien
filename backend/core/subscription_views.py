@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from django.conf import settings
 from django.db import transaction
+from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -27,6 +28,7 @@ from core.models import (
     PlatformBillingSettings,
     SchoolSubscription,
     SubscriptionOrder,
+    PaymentTransaction,
     SchoolFeatureOverride,
     SubscriptionEvent,
     OrganisationSubscription,
@@ -49,12 +51,15 @@ from core.services.subscriptions import (
     calculate_invoice_estimate,
     create_subscription_order,
     create_card_subscription_order,
+    verify_order_payment,
+    cancel_pending_order,
+    get_order_payment_status,
     process_payment_webhook,
     approve_subscription_order,
     reject_subscription_order,
     schedule_subscription_downgrade,
 )
-from core.services.payments import WebhookSignatureVerificationError
+from core.services.payments import PaymentProviderError, WebhookSignatureVerificationError
 
 logger = logging.getLogger('core.subscription_views')
 
@@ -156,6 +161,14 @@ def public_pricing_view(request):
         'features': features_data,
         'exchange_rate_note_en': settings_obj.exchange_rate_note_en,
         'exchange_rate_note_ur': settings_obj.exchange_rate_note_ur,
+        'payment_gateway': {
+            'provider': getattr(settings, 'PAYMENT_PROVIDER', 'paddle'),
+            'sandbox': getattr(settings, 'PADDLE_SANDBOX', True),
+            'client_token': getattr(settings, 'PADDLE_CLIENT_TOKEN', ''),
+            'supported_currencies': getattr(settings, 'PADDLE_ALLOWED_CURRENCIES', ['USD', 'EUR', 'GBP', 'AUD', 'CAD']),
+            'card_networks': ['Visa', 'Mastercard', 'Amex', 'Apple Pay', 'PayPal'],
+            'merchant_of_record': 'Paddle',
+        },
     })
 
 
@@ -393,7 +406,12 @@ def school_subscription_orders_view(request):
         raise PermissionDenied("User is not associated with an educational institution.")
 
     if request.method == 'GET':
-        orders = SubscriptionOrder.objects.filter(school=school).select_related('plan', 'reviewed_by').order_by('-created_at')
+        orders = (
+            SubscriptionOrder.objects.filter(school=school)
+            .select_related('plan', 'reviewed_by')
+            .prefetch_related('transactions')
+            .order_by('-created_at')
+        )
         now = timezone.now()
         refunds_by_order = {
             r.order_id: r for r in PlanRefundRequest.objects.filter(school=school).order_by('created_at')
@@ -404,6 +422,7 @@ def school_subscription_orders_view(request):
             ref = refunds_by_order.get(o.id)
             is_within_48h = (now - o.created_at).total_seconds() <= 48 * 3600
             can_request_refund = (o.status in ('paid', 'approved')) and is_within_48h and (not ref or ref.status == 'rejected')
+            latest_tx = o.transactions.all().order_by('-created_at').first()
 
             results.append({
                 'id': o.id,
@@ -424,11 +443,30 @@ def school_subscription_orders_view(request):
                 'period_end': o.period_end.isoformat() if o.period_end else None,
                 'card_brand': o.card_brand,
                 'card_last4': o.card_last4,
+                'provider': o.provider,
+                'provider_reference': o.provider_reference,
+                'gateway_response_reference': o.gateway_response_reference,
+                'checkout_url': o.checkout_url if o.status == 'pending' else '',
                 'payment_reference': o.payment_reference,
                 'paid_on': o.paid_on.isoformat() if (o.paid_on and hasattr(o.paid_on, 'isoformat')) else (str(o.paid_on) if o.paid_on else None),
+                'paid_at': o.paid_at.isoformat() if o.paid_at else None,
+                'failure_reason': o.failure_reason,
                 'payment_notes': o.payment_notes,
                 'metadata': o.metadata,
                 'status': o.status,
+                'tax_amount': str(o.tax_amount),
+                'transaction': {
+                    'id': latest_tx.id,
+                    'status': latest_tx.status,
+                    'provider_transaction_id': latest_tx.provider_transaction_id,
+                    'paddle_customer_id': latest_tx.paddle_customer_id,
+                    'tax_amount': str(latest_tx.tax_amount),
+                    'payment_method': latest_tx.payment_method,
+                    'gateway_state': latest_tx.gateway_state,
+                    'gateway_response_reference': latest_tx.gateway_response_reference,
+                    'created_at': latest_tx.created_at.isoformat(),
+                    'completed_at': latest_tx.completed_at.isoformat() if latest_tx.completed_at else None,
+                } if latest_tx else None,
                 'reviewed_at': o.reviewed_at.isoformat() if o.reviewed_at else None,
                 'review_note': o.review_note,
                 'created_at': o.created_at.isoformat(),
@@ -451,7 +489,7 @@ def school_subscription_orders_view(request):
         return Response({'results': results})
 
     # POST: Submit new order
-    if request.user.role not in ('owner', 'organisation_admin', 'school_admin'):
+    if request.user.role not in ('owner', 'organisation_admin', 'school_admin', 'principal'):
         raise PermissionDenied("Only school administrators can submit subscription orders.")
 
     data = request.data or {}
@@ -461,6 +499,7 @@ def school_subscription_orders_view(request):
     currency = (data.get('currency') or 'USD').upper()
     selected_features = data.get('selected_features') or data.get('features')
     custom_student_count = data.get('student_count') or data.get('students')
+    idempotency_key = str(data.get('idempotency_key') or request.headers.get('Idempotency-Key') or '').strip()
 
     payment_reference = data.get('payment_reference') or data.get('reference')
     paid_on = data.get('paid_on') or data.get('payment_date')
@@ -481,7 +520,12 @@ def school_subscription_orders_view(request):
     except (ValueError, TypeError):
         return Response({'detail': 'billing_months must be an integer.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    is_direct_activation = payment_method in ('direct', 'instant', 'activate') or data.get('auto_activate')
+    # Direct instant activation is restricted strictly to platform administrators;
+    # tenant card checkouts must ALWAYS go through gateway session & server-side verification.
+    is_direct_activation = (
+        (payment_method in ('direct', 'instant', 'activate') or bool(data.get('auto_activate')))
+        and _is_platform_admin(request.user)
+    )
     if is_direct_activation:
         try:
             order = create_card_subscription_order(
@@ -495,6 +539,7 @@ def school_subscription_orders_view(request):
                 provider_name='direct',
                 selected_features=selected_features,
                 custom_student_count=custom_student_count,
+                idempotency_key=idempotency_key,
             )
             approve_subscription_order(order, reviewer=request.user, review_note='Direct institutional activation')
         except ValueError as err:
@@ -519,11 +564,11 @@ def school_subscription_orders_view(request):
             }
         }, status=status.HTTP_201_CREATED)
 
-    is_card = (payment_method == 'card') or (payment_method != 'offline' and not payment_reference)
+    is_card = (payment_method in ('card', 'paddle', '')) or (payment_method != 'offline' and not payment_reference)
 
     if is_card:
-        return_url = data.get('return_url') or f"{settings.FRONTEND_BASE_URL}/billing?order_complete=1"
-        cancel_url = data.get('cancel_url') or f"{settings.FRONTEND_BASE_URL}/billing?order_cancelled=1"
+        return_url = str(data.get('return_url') or '').strip()
+        cancel_url = str(data.get('cancel_url') or '').strip()
         provider_name = data.get('provider')
 
         try:
@@ -538,12 +583,15 @@ def school_subscription_orders_view(request):
                 provider_name=provider_name,
                 selected_features=selected_features,
                 custom_student_count=custom_student_count,
+                idempotency_key=idempotency_key,
             )
         except ValueError as err:
             return Response({'detail': str(err)}, status=status.HTTP_400_BAD_REQUEST)
+        except PaymentProviderError as err:
+            return Response({'detail': str(err)}, status=status.HTTP_502_BAD_GATEWAY)
 
         return Response({
-            'message': f"Order #{order.order_number} initiated. Redirect to provider to complete payment.",
+            'message': f"Order #{order.order_number} initiated. Redirecting to secure hosted checkout.",
             'order': {
                 'id': order.id,
                 'order_number': order.order_number,
@@ -556,7 +604,9 @@ def school_subscription_orders_view(request):
                 'billing_months': order.billing_months,
                 'student_count': order.student_count,
                 'provider': order.provider,
+                'provider_reference': order.provider_reference,
                 'checkout_url': order.checkout_url,
+                'idempotency_key': order.idempotency_key,
                 'created_at': order.created_at.isoformat(),
             }
         }, status=status.HTTP_201_CREATED)
@@ -631,12 +681,91 @@ def school_subscription_downgrade_view(request):
     }, status=status.HTTP_200_OK)
 
 
+def _resolve_order_for_user(request, order_number):
+    """Fetches a SubscriptionOrder scoped strictly to the caller's authorized school (or platform admin)."""
+    if _is_platform_admin(request.user):
+        order = SubscriptionOrder.objects.select_related('school', 'plan').filter(order_number=order_number).first()
+    else:
+        school = _resolve_school_for_user(request)
+        if not school:
+            raise PermissionDenied("User is not associated with an educational institution.")
+        order = SubscriptionOrder.objects.select_related('school', 'plan').filter(
+            school=school,
+            order_number=order_number,
+        ).first()
+    if not order:
+        raise NotFound(f"Order '{order_number}' not found.")
+    return order
+
+
+@api_view(['POST', 'GET'])
+@permission_classes([IsAuthenticated])
+def school_order_verify_view(request, order_number):
+    """
+    Authoritative server-side payment verification endpoint.
+    Queries Paddle Billing API (GET /transactions/{id}) for the order's transaction ID
+    and activates the subscription only when Paddle confirms 'completed'/'paid' status
+    with matching net amount and currency.
+    """
+    if request.user.role not in ('owner', 'organisation_admin', 'school_admin', 'principal', 'platform_admin') and not request.user.is_superuser:
+        raise PermissionDenied("Only school administrators can verify subscription payments.")
+
+    order = _resolve_order_for_user(request, order_number)
+    transaction_id = ''
+    if hasattr(request, 'data') and isinstance(request.data, dict):
+        transaction_id = (
+            request.data.get('transaction_id')
+            or request.data.get('_ptxn')
+            or request.data.get('provider_transaction_id')
+            or ''
+        )
+    if not transaction_id:
+        transaction_id = (
+            request.query_params.get('transaction_id')
+            or request.query_params.get('_ptxn')
+            or request.query_params.get('provider_transaction_id')
+            or ''
+        )
+
+    try:
+        result = verify_order_payment(order, transaction_id=str(transaction_id).strip())
+        return Response(result, status=status.HTTP_200_OK)
+    except ValueError as err:
+        return Response({'detail': str(err), 'verified': False}, status=status.HTTP_400_BAD_REQUEST)
+    except PaymentProviderError as err:
+        return Response({'detail': str(err), 'verified': False}, status=status.HTTP_502_BAD_GATEWAY)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def school_order_status_view(request, order_number):
+    """Retrieves current payment and transaction status for an order."""
+    order = _resolve_order_for_user(request, order_number)
+    return Response(get_order_payment_status(order), status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def school_order_cancel_view(request, order_number):
+    """Handles checkout cancellation callback cleanly without ever downgrading a paid order."""
+    if request.user.role not in ('owner', 'organisation_admin', 'school_admin', 'principal', 'platform_admin') and not request.user.is_superuser:
+        raise PermissionDenied("Only school administrators can cancel pending orders.")
+
+    order = _resolve_order_for_user(request, order_number)
+    reason = ''
+    if hasattr(request, 'data') and isinstance(request.data, dict):
+        reason = request.data.get('reason') or ''
+    result = cancel_pending_order(order, actor=request.user, reason=reason)
+    return Response(result, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
 @api_view(['POST'])
 @permission_classes([AllowAny])
 @authentication_classes([])
 def subscription_payment_webhook_view(request):
     """
-    Public webhook receiver for payment provider notifications.
+    Public webhook receiver for payment provider notifications (Paddle Billing primary; Fake supported in tests).
     Cryptographically verifies signatures.
     Rejects bad signatures with 400.
     Rejects tampered amounts with 400.
@@ -659,8 +788,40 @@ def subscription_payment_webhook_view(request):
     except ValueError as val_err:
         logger.warning("Webhook processing error: %s", str(val_err))
         return Response({'detail': str(val_err)}, status=status.HTTP_400_BAD_REQUEST)
+    except PaymentProviderError as gw_err:
+        logger.error("Gateway verification error during webhook: %s", str(gw_err))
+        return Response({'detail': 'Gateway verification error.'}, status=status.HTTP_502_BAD_GATEWAY)
     except Exception as exc:
         logger.error("Unexpected error in payment webhook: %s", str(exc), exc_info=True)
+        return Response({'detail': 'Webhook processing error.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@authentication_classes([])
+def paddle_webhook_view(request):
+    """Dedicated Paddle Billing v2 webhook receiver endpoint (verifies Paddle-Signature HMAC-SHA256)."""
+    raw_payload = request.body
+    headers = {k: v for k, v in request.headers.items()}
+    for k, v in request.META.items():
+        if isinstance(v, str):
+            headers[k] = v
+
+    try:
+        result = process_payment_webhook(raw_payload, headers, provider_name='paddle')
+        return Response(result, status=status.HTTP_200_OK)
+    except WebhookSignatureVerificationError as sig_err:
+        logger.warning("Paddle webhook signature verification failed: %s", str(sig_err))
+        return Response({'detail': 'Invalid or unverified Paddle webhook signature.'}, status=status.HTTP_400_BAD_REQUEST)
+    except ValueError as val_err:
+        logger.warning("Paddle webhook processing error: %s", str(val_err))
+        return Response({'detail': str(val_err)}, status=status.HTTP_400_BAD_REQUEST)
+    except PaymentProviderError as gw_err:
+        logger.error("Paddle gateway verification error during webhook: %s", str(gw_err))
+        return Response({'detail': 'Gateway verification error.'}, status=status.HTTP_502_BAD_GATEWAY)
+    except Exception as exc:
+        logger.error("Unexpected error in Paddle webhook: %s", str(exc), exc_info=True)
         return Response({'detail': 'Webhook processing error.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
@@ -689,20 +850,28 @@ def school_order_receipt_view(request, pk):
         payment_method_str = f"{order.card_brand} ending in {order.card_last4}"
     elif order.card_last4:
         payment_method_str = f"Card ending in {order.card_last4}"
-    elif order.provider in ('fake', 'paddle'):
+    elif order.provider == 'paddle':
+        payment_method_str = "Card / Wallet Payment (Paddle Hosted Checkout)"
+    elif order.provider == 'fake':
         payment_method_str = "Card Payment (Provider Hosted)"
     else:
         payment_method_str = "Bank Transfer (Direct Deposit)"
 
     receipt_date = order.paid_on or (order.paid_at.date() if order.paid_at else order.created_at.date())
+    tx = order.transactions.order_by('-created_at').first()
 
     receipt_data = {
         'receipt_number': f"REC-{order.order_number}",
         'date': receipt_date.isoformat(),
+        'created_at': order.created_at.isoformat(),
+        'paid_at': order.paid_at.isoformat() if order.paid_at else None,
+        'completed_at': (tx.completed_at.isoformat() if tx and tx.completed_at else (order.paid_at.isoformat() if order.paid_at else None)),
         'order_number': order.order_number,
         'school_name': order.school.name,
         'school_code': order.school.code,
         'payment_reference': order.payment_reference or order.provider_reference or order.order_number,
+        'provider_reference': order.provider_reference,
+        'gateway_response_reference': order.gateway_response_reference or (tx.gateway_response_reference if tx else ''),
         'payment_method': payment_method_str,
         'card_brand': order.card_brand,
         'card_last4': order.card_last4,
@@ -711,6 +880,8 @@ def school_order_receipt_view(request, pk):
         'billing_period_start': order.period_start.isoformat() if order.period_start else None,
         'billing_period_end': order.period_end.isoformat() if order.period_end else None,
         'students_counted': order.student_count,
+        'billing_months': order.billing_months,
+        'student_count': order.student_count,
         'students_counted_help_text_en': "You are charged per active student, so this number is multiplied by the monthly price.",
         'students_counted_help_text_ur': "آپ سے فی فعال طالب علم چارج کیا جاتا ہے، اس لیے اس تعداد کو ماہانہ قیمت سے ضرب دیا جاتا ہے۔",
         'unit_price': str(order.unit_price),
@@ -732,7 +903,11 @@ def school_order_receipt_view(request, pk):
         'platform_merchant': {
             'name': 'OPTIMUS ORIEN EdTech Platform',
             'support_email': 'billing@optimusorien.com',
-            'tax_note': 'Merchant of Record handles all applicable global sales tax/VAT.' if order.provider in ('paddle', 'fake') else settings_obj.exchange_rate_note_en
+            'tax_note': (
+                'Paddle.com acts as Merchant of Record and handles all applicable global sales tax/VAT.'
+                if order.provider in ('paddle', 'fake')
+                else settings_obj.exchange_rate_note_en
+            ),
         }
     }
     return Response(receipt_data)

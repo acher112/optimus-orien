@@ -6,6 +6,7 @@ import calendar
 import uuid
 from datetime import datetime, timedelta, date
 from decimal import Decimal
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 import logging
 from core.models import (
@@ -18,6 +19,8 @@ from core.models import (
     PlatformBillingSettings,
     SchoolSubscription,
     SubscriptionOrder,
+    PaymentTransaction,
+    PaymentWebhookEvent,
     SchoolFeatureOverride,
     SubscriptionEvent,
     Notification,
@@ -28,6 +31,7 @@ from core.services.entitlements import (
 )
 from core.services.payments import (
     get_payment_provider,
+    PaymentProviderError,
     WebhookSignatureVerificationError,
 )
 from django.conf import settings
@@ -491,19 +495,268 @@ def schedule_subscription_downgrade(school, target_plan, actor=None, reason=''):
     return sub
 
 
-def create_card_subscription_order(school, plan, billing_months, return_url, cancel_url,
-                                   currency='USD', submitted_by=None, provider_name=None,
-                                   selected_features=None, custom_student_count=None):
+def _sanitize_gateway_summary(raw_summary):
+    """Strips any potentially sensitive keys before storing gateway metadata."""
+    if not isinstance(raw_summary, dict):
+        return {}
+    forbidden = {'card_number', 'pan', 'cvv', 'cvc', 'secret', 'secret_key', 'api_key', 'authorization'}
+    cleaned = {}
+    for k, v in raw_summary.items():
+        if str(k).lower() in forbidden:
+            continue
+        cleaned[k] = _sanitize_gateway_summary(v) if isinstance(v, dict) else v
+    return cleaned
+
+
+def _sync_custom_feature_overrides(order, new_paid_until):
+    school = order.school
+    if order.plan.code == 'custom' or (order.metadata and order.metadata.get('custom_features')):
+        chosen_features = set(order.metadata.get('custom_features') or [])
+        for feat in FeatureCatalog.objects.all():
+            SchoolFeatureOverride.objects.update_or_create(
+                school=school,
+                feature_key=feat.key,
+                defaults={'is_granted': feat.key in chosen_features, 'expires_at': new_paid_until}
+            )
+    else:
+        SchoolFeatureOverride.objects.filter(school=school).delete()
+
+
+def _activate_paid_order(
+    order,
+    *,
+    event_id='',
+    card_brand='',
+    card_last4='',
+    payment_method='card',
+    gateway_ref='',
+    gateway_state='completed',
+    gateway_summary=None,
+    tax_amount=None,
+    customer_id='',
+    source='webhook',
+):
     """
-    Initiates a hosted card payment checkout session.
-    Amounts are computed on the server from the database, never taken from the browser.
+    Atomically marks a SubscriptionOrder and its PaymentTransaction as paid and
+    activates/extends the SchoolSubscription. Strictly idempotent: if the order
+    is already paid/approved, it backfills missing audit metadata without
+    extending the subscription period a second time.
+    """
+    now = timezone.now()
+    school = order.school
+
+    sub = SchoolSubscription.objects.select_for_update().filter(school=school).first()
+    if not sub:
+        sub = SchoolSubscription.objects.create(school=school, plan=order.plan, status='no_plan')
+
+    tx = PaymentTransaction.objects.select_for_update().filter(order=order).order_by('-created_at').first()
+    if not tx:
+        tx = PaymentTransaction.objects.create(
+            order=order,
+            school=school,
+            customer=order.submitted_by,
+            provider=order.provider,
+            provider_transaction_id=order.provider_reference,
+            paddle_customer_id=customer_id,
+            idempotency_key=order.idempotency_key,
+            amount=order.amount,
+            tax_amount=tax_amount if tax_amount is not None else order.tax_amount,
+            minor_unit_amount=int((Decimal(order.amount) * Decimal('100')).to_integral_value()),
+            currency=order.currency,
+            payment_method=payment_method or 'card',
+            status='pending',
+        )
+
+    if order.status in ('paid', 'approved'):
+        order_changed = []
+        if event_id and not order.provider_event_id:
+            order.provider_event_id = event_id
+            order_changed.append('provider_event_id')
+        if gateway_ref and not order.gateway_response_reference:
+            order.gateway_response_reference = gateway_ref
+            order_changed.append('gateway_response_reference')
+        if tax_amount is not None and tax_amount > Decimal('0.00') and order.tax_amount == Decimal('0.00'):
+            order.tax_amount = tax_amount
+            order_changed.append('tax_amount')
+        if card_brand and not order.card_brand:
+            order.card_brand = card_brand[:30]
+            order_changed.append('card_brand')
+        if card_last4 and not order.card_last4:
+            order.card_last4 = card_last4[-4:]
+            order_changed.append('card_last4')
+        if order_changed:
+            order.save(update_fields=order_changed + ['updated_at'])
+
+        tx_changed = []
+        if tx.status != 'paid':
+            tx.status = 'paid'
+            tx.completed_at = tx.completed_at or order.paid_at or now
+            tx_changed.extend(['status', 'completed_at'])
+        if gateway_ref and not tx.gateway_response_reference:
+            tx.gateway_response_reference = gateway_ref
+            tx_changed.append('gateway_response_reference')
+        if customer_id and not tx.paddle_customer_id:
+            tx.paddle_customer_id = customer_id
+            tx_changed.append('paddle_customer_id')
+        if tax_amount is not None and tax_amount > Decimal('0.00') and tx.tax_amount == Decimal('0.00'):
+            tx.tax_amount = tax_amount
+            tx_changed.append('tax_amount')
+        if gateway_state and tx.gateway_state != gateway_state:
+            tx.gateway_state = gateway_state
+            tx_changed.append('gateway_state')
+        if card_brand and not tx.card_brand:
+            tx.card_brand = card_brand[:30]
+            tx_changed.append('card_brand')
+        if card_last4 and not tx.card_last4:
+            tx.card_last4 = card_last4[-4:]
+            tx_changed.append('card_last4')
+        if gateway_summary:
+            tx.gateway_response = _sanitize_gateway_summary(gateway_summary)
+            tx_changed.append('gateway_response')
+        if tx_changed:
+            tx.save(update_fields=tx_changed + ['updated_at'])
+
+        return {
+            'status': 'paid',
+            'already_activated': True,
+            'order_number': order.order_number,
+            'paid_until': sub.paid_until.isoformat() if sub.paid_until else None,
+            'plan': order.plan.code,
+        }
+
+    if order.status == 'refunded':
+        raise ValueError(f"Order {order.order_number} has already been refunded and cannot be activated.")
+
+    # Mark order paid and record masked card metadata (never PAN/CVV)
+    order.status = 'paid'
+    order.paid_at = now
+    order.paid_on = now.date()
+    if event_id:
+        order.provider_event_id = event_id
+    if gateway_ref:
+        order.gateway_response_reference = gateway_ref
+    if tax_amount is not None and tax_amount >= Decimal('0.00'):
+        order.tax_amount = tax_amount
+    if not order.payment_reference:
+        order.payment_reference = gateway_ref or order.provider_reference or order.order_number
+    order.failure_reason = ''
+    if card_brand:
+        order.card_brand = card_brand[:30]
+    elif not order.card_brand and order.provider == 'fake':
+        order.card_brand = 'Visa'
+    if card_last4:
+        order.card_last4 = card_last4[-4:]
+    elif not order.card_last4 and order.provider == 'fake':
+        order.card_last4 = '4242'
+
+    old_status = sub.status
+    old_plan = sub.plan.code if sub.plan else 'none'
+    base_start = sub.paid_until if (sub.paid_until and sub.paid_until > now) else now
+    new_paid_until = add_calendar_months(base_start, order.billing_months)
+
+    order.period_start = base_start.date()
+    order.period_end = new_paid_until.date()
+    order.save(update_fields=[
+        'status', 'paid_at', 'paid_on', 'provider_event_id', 'gateway_response_reference',
+        'tax_amount', 'payment_reference', 'failure_reason', 'card_brand', 'card_last4',
+        'period_start', 'period_end', 'updated_at'
+    ])
+
+    tx.status = 'paid'
+    tx.completed_at = now
+    tx.payment_method = payment_method or tx.payment_method or 'card'
+    tx.card_brand = order.card_brand
+    tx.card_last4 = order.card_last4
+    tx.tax_amount = order.tax_amount
+    if customer_id:
+        tx.paddle_customer_id = customer_id
+    tx.gateway_state = gateway_state or 'completed'
+    if gateway_ref:
+        tx.gateway_response_reference = gateway_ref
+    if gateway_summary:
+        tx.gateway_response = _sanitize_gateway_summary(gateway_summary)
+    tx.failure_reason = ''
+    tx.save(update_fields=[
+        'status', 'completed_at', 'payment_method', 'card_brand', 'card_last4',
+        'tax_amount', 'paddle_customer_id', 'gateway_state', 'gateway_response_reference',
+        'gateway_response', 'failure_reason', 'updated_at'
+    ])
+
+    sub.plan = order.plan
+    sub.status = 'active'
+    sub.current_period_start = base_start
+    sub.paid_until = new_paid_until
+    sub.grace_until = None
+    sub.pending_downgrade_to_plan = None
+    sub.student_count_at_last_invoice = order.student_count
+    sub.save(update_fields=[
+        'plan', 'status', 'current_period_start', 'paid_until', 'grace_until',
+        'pending_downgrade_to_plan', 'student_count_at_last_invoice', 'updated_at'
+    ])
+
+    _sync_custom_feature_overrides(order, new_paid_until)
+
+    event_type = 'upgraded' if old_plan == 'standard' and order.plan.code == 'premium' else 'order_approved'
+    SubscriptionEvent.objects.create(
+        school=school,
+        event_type=event_type,
+        from_status=old_status,
+        to_status='active',
+        from_plan=old_plan,
+        to_plan=order.plan.code,
+        notes=f"Subscription activated via verified {order.provider} payment ({source}) — {order.plan.name}, {order.billing_months} months.",
+        metadata={
+            'order_number': order.order_number,
+            'provider': order.provider,
+            'transaction_id': order.provider_reference,
+            'gateway_response_reference': order.gateway_response_reference,
+            'paid_until': str(new_paid_until),
+            'amount': str(order.amount),
+            'tax_amount': str(order.tax_amount),
+            'currency': order.currency,
+            'event_id': event_id,
+            'verification_source': source,
+        }
+    )
+
+    invalidate_school_entitlements_cache(school.id)
+
+    return {
+        'status': 'paid',
+        'already_activated': False,
+        'order_number': order.order_number,
+        'paid_until': new_paid_until.isoformat(),
+        'plan': order.plan.code,
+    }
+
+
+def create_card_subscription_order(school, plan, billing_months, return_url='', cancel_url='',
+                                   currency='USD', submitted_by=None, provider_name=None,
+                                   selected_features=None, custom_student_count=None,
+                                   idempotency_key=''):
+    """
+    Initiates a Paddle Billing (v2) checkout transaction.
+    Amounts are computed strictly on the server from the database, never taken from the browser.
     Card details NEVER touch our frontend, backend, database or logs.
     """
     now = timezone.now()
+    idem_key = str(idempotency_key or '').strip()[:100]
+
     if custom_student_count:
         active_students = int(custom_student_count)
     else:
         active_students = get_active_enrolled_student_count(school)
+
+    if idem_key:
+        existing_idem = SubscriptionOrder.objects.filter(
+            school=school,
+            idempotency_key=idem_key,
+        ).order_by('-created_at').first()
+        if existing_idem:
+            if existing_idem.status in ('paid', 'approved'):
+                raise ValueError(f"Order #{existing_idem.order_number} for this payment request has already been paid.")
+            if existing_idem.status == 'pending' and (existing_idem.provider_reference or existing_idem.checkout_url):
+                return existing_idem
 
     check_duplicate_subscription(school, plan, billing_months, active_students)
 
@@ -516,60 +769,380 @@ def create_card_subscription_order(school, plan, billing_months, return_url, can
         selected_features=selected_features
     )
 
-    order_number = f"ORD-{now.strftime('%Y%m')}-{uuid.uuid4().hex[:6].upper()}"
     provider = get_payment_provider(provider_name)
-    resolved_provider_name = getattr(provider, 'provider_name', provider_name or getattr(settings, 'PAYMENT_PROVIDER', 'fake'))
+    resolved_provider_name = getattr(provider, 'provider_name', provider_name or getattr(settings, 'PAYMENT_PROVIDER', 'paddle'))
 
-    period_start = now.date()
-    period_end = add_calendar_months(now, billing_months).date()
+    upper_curr = (currency or 'USD').upper().strip()
+    if resolved_provider_name == 'paddle':
+        supported = getattr(provider, 'SUPPORTED_CURRENCIES', {'USD'})
+        allowed = getattr(provider, 'allowed_currencies', {'USD'})
+        if upper_curr not in supported:
+            raise ValueError(
+                f"Currency '{upper_curr}' is not supported by Paddle Billing. "
+                f"Please select USD or another Paddle-supported currency."
+            )
+        if upper_curr not in allowed:
+            raise ValueError(
+                f"Currency '{upper_curr}' is not enabled for this merchant configuration. "
+                f"Enabled currencies: {', '.join(sorted(allowed))}."
+            )
 
-    order = SubscriptionOrder.objects.create(
-        order_number=order_number,
-        school=school,
-        plan=plan,
-        billing_months=billing_months,
-        student_count=active_students,
-        unit_price=estimate['unit_price'],
-        subtotal=estimate['subtotal'],
-        discount_percentage=estimate['discount_percentage'],
-        discount_amount=estimate['discount_amount'],
-        upgrade_credit_amount=estimate['upgrade_credit_amount'],
-        tax_amount=estimate['tax_amount'],
-        amount=estimate['payable_amount'],
-        currency=currency.upper(),
-        period_start=period_start,
-        period_end=period_end,
-        provider=resolved_provider_name,
-        metadata={
-            'custom_features': selected_features or [],
-            'is_custom': plan.code == 'custom',
-        },
-        status='pending',
-        submitted_by=submitted_by,
-    )
+    with transaction.atomic():
+        order_number = f"ORD-{now.strftime('%Y%m')}-{uuid.uuid4().hex[:6].upper()}"
+        period_start = now.date()
+        period_end = add_calendar_months(now, billing_months).date()
 
-    # Generate provider checkout URL
-    checkout_res = provider.create_checkout(order, return_url=return_url, cancel_url=cancel_url)
-    order.checkout_url = checkout_res.checkout_url
-    order.provider_reference = checkout_res.provider_reference
-    order.save(update_fields=['checkout_url', 'provider_reference', 'updated_at'])
+        base_frontend = getattr(settings, 'FRONTEND_BASE_URL', 'http://localhost:5173').rstrip('/')
+        resolved_return_url = (
+            return_url.replace('{order_number}', order_number)
+            if return_url else f"{base_frontend}/billing/success?order={order_number}"
+        )
+        resolved_cancel_url = (
+            cancel_url.replace('{order_number}', order_number)
+            if cancel_url else f"{base_frontend}/billing/cancel?order={order_number}"
+        )
 
-    SubscriptionEvent.objects.create(
-        school=school,
-        event_type='order_submitted',
-        from_status=getattr(getattr(school, 'subscription', None), 'status', 'no_plan'),
-        to_status='pending',
-        actor=submitted_by,
-        notes=f"Card checkout initiated for {order.plan.name} ({order.billing_months} mo, {order.amount} {order.currency}).",
-        metadata={
-            'order_number': order.order_number,
-            'provider': resolved_provider_name,
-            'amount': str(order.amount),
-            'currency': order.currency,
-        }
-    )
+        order = SubscriptionOrder.objects.create(
+            order_number=order_number,
+            school=school,
+            plan=plan,
+            billing_months=billing_months,
+            student_count=active_students,
+            unit_price=estimate['unit_price'],
+            subtotal=estimate['subtotal'],
+            discount_percentage=estimate['discount_percentage'],
+            discount_amount=estimate['discount_amount'],
+            upgrade_credit_amount=estimate['upgrade_credit_amount'],
+            tax_amount=estimate['tax_amount'],
+            amount=estimate['payable_amount'],
+            currency=currency.upper(),
+            period_start=period_start,
+            period_end=period_end,
+            provider=resolved_provider_name,
+            idempotency_key=idem_key,
+            metadata={
+                'custom_features': selected_features or [],
+                'is_custom': plan.code == 'custom',
+            },
+            status='pending',
+            submitted_by=submitted_by,
+        )
+
+        if resolved_provider_name == 'direct':
+            return order
+
+        checkout_res = provider.create_checkout(
+            order,
+            return_url=resolved_return_url,
+            cancel_url=resolved_cancel_url,
+        )
+        order.checkout_url = checkout_res.checkout_url
+        order.provider_reference = checkout_res.provider_reference
+        order.payment_reference = checkout_res.provider_reference
+        order.save(update_fields=['checkout_url', 'provider_reference', 'payment_reference', 'updated_at'])
+
+        meta = checkout_res.metadata or {}
+        PaymentTransaction.objects.create(
+            order=order,
+            school=school,
+            customer=submitted_by,
+            provider=resolved_provider_name,
+            provider_transaction_id=checkout_res.provider_reference,
+            paddle_customer_id=str(meta.get('customer_id') or ''),
+            idempotency_key=idem_key,
+            amount=order.amount,
+            minor_unit_amount=int((Decimal(order.amount) * Decimal('100')).to_integral_value()),
+            currency=order.currency,
+            payment_method='card',
+            status='pending',
+            gateway_state=str(meta.get('status') or 'ready'),
+            checkout_url=checkout_res.checkout_url,
+            gateway_response=_sanitize_gateway_summary(meta),
+        )
+
+        SubscriptionEvent.objects.create(
+            school=school,
+            event_type='order_submitted',
+            from_status=getattr(getattr(school, 'subscription', None), 'status', 'no_plan'),
+            to_status='pending',
+            actor=submitted_by,
+            notes=f"Paddle checkout initiated for {order.plan.name} ({order.billing_months} mo, {order.amount} {order.currency}).",
+            metadata={
+                'order_number': order.order_number,
+                'provider': resolved_provider_name,
+                'transaction_id': checkout_res.provider_reference,
+                'amount': str(order.amount),
+                'currency': order.currency,
+            }
+        )
 
     return order
+
+
+def verify_order_payment(order, transaction_id='', tracker_token=''):
+    """
+    Performs authoritative server-side verification against Paddle Billing API
+    (GET /transactions/{id}) and activates the subscription only upon verified payment
+    and exact net amount/currency match. Never trusts frontend redirects alone.
+    """
+    mismatch_error = None
+    with transaction.atomic():
+        locked_order = SubscriptionOrder.objects.select_for_update().select_related('school', 'plan').get(pk=order.pk)
+        provider = get_payment_provider(locked_order.provider)
+
+        requested_txn_id = str(transaction_id or tracker_token or '').strip()
+        stored_txn_id = str(locked_order.provider_reference or '').strip()
+
+        if requested_txn_id and stored_txn_id and requested_txn_id != stored_txn_id:
+            raise ValueError("Transaction reference does not match this order.")
+
+        effective_txn_id = stored_txn_id or requested_txn_id
+        if not effective_txn_id:
+            raise ValueError("Order has no gateway transaction reference to verify.")
+
+        if locked_order.status in ('paid', 'approved'):
+            tx = PaymentTransaction.objects.filter(order=locked_order).order_by('-created_at').first()
+            return {
+                'verified': True,
+                'status': 'paid',
+                'order_number': locked_order.order_number,
+                'order_id': locked_order.id,
+                'transaction_id': effective_txn_id,
+                'amount': str(locked_order.amount),
+                'tax_amount': str(locked_order.tax_amount),
+                'currency': locked_order.currency,
+                'payment_method': tx.payment_method if tx else 'card',
+                'card_brand': locked_order.card_brand,
+                'card_last4': locked_order.card_last4,
+                'gateway_response_reference': locked_order.gateway_response_reference,
+                'completed_at': (tx.completed_at or locked_order.paid_at).isoformat() if (tx and tx.completed_at) or locked_order.paid_at else None,
+                'failure_reason': '',
+            }
+
+        ver = provider.verify_payment(effective_txn_id)
+
+        if ver.order_reference and ver.order_reference != locked_order.order_number:
+            raise ValueError(
+                f"Gateway order reference mismatch: expected {locked_order.order_number}, got {ver.order_reference}."
+            )
+
+        tx = PaymentTransaction.objects.select_for_update().filter(order=locked_order).order_by('-created_at').first()
+
+        if ver.verified:
+            expected_minor = int((Decimal(locked_order.amount) * Decimal('100')).to_integral_value())
+            if ver.minor_unit_amount != expected_minor or ver.currency != locked_order.currency.upper():
+                locked_order.status = 'failed'
+                locked_order.failure_reason = (
+                    f"Amount/currency mismatch during verification. Expected {locked_order.amount} {locked_order.currency}, "
+                    f"gateway reported {ver.amount} {ver.currency}."
+                )
+                locked_order.save(update_fields=['status', 'failure_reason', 'updated_at'])
+                if tx:
+                    tx.status = 'failed'
+                    tx.gateway_state = ver.gateway_state
+                    tx.failure_reason = locked_order.failure_reason
+                    tx.gateway_response = _sanitize_gateway_summary(ver.raw_summary or {})
+                    tx.save(update_fields=['status', 'gateway_state', 'failure_reason', 'gateway_response', 'updated_at'])
+                SubscriptionEvent.objects.create(
+                    school=locked_order.school,
+                    event_type='payment_mismatch_alert',
+                    notes=f"CRITICAL: Verification amount mismatch on order {locked_order.order_number}.",
+                    metadata={
+                        'expected_amount': str(locked_order.amount),
+                        'gateway_amount': str(ver.amount),
+                        'expected_currency': locked_order.currency,
+                        'gateway_currency': ver.currency,
+                        'transaction_id': effective_txn_id,
+                    }
+                )
+                mismatch_error = locked_order.failure_reason
+            else:
+                activation = _activate_paid_order(
+                    locked_order,
+                    card_brand=ver.card_brand,
+                    card_last4=ver.card_last4,
+                    payment_method=ver.payment_method,
+                    gateway_ref=ver.gateway_reference,
+                    gateway_state=ver.gateway_state,
+                    gateway_summary=ver.raw_summary,
+                    tax_amount=ver.tax_amount,
+                    customer_id=ver.customer_id,
+                    source='api_verify',
+                )
+                locked_order.refresh_from_db()
+                if tx:
+                    tx.refresh_from_db()
+                return {
+                    'verified': True,
+                    'status': 'paid',
+                    'order_number': locked_order.order_number,
+                    'order_id': locked_order.id,
+                    'transaction_id': effective_txn_id,
+                    'amount': str(locked_order.amount),
+                    'tax_amount': str(locked_order.tax_amount),
+                    'currency': locked_order.currency,
+                    'payment_method': tx.payment_method if tx else ver.payment_method,
+                    'card_brand': locked_order.card_brand,
+                    'card_last4': locked_order.card_last4,
+                    'gateway_response_reference': locked_order.gateway_response_reference,
+                    'completed_at': locked_order.paid_at.isoformat() if locked_order.paid_at else None,
+                    'paid_until': activation.get('paid_until'),
+                    'failure_reason': '',
+                }
+
+        if not mismatch_error:
+            if ver.status in ('cancelled', 'expired', 'failed') and locked_order.status == 'pending':
+                new_order_status = 'cancelled' if ver.status == 'cancelled' else 'failed'
+                locked_order.status = new_order_status
+                locked_order.failure_reason = ver.failure_reason or f"Payment {ver.status}."
+                locked_order.save(update_fields=['status', 'failure_reason', 'updated_at'])
+                if tx:
+                    tx.status = ver.status
+                    tx.gateway_state = ver.gateway_state
+                    tx.failure_reason = locked_order.failure_reason
+                    tx.gateway_response = _sanitize_gateway_summary(ver.raw_summary or {})
+                    tx.completed_at = timezone.now()
+                    tx.save(update_fields=['status', 'gateway_state', 'failure_reason', 'gateway_response', 'completed_at', 'updated_at'])
+            elif tx and ver.gateway_state:
+                tx.gateway_state = ver.gateway_state
+                tx.gateway_response = _sanitize_gateway_summary(ver.raw_summary or {})
+                tx.save(update_fields=['gateway_state', 'gateway_response', 'updated_at'])
+
+            return {
+                'verified': False,
+                'status': ver.status if locked_order.status == 'pending' else locked_order.status,
+                'order_number': locked_order.order_number,
+                'order_id': locked_order.id,
+                'transaction_id': effective_txn_id,
+                'amount': str(locked_order.amount),
+                'tax_amount': str(locked_order.tax_amount),
+                'currency': locked_order.currency,
+                'payment_method': ver.payment_method,
+                'card_brand': locked_order.card_brand,
+                'card_last4': locked_order.card_last4,
+                'gateway_response_reference': locked_order.gateway_response_reference,
+                'completed_at': None,
+                'failure_reason': locked_order.failure_reason or ver.failure_reason,
+            }
+
+    if mismatch_error:
+        raise ValueError(mismatch_error)
+
+
+def cancel_pending_order(order, actor=None, reason=''):
+    """
+    Marks a pending order as cancelled after checking Paddle (if applicable)
+    so a completed payment is never accidentally marked cancelled.
+    """
+    with transaction.atomic():
+        locked_order = SubscriptionOrder.objects.select_for_update().select_related('school', 'plan').get(pk=order.pk)
+        if locked_order.status in ('paid', 'approved'):
+            return {
+                'status': locked_order.status,
+                'order_number': locked_order.order_number,
+                'message': 'Order has already been paid and cannot be cancelled.',
+            }
+
+        if (
+            locked_order.provider == 'paddle'
+            and locked_order.provider_reference
+            and getattr(settings, 'PADDLE_API_KEY', '')
+        ):
+            try:
+                provider = get_payment_provider('paddle')
+                ver = provider.verify_payment(locked_order.provider_reference)
+                if ver.verified:
+                    expected_minor = int((Decimal(locked_order.amount) * Decimal('100')).to_integral_value())
+                    if ver.minor_unit_amount == expected_minor and ver.currency == locked_order.currency.upper():
+                        _activate_paid_order(
+                            locked_order,
+                            card_brand=ver.card_brand,
+                            card_last4=ver.card_last4,
+                            payment_method=ver.payment_method,
+                            gateway_ref=ver.gateway_reference,
+                            gateway_state=ver.gateway_state,
+                            gateway_summary=ver.raw_summary,
+                            tax_amount=ver.tax_amount,
+                            customer_id=ver.customer_id,
+                            source='cancel_recheck',
+                        )
+                        return {
+                            'status': 'paid',
+                            'order_number': locked_order.order_number,
+                            'message': 'Payment was already completed on Paddle and has been verified.',
+                        }
+            except Exception:
+                pass
+
+        now = timezone.now()
+        cancel_msg = str(reason or 'Checkout cancelled by customer.').strip()
+        if locked_order.status == 'pending':
+            locked_order.status = 'cancelled'
+            locked_order.failure_reason = cancel_msg
+            locked_order.save(update_fields=['status', 'failure_reason', 'updated_at'])
+
+            tx = PaymentTransaction.objects.select_for_update().filter(order=locked_order).order_by('-created_at').first()
+            if tx and tx.status in ('initiated', 'pending', 'authorized'):
+                tx.status = 'cancelled'
+                tx.failure_reason = cancel_msg
+                tx.completed_at = now
+                tx.save(update_fields=['status', 'failure_reason', 'completed_at', 'updated_at'])
+
+            SubscriptionEvent.objects.create(
+                school=locked_order.school,
+                event_type='order_cancelled',
+                from_status='pending',
+                to_status='cancelled',
+                actor=actor,
+                notes=f"Order #{locked_order.order_number} cancelled: {cancel_msg}",
+                metadata={'order_number': locked_order.order_number, 'transaction_id': locked_order.provider_reference},
+            )
+
+        return {
+            'status': locked_order.status,
+            'order_number': locked_order.order_number,
+            'message': 'Payment session cancelled.',
+        }
+
+
+def get_order_payment_status(order):
+    """Returns serialized status and transaction details for an order."""
+    tx = PaymentTransaction.objects.filter(order=order).order_by('-created_at').first()
+    return {
+        'order_id': order.id,
+        'order_number': order.order_number,
+        'status': order.status,
+        'provider': order.provider,
+        'transaction_id': order.provider_reference,
+        'amount': str(order.amount),
+        'tax_amount': str(order.tax_amount),
+        'currency': order.currency,
+        'plan_code': order.plan.code if order.plan else 'custom',
+        'plan_name': order.plan.name if order.plan else 'Custom Package',
+        'billing_months': order.billing_months,
+        'student_count': order.student_count,
+        'payment_method': tx.payment_method if tx else ('card' if order.provider in ('paddle', 'fake') else 'bank'),
+        'card_brand': order.card_brand,
+        'card_last4': order.card_last4,
+        'gateway_response_reference': order.gateway_response_reference or (tx.gateway_response_reference if tx else ''),
+        'gateway_state': tx.gateway_state if tx else '',
+        'failure_reason': order.failure_reason,
+        'created_at': order.created_at.isoformat(),
+        'completed_at': (
+            tx.completed_at.isoformat() if (tx and tx.completed_at)
+            else (order.paid_at.isoformat() if order.paid_at else None)
+        ),
+        'receipt_available': order.status in ('paid', 'approved', 'refunded'),
+    }
+
+
+def _detect_webhook_provider(headers, explicit_provider=None):
+    if explicit_provider:
+        return explicit_provider
+    lower_keys = {str(k).lower() for k in headers.keys()}
+    if 'paddle-signature' in lower_keys or 'http_paddle_signature' in lower_keys:
+        return 'paddle'
+    return getattr(settings, 'PAYMENT_PROVIDER', 'paddle')
 
 
 def process_payment_webhook(payload_bytes, headers, provider_name=None):
@@ -578,195 +1151,334 @@ def process_payment_webhook(payload_bytes, headers, provider_name=None):
     Non-negotiable rules:
     - Rejects invalid signatures with 400.
     - Idempotent: duplicate delivery returns 200 without double-activation.
-    - Validates amount and currency against database order.
-    - Upgrades school to active tier automatically only upon verified payment.
-    - Downgrades on refund/chargeback.
+    - Validates amount, currency, and tracker reference against database order.
+    - Activates school subscription only upon verified payment.
+    - Handles refunds/chargebacks/cancellations safely.
     """
-    provider = get_payment_provider(provider_name)
+    resolved_provider_name = _detect_webhook_provider(headers, provider_name)
+    provider = get_payment_provider(resolved_provider_name)
+    provider_id = getattr(provider, 'provider_name', resolved_provider_name)
 
     # 1. Cryptographic signature check
     if not provider.verify_webhook(payload_bytes, headers):
+        try:
+            PaymentWebhookEvent.objects.create(
+                provider=provider_id,
+                event_id='',
+                event_type='unknown',
+                signature_valid=False,
+                processing_status='rejected_signature',
+                error_message='Invalid or missing webhook signature.',
+            )
+        except Exception:
+            pass
         raise WebhookSignatureVerificationError("Invalid or forged webhook signature.")
 
     # 2. Parse event DTO
     event = provider.parse_event(payload_bytes, headers)
+    sanitized_payload = _sanitize_gateway_summary(event.raw_data)
 
-    # 3. Idempotency / Replay protection check
-    if event.event_id:
-        existing_order = SubscriptionOrder.objects.filter(provider_event_id=event.event_id).first()
-        if existing_order:
-            logger.info("Webhook event %s already processed for order %s (idempotent noop)", event.event_id, existing_order.order_number)
-            return {
-                'status': 'idempotent',
-                'order_number': existing_order.order_number,
-                'message': 'Event already processed'
-            }
+    error_to_raise = None
+    result_payload = None
 
-    # 4. Lookup order by order_number or provider_reference
-    order = SubscriptionOrder.objects.filter(order_number=event.order_reference).first()
-    if not order and event.order_reference:
-        order = SubscriptionOrder.objects.filter(provider_reference=event.order_reference).first()
-
-    if not order:
-        raise ValueError(f"Subscription order not found for reference: {event.order_reference}")
-
-    school = order.school
-    sub = getattr(school, 'subscription', None)
-    if not sub:
-        sub = SchoolSubscription.objects.create(school=school, plan=order.plan, status='no_plan')
-
-    now = timezone.now()
-
-    # 5. Handle Event Types
-    if event.event_type in ('order.paid', 'transaction.completed'):
-        if event.amount != order.amount or event.currency != order.currency:
-            order.status = 'failed'
-            order.failure_reason = (
-                f"Amount/currency mismatch. Expected {order.amount} {order.currency}, "
-                f"received {event.amount} {event.currency}."
-            )
-            order.provider_event_id = event.event_id
-            order.save(update_fields=['status', 'failure_reason', 'provider_event_id', 'updated_at'])
-
-            SubscriptionEvent.objects.create(
-                school=school,
-                event_type='payment_mismatch_alert',
-                from_status=sub.status,
-                to_status=sub.status,
-                notes=f"CRITICAL: Webhook amount mismatch for order {order.order_number}!",
-                metadata={
-                    'order_amount': str(order.amount),
-                    'event_amount': str(event.amount),
-                    'order_currency': order.currency,
-                    'event_currency': event.currency,
-                    'event_id': event.event_id
+    with transaction.atomic():
+        # 3. Atomic Idempotency / Replay protection check
+        if event.event_id:
+            if PaymentWebhookEvent.objects.filter(provider=event.provider, event_id=event.event_id).exists():
+                existing_wh = PaymentWebhookEvent.objects.filter(provider=event.provider, event_id=event.event_id).first()
+                logger.info("Webhook event %s already processed (idempotent noop)", event.event_id)
+                return {
+                    'status': 'idempotent',
+                    'order_number': existing_wh.order.order_number if existing_wh and existing_wh.order else event.order_reference,
+                    'message': 'Event already processed',
                 }
-            )
-            raise ValueError(f"Amount or currency mismatch: {order.amount} {order.currency} != {event.amount} {event.currency}")
 
-        # Mark order paid and record card info if provided
-        order.status = 'paid'
-        order.paid_at = now
-        order.paid_on = now.date()
-        order.provider_event_id = event.event_id
-        order.failure_reason = ''
-        if not order.card_brand:
-            order.card_brand = getattr(event, 'card_brand', '') or 'Visa'
-        if not order.card_last4:
-            order.card_last4 = getattr(event, 'card_last4', '') or '4242'
-        order.save(update_fields=['status', 'paid_at', 'paid_on', 'provider_event_id', 'failure_reason', 'card_brand', 'card_last4', 'updated_at'])
+            existing_order = SubscriptionOrder.objects.filter(provider_event_id=event.event_id).first()
+            if existing_order:
+                logger.info("Webhook event %s already recorded on order %s (idempotent noop)", event.event_id, existing_order.order_number)
+                return {
+                    'status': 'idempotent',
+                    'order_number': existing_order.order_number,
+                    'message': 'Event already processed',
+                }
 
-        # Activate or extend subscription
-        old_status = sub.status
-        old_plan = sub.plan.code if sub.plan else 'none'
-        base_start = sub.paid_until if (sub.paid_until and sub.paid_until > now) else now
-        new_paid_until = add_calendar_months(base_start, order.billing_months)
-
-        order.period_start = base_start.date()
-        order.period_end = new_paid_until.date()
-        order.save(update_fields=['period_start', 'period_end'])
-
-        sub.plan = order.plan
-        sub.status = 'active'
-        sub.current_period_start = base_start
-        sub.paid_until = new_paid_until
-        sub.grace_until = None
-        sub.pending_downgrade_to_plan = None
-        sub.student_count_at_last_invoice = order.student_count
-        sub.save(update_fields=['plan', 'status', 'current_period_start', 'paid_until', 'grace_until', 'pending_downgrade_to_plan', 'student_count_at_last_invoice', 'updated_at'])
-
-        # Synchronize custom feature overrides
-        if order.plan.code == 'custom' or (order.metadata and order.metadata.get('custom_features')):
-            chosen_features = set(order.metadata.get('custom_features') or [])
-            all_catalog = FeatureCatalog.objects.all()
-            for feat in all_catalog:
-                is_granted = feat.key in chosen_features
-                SchoolFeatureOverride.objects.update_or_create(
-                    school=school,
-                    feature_key=feat.key,
-                    defaults={'is_granted': is_granted, 'expires_at': new_paid_until}
+            try:
+                wh_log = PaymentWebhookEvent.objects.create(
+                    provider=event.provider,
+                    event_id=event.event_id,
+                    event_type=event.event_type,
+                    transaction_id=event.tracker_token,
+                    signature_valid=True,
+                    processing_status='received',
+                    payload=sanitized_payload,
                 )
+            except IntegrityError:
+                return {
+                    'status': 'idempotent',
+                    'order_number': event.order_reference,
+                    'message': 'Event already processed',
+                }
         else:
-            SchoolFeatureOverride.objects.filter(school=school).delete()
+            wh_log = PaymentWebhookEvent.objects.create(
+                provider=event.provider,
+                event_id='',
+                event_type=event.event_type,
+                transaction_id=event.tracker_token,
+                signature_valid=True,
+                processing_status='received',
+                payload=sanitized_payload,
+            )
 
-        event_type = 'upgraded' if old_plan == 'standard' and order.plan.code == 'premium' else 'order_approved'
-        SubscriptionEvent.objects.create(
-            school=school,
-            event_type=event_type,
-            from_status=old_status,
-            to_status='active',
-            from_plan=old_plan,
-            to_plan=order.plan.code,
-            notes=f"Subscription activated via verified card payment ({order.plan.name}, {order.billing_months} months).",
-            metadata={
-                'order_number': order.order_number,
-                'paid_until': str(new_paid_until),
-                'amount': str(order.amount),
-                'currency': order.currency,
-                'event_id': event.event_id,
-            }
-        )
+        # 4. Lookup order by order_number or transaction_id / provider_reference
+        order = None
+        if event.order_reference:
+            order = SubscriptionOrder.objects.select_for_update().select_related('school', 'plan').filter(
+                order_number=event.order_reference
+            ).first()
+        if not order and event.tracker_token:
+            order = SubscriptionOrder.objects.select_for_update().select_related('school', 'plan').filter(
+                provider_reference=event.tracker_token
+            ).first()
+        if not order and event.order_reference:
+            order = SubscriptionOrder.objects.select_for_update().select_related('school', 'plan').filter(
+                provider_reference=event.order_reference
+            ).first()
 
-        invalidate_school_entitlements_cache(school.id)
+        if not order:
+            wh_log.processing_status = 'failed'
+            wh_log.error_message = f"Subscription order not found for reference: {event.order_reference or event.tracker_token}"
+            wh_log.processed_at = timezone.now()
+            wh_log.save(update_fields=['processing_status', 'error_message', 'processed_at'])
+            error_to_raise = wh_log.error_message
+        else:
+            wh_log.order = order
+            wh_log.save(update_fields=['order'])
 
-        return {
-            'status': 'paid',
-            'order_number': order.order_number,
-            'paid_until': new_paid_until.isoformat(),
-            'plan': order.plan.code
-        }
+            if event.tracker_token and order.provider_reference and event.tracker_token != order.provider_reference:
+                wh_log.processing_status = 'failed'
+                wh_log.error_message = 'Transaction ID mismatch between webhook and order.'
+                wh_log.processed_at = timezone.now()
+                wh_log.save(update_fields=['processing_status', 'error_message', 'processed_at'])
+                error_to_raise = wh_log.error_message
+            else:
+                school = order.school
+                sub = SchoolSubscription.objects.select_for_update().filter(school=school).first()
+                if not sub:
+                    sub = SchoolSubscription.objects.create(school=school, plan=order.plan, status='no_plan')
 
-    elif event.event_type in ('order.failed', 'transaction.canceled'):
-        order.status = 'failed'
-        order.failure_reason = 'Transaction declined or failed at provider.'
-        order.provider_event_id = event.event_id
-        order.save(update_fields=['status', 'failure_reason', 'provider_event_id', 'updated_at'])
+                now = timezone.now()
 
-        SubscriptionEvent.objects.create(
-            school=school,
-            event_type='order_rejected',
-            from_status=sub.status,
-            to_status=sub.status,
-            notes=f"Card payment failed for order {order.order_number}.",
-            metadata={'event_id': event.event_id}
-        )
+                # 5. Handle Event Types
+                if event.event_type in ('order.paid', 'transaction.completed'):
+                    verified_card_brand = event.card_brand
+                    verified_card_last4 = event.card_last4
+                    verified_gateway_ref = event.gateway_reference
+                    verified_state = event.gateway_state or 'completed'
+                    verified_tax_amount = event.tax_amount
+                    raw_data_obj = event.raw_data.get('data') if isinstance(event.raw_data, dict) else {}
+                    verified_customer_id = str((raw_data_obj or {}).get('customer_id') or '')[:120]
+                    verified_summary = sanitized_payload
 
-        return {
-            'status': 'failed',
-            'order_number': order.order_number,
-            'message': 'Order marked failed'
-        }
+                    # For Paddle, optionally cross-verify against GET /transactions/{id} when enabled
+                    if (
+                        event.provider == 'paddle'
+                        and getattr(settings, 'PADDLE_VERIFY_WEBHOOK_WITH_API', False)
+                        and getattr(settings, 'PADDLE_API_KEY', '')
+                        and (event.tracker_token or order.provider_reference)
+                    ):
+                        ver = provider.verify_payment(event.tracker_token or order.provider_reference)
+                        if not ver.verified:
+                            wh_log.processing_status = 'failed'
+                            wh_log.error_message = f"Paddle API cross-check returned non-completed state: {ver.gateway_state}"
+                            wh_log.processed_at = now
+                            wh_log.save(update_fields=['processing_status', 'error_message', 'processed_at'])
+                            error_to_raise = wh_log.error_message
+                        else:
+                            if ver.amount != order.amount or ver.currency != order.currency.upper():
+                                event.amount = ver.amount
+                                event.currency = ver.currency
+                            verified_card_brand = ver.card_brand or verified_card_brand
+                            verified_card_last4 = ver.card_last4 or verified_card_last4
+                            verified_gateway_ref = ver.gateway_reference or verified_gateway_ref
+                            verified_state = ver.gateway_state or verified_state
+                            if ver.tax_amount is not None:
+                                verified_tax_amount = ver.tax_amount
+                            if ver.customer_id:
+                                verified_customer_id = ver.customer_id
+                            if ver.raw_summary:
+                                verified_summary = ver.raw_summary
 
-    elif event.event_type in ('order.refunded', 'adjustment.created'):
-        order.status = 'refunded'
-        order.refunded_at = now
-        order.provider_event_id = event.event_id
-        order.save(update_fields=['status', 'refunded_at', 'provider_event_id', 'updated_at'])
+                    if not error_to_raise:
+                        if event.amount != order.amount or event.currency.upper() != order.currency.upper():
+                            order.status = 'failed'
+                            order.failure_reason = (
+                                f"Amount/currency mismatch. Expected {order.amount} {order.currency}, "
+                                f"received {event.amount} {event.currency}."
+                            )
+                            if event.event_id:
+                                order.provider_event_id = event.event_id
+                            order.save(update_fields=['status', 'failure_reason', 'provider_event_id', 'updated_at'])
 
-        old_status = sub.status
-        sub.status = 'no_plan'
-        sub.paid_until = now
-        sub.save(update_fields=['status', 'paid_until', 'updated_at'])
+                            tx = PaymentTransaction.objects.select_for_update().filter(order=order).order_by('-created_at').first()
+                            if tx and tx.status not in ('paid',):
+                                tx.status = 'failed'
+                                tx.failure_reason = order.failure_reason
+                                tx.completed_at = now
+                                tx.save(update_fields=['status', 'failure_reason', 'completed_at', 'updated_at'])
 
-        SubscriptionEvent.objects.create(
-            school=school,
-            event_type='downgraded',
-            from_status=old_status,
-            to_status='no_plan',
-            notes=f"Order {order.order_number} was refunded. Subscription returned to no_plan mode.",
-            metadata={'event_id': event.event_id}
-        )
+                            SubscriptionEvent.objects.create(
+                                school=school,
+                                event_type='payment_mismatch_alert',
+                                from_status=sub.status,
+                                to_status=sub.status,
+                                notes=f"CRITICAL: Webhook amount mismatch for order {order.order_number}!",
+                                metadata={
+                                    'order_amount': str(order.amount),
+                                    'event_amount': str(event.amount),
+                                    'order_currency': order.currency,
+                                    'event_currency': event.currency,
+                                    'event_id': event.event_id,
+                                }
+                            )
+                            wh_log.processing_status = 'failed'
+                            wh_log.error_message = order.failure_reason
+                            wh_log.processed_at = now
+                            wh_log.save(update_fields=['processing_status', 'error_message', 'processed_at'])
+                            error_to_raise = f"Amount or currency mismatch: {order.amount} {order.currency} != {event.amount} {event.currency}"
+                        else:
+                            result_payload = _activate_paid_order(
+                                order,
+                                event_id=event.event_id,
+                                card_brand=verified_card_brand,
+                                card_last4=verified_card_last4,
+                                payment_method=event.payment_method or 'card',
+                                gateway_ref=verified_gateway_ref,
+                                gateway_state=verified_state,
+                                gateway_summary=verified_summary,
+                                tax_amount=verified_tax_amount,
+                                customer_id=verified_customer_id,
+                                source='webhook',
+                            )
+                            wh_log.processing_status = 'processed'
+                            wh_log.processed_at = now
+                            wh_log.save(update_fields=['processing_status', 'processed_at'])
 
-        invalidate_school_entitlements_cache(school.id)
+                elif event.event_type in ('order.failed', 'transaction.canceled'):
+                    if order.status not in ('paid', 'approved', 'refunded'):
+                        order.status = 'failed'
+                        order.failure_reason = event.failure_reason or 'Transaction declined or failed at payment gateway.'
+                        if event.event_id:
+                            order.provider_event_id = event.event_id
+                        order.save(update_fields=['status', 'failure_reason', 'provider_event_id', 'updated_at'])
 
-        return {
-            'status': 'refunded',
-            'order_number': order.order_number,
-            'message': 'Order refunded and subscription set to no_plan'
-        }
+                        tx = PaymentTransaction.objects.select_for_update().filter(order=order).order_by('-created_at').first()
+                        if tx and tx.status not in ('paid', 'refunded'):
+                            tx.status = 'failed'
+                            tx.gateway_state = event.gateway_state or 'failed'
+                            tx.failure_reason = order.failure_reason
+                            tx.completed_at = now
+                            tx.save(update_fields=['status', 'gateway_state', 'failure_reason', 'completed_at', 'updated_at'])
 
-    return {
-        'status': 'unhandled',
-        'event_type': event.event_type,
-        'order_number': order.order_number
-    }
+                        SubscriptionEvent.objects.create(
+                            school=school,
+                            event_type='order_rejected',
+                            from_status=sub.status,
+                            to_status=sub.status,
+                            notes=f"Payment failed for order {order.order_number}: {order.failure_reason}",
+                            metadata={'event_id': event.event_id, 'transaction_id': event.tracker_token},
+                        )
+
+                    wh_log.processing_status = 'processed'
+                    wh_log.processed_at = now
+                    wh_log.save(update_fields=['processing_status', 'processed_at'])
+                    result_payload = {
+                        'status': 'failed',
+                        'order_number': order.order_number,
+                        'message': 'Order marked failed',
+                    }
+
+                elif event.event_type == 'order.cancelled':
+                    if order.status not in ('paid', 'approved', 'refunded'):
+                        order.status = 'cancelled'
+                        order.failure_reason = event.failure_reason or 'Transaction voided or canceled at gateway.'
+                        if event.event_id:
+                            order.provider_event_id = event.event_id
+                        order.save(update_fields=['status', 'failure_reason', 'provider_event_id', 'updated_at'])
+
+                        tx = PaymentTransaction.objects.select_for_update().filter(order=order).order_by('-created_at').first()
+                        if tx and tx.status not in ('paid', 'refunded'):
+                            tx.status = 'cancelled'
+                            tx.gateway_state = event.gateway_state or 'canceled'
+                            tx.failure_reason = order.failure_reason
+                            tx.completed_at = now
+                            tx.save(update_fields=['status', 'gateway_state', 'failure_reason', 'completed_at', 'updated_at'])
+
+                        SubscriptionEvent.objects.create(
+                            school=school,
+                            event_type='order_cancelled',
+                            from_status=sub.status,
+                            to_status=sub.status,
+                            notes=f"Payment canceled for order {order.order_number}.",
+                            metadata={'event_id': event.event_id, 'transaction_id': event.tracker_token},
+                        )
+
+                    wh_log.processing_status = 'processed'
+                    wh_log.processed_at = now
+                    wh_log.save(update_fields=['processing_status', 'processed_at'])
+                    result_payload = {
+                        'status': 'cancelled',
+                        'order_number': order.order_number,
+                        'message': 'Order marked cancelled',
+                    }
+
+                elif event.event_type in ('order.refunded', 'adjustment.created'):
+                    order.status = 'refunded'
+                    order.refunded_at = now
+                    if event.event_id:
+                        order.provider_event_id = event.event_id
+                    order.save(update_fields=['status', 'refunded_at', 'provider_event_id', 'updated_at'])
+
+                    tx = PaymentTransaction.objects.select_for_update().filter(order=order).order_by('-created_at').first()
+                    if tx:
+                        tx.status = 'refunded'
+                        tx.gateway_state = event.gateway_state or 'refunded'
+                        tx.completed_at = tx.completed_at or now
+                        tx.save(update_fields=['status', 'gateway_state', 'completed_at', 'updated_at'])
+
+                    old_status = sub.status
+                    sub.status = 'no_plan'
+                    sub.paid_until = now
+                    sub.save(update_fields=['status', 'paid_until', 'updated_at'])
+
+                    SubscriptionEvent.objects.create(
+                        school=school,
+                        event_type='downgraded',
+                        from_status=old_status,
+                        to_status='no_plan',
+                        notes=f"Order {order.order_number} was refunded. Subscription returned to no_plan mode.",
+                        metadata={'event_id': event.event_id, 'transaction_id': event.tracker_token},
+                    )
+
+                    invalidate_school_entitlements_cache(school.id)
+                    wh_log.processing_status = 'processed'
+                    wh_log.processed_at = now
+                    wh_log.save(update_fields=['processing_status', 'processed_at'])
+                    result_payload = {
+                        'status': 'refunded',
+                        'order_number': order.order_number,
+                        'message': 'Order refunded and subscription set to no_plan',
+                    }
+
+                else:
+                    wh_log.processing_status = 'ignored'
+                    wh_log.processed_at = now
+                    wh_log.save(update_fields=['processing_status', 'processed_at'])
+                    result_payload = {
+                        'status': 'unhandled',
+                        'event_type': event.event_type,
+                        'order_number': order.order_number,
+                    }
+
+    if error_to_raise:
+        raise ValueError(error_to_raise)
+    return result_payload

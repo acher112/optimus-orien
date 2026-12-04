@@ -10,7 +10,7 @@ from core.services.entitlements import check_feature_access
 
 
 # Toggle to make all features 100% free and unlocked without paywalls/plan restrictions
-ALL_FEATURES_FREE = True
+ALL_FEATURES_FREE = False
 
 
 class RequiresFeature(BasePermission):

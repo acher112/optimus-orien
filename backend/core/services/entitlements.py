@@ -135,7 +135,7 @@ def get_effective_subscription_status(school, now=None):
         school_name = (getattr(school, 'name', '') or '').lower()
         is_demo = ('demo' in school_code) or ('demo' in school_name)
         if not is_testing and not is_demo:
-            has_approved_order = SubscriptionOrder.objects.filter(school=school, status='approved').exists()
+            has_approved_order = SubscriptionOrder.objects.filter(school=school, status__in=('approved', 'paid')).exists()
             if not has_approved_order:
                 sub.status = 'no_plan'
                 sub.plan = None
@@ -204,7 +204,7 @@ def get_effective_subscription_status(school, now=None):
     return new_status
 
 
-ALL_FEATURES_FREE = True
+ALL_FEATURES_FREE = False
 
 
 def get_school_entitlements(school, now=None, use_cache=True):

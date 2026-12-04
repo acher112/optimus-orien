@@ -75,6 +75,7 @@ for model in [
     Organisation, School, AcademicYear, SchoolClass, Subject, Student, Enrollment,
     Assessment, Grade, Attendance, Homework, HomeworkSubmission, Observation,
     ReviewCase, Intervention, Notification, SchoolSubscription, SubscriptionOrder,
+    PaymentTransaction, PaymentWebhookEvent,
     SubscriptionEvent, Plan, BillingPeriod, PlatformBillingSettings, FeatureCatalog,
     SchoolFeatureOverride
 ]:

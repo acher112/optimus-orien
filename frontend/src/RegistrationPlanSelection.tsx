@@ -206,6 +206,20 @@ export const RegistrationPlanSelection: React.FC<RegistrationPlanSelectionProps>
                 </li>
                 <li>
                   <X size={14} />
+                  <span>Communication Suite (Inbox Chat, Q&amp;A &amp; Online Quizzes)</span>
+                  <span className="nav-plan-badge standard" title="Requires Standard Plan">
+                    <Crown size={10} className="crown-icon" />
+                  </span>
+                </li>
+                <li>
+                  <X size={14} />
+                  <span>Networking Suite (Community, Leaderboards &amp; Badges)</span>
+                  <span className="nav-plan-badge standard" title="Requires Standard Plan">
+                    <Crown size={10} className="crown-icon" />
+                  </span>
+                </li>
+                <li>
+                  <X size={14} />
                   <span>Financial Accounts Ledger</span>
                   <span className="nav-plan-badge standard" title="Requires Standard Plan">
                     <Crown size={10} className="crown-icon" />
@@ -294,6 +308,8 @@ export const RegistrationPlanSelection: React.FC<RegistrationPlanSelectionProps>
                 <li><Check size={14} /> Staff Payroll & Salary Management</li>
                 <li><Check size={14} /> Accounts Ledger & Expense Tracking</li>
                 <li><Check size={14} /> Bulk Excel/CSV Data Import</li>
+                <li><Check size={14} /> Communication Suite (Encrypted Inbox, Q&amp;A Discussions &amp; Online Quizzes)</li>
+                <li><Check size={14} /> Networking Suite (Community Directory, Leaderboards &amp; Achievements)</li>
                 <li><Check size={14} /> Campus Broadcast Messaging</li>
                 <li><Check size={14} /> Standard Formatted PDF & CSV Reports</li>
               </ul>
@@ -382,9 +398,10 @@ export const RegistrationPlanSelection: React.FC<RegistrationPlanSelectionProps>
             <div className="plan-features-list">
               <div className="features-group-title">
                 <CheckCircle2 size={14} className="group-icon-included" />
-                <span>Everything in Standard, plus:</span>
+                <span>Everything in Standard (incl. Communication &amp; Networking), plus:</span>
               </div>
               <ul className="features-ul included-ul premium-highlight-ul">
+                <li><Check size={14} /> <strong>Full Communication &amp; Networking Suite (Inbox, Community, Leaderboards, Q&amp;A &amp; Quizzes)</strong></li>
                 <li><Check size={14} /> <strong>Academic Quality Index (AQI) Engine</strong></li>
                 <li><Check size={14} /> <strong>Psychological Evaluation & Wellbeing Profiles</strong></li>
                 <li><Check size={14} /> <strong>Students at Risk AI & Early Warning Indicators</strong></li>

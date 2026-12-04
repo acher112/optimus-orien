@@ -2,7 +2,7 @@
 Payment provider package for OPTIMUS ORIEN SaaS subscription management.
 """
 from .base import (
-    PaymentProvider, CheckoutResult, WebhookEvent, RefundResult,
+    PaymentProvider, CheckoutResult, WebhookEvent, RefundResult, PaymentVerificationResult,
     PaymentProviderError, WebhookSignatureVerificationError
 )
 from .fake import FakeProvider
@@ -14,6 +14,7 @@ __all__ = [
     'CheckoutResult',
     'WebhookEvent',
     'RefundResult',
+    'PaymentVerificationResult',
     'PaymentProviderError',
     'WebhookSignatureVerificationError',
     'FakeProvider',

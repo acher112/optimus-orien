@@ -7,12 +7,14 @@ Maps each feature key to the minimum subscription plan required:
         announcements, staff_basic, reports_basic, notifications, settings,
         plan_billing
 - standard adds: homework, examinations, study_materials, timetable, student_fees,
-                 data_import, communication_limited, permissions_basic,
-                 reports_standard, finance (income/expense entry, categories, totals),
-                 staff_salaries
+                 data_import, communication_limited, communication_full,
+                 communication_network, leaderboard, community, inbox_chat,
+                 qa_discussions, online_assessments, achievements_badges,
+                 permissions_basic, reports_standard, finance (income/expense
+                 entry, categories, totals), staff_salaries
 - premium adds: finance_dashboard (charts, income vs expense analytics, exports),
                 salary_exports, academic_quality_index, psychological_evaluation,
-                students_at_risk, interventions, communication_full, audit_log,
+                students_at_risk, interventions, audit_log,
                 permissions_custom_roles, reports_drilldown_exports
 - custom: everything in premium plus per-organisation overrides
           (limits and feature flags editable by superadmin)
@@ -97,6 +99,14 @@ FEATURE_MAP: Dict[str, str] = {
     'student_fees': PLAN_STANDARD,
     'data_import': PLAN_STANDARD,
     'communication_limited': PLAN_STANDARD,
+    'communication_full': PLAN_STANDARD,
+    'communication_network': PLAN_STANDARD,
+    'leaderboard': PLAN_STANDARD,
+    'community': PLAN_STANDARD,
+    'inbox_chat': PLAN_STANDARD,
+    'qa_discussions': PLAN_STANDARD,
+    'online_assessments': PLAN_STANDARD,
+    'achievements_badges': PLAN_STANDARD,
     'permissions_basic': PLAN_STANDARD,
     'reports_standard': PLAN_STANDARD,
     'finance': PLAN_STANDARD,             # income/expense entry, categories, totals
@@ -109,7 +119,6 @@ FEATURE_MAP: Dict[str, str] = {
     'psychological_evaluation': PLAN_PREMIUM,
     'students_at_risk': PLAN_PREMIUM,
     'interventions': PLAN_PREMIUM,
-    'communication_full': PLAN_PREMIUM,
     'audit_log': PLAN_PREMIUM,
     'permissions_custom_roles': PLAN_PREMIUM,
     'reports_drilldown_exports': PLAN_PREMIUM,
@@ -142,6 +151,8 @@ FEATURE_ALIASES: Dict[str, str] = {
     'hr_payroll': 'staff_salaries',
     'salaries': 'staff_salaries',
     'accounts_ledger': 'finance',
+    'communication': 'communication_network',
+    'network': 'communication_network',
 
     # Premium aliases
     'aqi': 'academic_quality_index',
@@ -216,7 +227,7 @@ def plan_rank(plan: Any) -> int:
 # Organisation Plan Resolver
 # -----------------------------------------------------------------------------
 
-ALL_FEATURES_FREE = True
+ALL_FEATURES_FREE = False
 
 
 def get_org_plan(org: Any) -> str:

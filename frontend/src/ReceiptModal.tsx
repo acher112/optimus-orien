@@ -18,7 +18,12 @@ export interface ReceiptData {
   provider: string;
   provider_reference?: string;
   payment_reference?: string;
+  gateway_response_reference?: string;
+  payment_method?: string;
+  card_brand?: string;
+  card_last4?: string;
   paid_at?: string | null;
+  completed_at?: string | null;
   created_at: string;
   platform_merchant?: {
     name: string;
@@ -249,9 +254,15 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
             lineHeight: 1.5
           }}>
             <div>Payment Provider: <strong>{receipt.provider.toUpperCase()}</strong></div>
-            {receipt.provider_reference && <div>Transaction Ref: <code>{receipt.provider_reference}</code></div>}
+            {receipt.payment_method && <div>Payment Method: <strong>{receipt.payment_method}</strong></div>}
+            {(receipt.provider_reference || receipt.payment_reference) && (
+              <div>Transaction Ref: <code>{receipt.provider_reference || receipt.payment_reference}</code></div>
+            )}
+            {receipt.gateway_response_reference && (
+              <div>Gateway Capture Ref: <code>{receipt.gateway_response_reference}</code></div>
+            )}
             <div style={{ marginTop: 6, fontStyle: 'italic' }}>
-              {receipt.platform_merchant?.tax_note || 'Merchant of Record handles all applicable global sales tax/VAT.'}
+              {receipt.platform_merchant?.tax_note || 'Processed securely via Paddle (Merchant of Record).'}
             </div>
           </div>
         </div>

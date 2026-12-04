@@ -2548,7 +2548,7 @@ class SchoolSubscription(models.Model):
 
 class SubscriptionOrder(models.Model):
     """
-    Tenant-scoped subscription order for card payments (Paddle/Provider)
+    Tenant-scoped subscription order for Paddle Billing (v2) MoR payments
     or offline manual bank deposits.
     """
     STATUS_CHOICES = [
@@ -2557,6 +2557,7 @@ class SubscriptionOrder(models.Model):
         ('approved', 'Approved'),
         ('rejected', 'Rejected'),
         ('failed', 'Failed'),
+        ('cancelled', 'Cancelled'),
         ('refunded', 'Refunded'),
     ]
     order_number = models.CharField(max_length=40, unique=True, db_index=True)
@@ -2571,14 +2572,16 @@ class SubscriptionOrder(models.Model):
     upgrade_credit_amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     tax_amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     amount = models.DecimalField(max_digits=14, decimal_places=2)
-    currency = models.CharField(max_length=5, choices=[('USD', 'USD'), ('PKR', 'PKR')], default='USD')
+    currency = models.CharField(max_length=10, default='USD')
     period_start = models.DateField(null=True, blank=True)
     period_end = models.DateField(null=True, blank=True)
     card_brand = models.CharField(max_length=30, blank=True, default='')
     card_last4 = models.CharField(max_length=4, blank=True, default='')
-    provider = models.CharField(max_length=40, default='fake', db_index=True)
+    provider = models.CharField(max_length=40, default='paddle', db_index=True)
     provider_reference = models.CharField(max_length=150, blank=True, default='', db_index=True)
     provider_event_id = models.CharField(max_length=150, blank=True, default='', db_index=True)
+    idempotency_key = models.CharField(max_length=100, blank=True, default='', db_index=True)
+    gateway_response_reference = models.CharField(max_length=180, blank=True, default='')
     checkout_url = models.TextField(blank=True, default='')
     payment_reference = models.CharField(max_length=100, blank=True, default='')
     paid_on = models.DateField(null=True, blank=True)
@@ -2601,10 +2604,104 @@ class SubscriptionOrder(models.Model):
             models.Index(fields=['school', 'status'], name='order_school_status_idx'),
             models.Index(fields=['status', 'created_at'], name='order_status_created_idx'),
             models.Index(fields=['provider', 'provider_reference'], name='order_provider_ref_idx'),
+            models.Index(fields=['school', 'idempotency_key'], name='order_school_idem_idx'),
         ]
 
     def __str__(self):
         return f"{self.order_number} ({self.school.name}) - {self.amount} {self.currency} [{self.status}]"
+
+
+class PaymentTransaction(models.Model):
+    """
+    Gateway transaction audit record linked to a SubscriptionOrder (Paddle Billing v2).
+    Never stores raw card numbers, CVV, or sensitive card authentication data.
+    """
+    STATUS_CHOICES = [
+        ('initiated', 'Initiated'),
+        ('pending', 'Pending'),
+        ('authorized', 'Authorized'),
+        ('paid', 'Paid'),
+        ('failed', 'Failed'),
+        ('cancelled', 'Cancelled'),
+        ('expired', 'Expired'),
+        ('refunded', 'Refunded'),
+    ]
+    order = models.ForeignKey(SubscriptionOrder, on_delete=models.CASCADE, related_name='transactions')
+    school = models.ForeignKey('School', on_delete=models.CASCADE, related_name='payment_transactions')
+    customer = models.ForeignKey('User', null=True, blank=True, on_delete=models.SET_NULL, related_name='payment_transactions')
+    provider = models.CharField(max_length=40, default='paddle', db_index=True)
+    provider_transaction_id = models.CharField(max_length=150, blank=True, default='', db_index=True)
+    paddle_customer_id = models.CharField(max_length=150, blank=True, default='')
+    idempotency_key = models.CharField(max_length=100, blank=True, default='', db_index=True)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    tax_amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
+    minor_unit_amount = models.BigIntegerField(default=0)
+    currency = models.CharField(max_length=10, default='USD')
+    payment_method = models.CharField(max_length=60, blank=True, default='card')
+    card_brand = models.CharField(max_length=30, blank=True, default='')
+    card_last4 = models.CharField(max_length=4, blank=True, default='')
+    status = models.CharField(max_length=25, choices=STATUS_CHOICES, default='initiated', db_index=True)
+    gateway_state = models.CharField(max_length=60, blank=True, default='')
+    gateway_response_reference = models.CharField(max_length=180, blank=True, default='', db_index=True)
+    checkout_url = models.TextField(blank=True, default='')
+    gateway_response = models.JSONField(default=dict, blank=True)
+    failure_reason = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        indexes = [
+            models.Index(fields=['order', 'status'], name='paytx_order_status_idx'),
+            models.Index(fields=['school', 'created_at'], name='paytx_school_created_idx'),
+            models.Index(fields=['provider', 'provider_transaction_id'], name='paytx_prov_txnid_idx'),
+        ]
+
+    def __str__(self):
+        return f"TX {self.id} [{self.provider}:{self.provider_transaction_id or self.order.order_number}] {self.amount} {self.currency} ({self.status})"
+
+
+class PaymentWebhookEvent(models.Model):
+    """
+    Immutable webhook delivery log for cryptographic verification auditing,
+    idempotency, and replay protection.
+    """
+    PROCESSING_STATUS_CHOICES = [
+        ('received', 'Received'),
+        ('processed', 'Processed'),
+        ('ignored', 'Ignored'),
+        ('failed', 'Failed'),
+        ('rejected_signature', 'Rejected Signature'),
+    ]
+    provider = models.CharField(max_length=40, default='paddle', db_index=True)
+    event_id = models.CharField(max_length=150, blank=True, default='', db_index=True)
+    event_type = models.CharField(max_length=80, blank=True, default='', db_index=True)
+    transaction_id = models.CharField(max_length=150, blank=True, default='', db_index=True)
+    order = models.ForeignKey(SubscriptionOrder, null=True, blank=True, on_delete=models.SET_NULL, related_name='webhook_events')
+    signature_valid = models.BooleanField(default=False)
+    processing_status = models.CharField(max_length=30, choices=PROCESSING_STATUS_CHOICES, default='received', db_index=True)
+    error_message = models.TextField(blank=True, default='')
+    payload = models.JSONField(default=dict, blank=True)
+    received_at = models.DateTimeField(auto_now_add=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-received_at', '-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['provider', 'event_id'],
+                condition=~models.Q(event_id=''),
+                name='uniq_payment_webhook_provider_event',
+            )
+        ]
+        indexes = [
+            models.Index(fields=['provider', 'transaction_id'], name='paywh_prov_txnid_idx'),
+            models.Index(fields=['processing_status', 'received_at'], name='paywh_status_recv_idx'),
+        ]
+
+    def __str__(self):
+        return f"Webhook {self.provider}:{self.event_id or self.id} [{self.event_type}] ({self.processing_status})"
 
 
 class SchoolFeatureOverride(models.Model):
@@ -2638,6 +2735,8 @@ class SubscriptionEvent(models.Model):
         ('order_submitted', 'Order Submitted'),
         ('order_approved', 'Order Approved'),
         ('order_rejected', 'Order Rejected'),
+        ('order_cancelled', 'Order Cancelled'),
+        ('payment_mismatch_alert', 'Payment Mismatch Alert'),
         ('status_changed', 'Status Changed'),
         ('upgraded', 'Upgraded Plan'),
         ('downgraded', 'Downgraded Plan'),

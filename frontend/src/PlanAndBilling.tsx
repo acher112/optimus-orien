@@ -6,14 +6,17 @@ import {
   RotateCcw, Clock, AlertTriangle, Building2, X
 } from 'lucide-react';
 import { request, type User } from './api';
-import { UpgradeCheckoutModal } from './UpgradeCheckoutModal';
+import { UpgradeCheckoutModal, type BillingPeriodOption, type PlanPricingInfo } from './UpgradeCheckoutModal';
 import { ReceiptModal, type ReceiptData } from './ReceiptModal';
+import { PaddleTrustStrip } from './components/CardNetworkLogos';
 
 interface PlanAndBillingProps {
   user: User;
   activeCampusId?: number | null;
   notify?: (msg: string, type?: 'success' | 'error' | 'info') => void;
   onPlanChanged?: () => void;
+  focusPlan?: 'all' | 'premium';
+  onShowAllPlans?: () => void;
 }
 
 interface CurrentSubscriptionData {
@@ -54,8 +57,15 @@ interface OrderHistoryItem {
   currency: string;
   status: string;
   provider: string;
+  provider_reference?: string;
+  gateway_response_reference?: string;
+  checkout_url?: string;
+  card_brand?: string;
+  card_last4?: string;
+  failure_reason?: string;
   created_at: string;
   paid_on?: string | null;
+  paid_at?: string | null;
   payment_reference?: string;
   is_within_48h?: boolean;
   can_request_refund?: boolean;
@@ -73,17 +83,33 @@ interface OrderHistoryItem {
   } | null;
 }
 
+interface PublicPricingResponse {
+  plans: PlanPricingInfo[];
+  billing_periods: BillingPeriodOption[];
+  payment_gateway?: {
+    provider: string;
+    sandbox: boolean;
+    client_token?: string;
+    supported_currencies: string[];
+    card_networks: string[];
+  };
+}
+
 export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
   user,
   activeCampusId,
   notify,
-  onPlanChanged
+  onPlanChanged,
+  focusPlan = 'all',
+  onShowAllPlans,
 }) => {
   const [currentSub, setCurrentSub] = useState<CurrentSubscriptionData | null>(null);
   const [orders, setOrders] = useState<OrderHistoryItem[]>([]);
+  const [pricingInfo, setPricingInfo] = useState<PublicPricingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [currency, setCurrency] = useState<'USD' | 'PKR'>('USD');
+  const [verifyingOrderNum, setVerifyingOrderNum] = useState<string | null>(null);
 
   // Upgrade Checkout Modal State
   const [upgradeModal, setUpgradeModal] = useState<{
@@ -112,13 +138,21 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
       setLoading(true);
       setLoadError(null);
       const campusQs = activeCampusId ? `?school=${activeCampusId}` : '';
-      const [subData, ordersData] = await Promise.all([
+      const [subData, ordersData, pubPricing] = await Promise.all([
         request<CurrentSubscriptionData>(`subscription/current/${campusQs}`).catch(() => null),
-        request<{ results: OrderHistoryItem[] }>(`subscription/orders/${campusQs}`).catch(() => ({ results: [] }))
+        request<{ results: OrderHistoryItem[] }>(`subscription/orders/${campusQs}`).catch(() => ({ results: [] })),
+        request<PublicPricingResponse>('public/pricing/').catch(() => null),
       ]);
 
       if (subData) {
         setCurrentSub(subData);
+      }
+      if (pubPricing) {
+        setPricingInfo(pubPricing);
+        const supported = pubPricing.payment_gateway?.supported_currencies || ['USD'];
+        if (supported.length > 0 && !supported.includes(currency)) {
+          setCurrency((supported[0] === 'PKR' ? 'PKR' : 'USD'));
+        }
       }
       setOrders(ordersData?.results || []);
     } catch (err: unknown) {
@@ -175,6 +209,27 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
       setSelectedReceipt(receipt);
     } catch {
       if (notify) notify('Failed to load invoice receipt.', 'error');
+    }
+  };
+
+  const handleVerifyPendingOrder = async (order: OrderHistoryItem) => {
+    try {
+      setVerifyingOrderNum(order.order_number);
+      const res = await request<{ verified: boolean; status: string; failure_reason?: string }>(
+        `subscription/orders/${encodeURIComponent(order.order_number)}/verify/`,
+        { method: 'POST', body: JSON.stringify({ transaction_id: order.provider_reference || '' }) }
+      );
+      if (res?.verified) {
+        if (notify) notify(`Payment verified for Order #${order.order_number}! Subscription activated.`, 'success');
+        if (onPlanChanged) onPlanChanged();
+      } else {
+        if (notify) notify(res?.failure_reason || `Order #${order.order_number} status: ${res?.status || 'pending'}.`, 'info');
+      }
+      await loadData();
+    } catch (err: unknown) {
+      if (notify) notify(err instanceof Error ? err.message : 'Verification failed.', 'error');
+    } finally {
+      setVerifyingOrderNum(null);
     }
   };
 
@@ -236,12 +291,15 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
 
   const enrolledStudents = currentSub?.active_students || 0;
 
-  // Standard: $3.60 USD / PKR 1,000 per student per month
-  // Premium: $7.20 USD / PKR 2,000 per student per month
-  const standardUnitUSD = 3.60;
-  const standardUnitPKR = 1000;
-  const premiumUnitUSD = 7.20;
-  const premiumUnitPKR = 2000;
+  const standardPlanObj = pricingInfo?.plans?.find((p) => p.code === 'standard') || null;
+  const premiumPlanObj = pricingInfo?.plans?.find((p) => p.code === 'premium') || null;
+  const standardUnitUSD = standardPlanObj ? parseFloat(standardPlanObj.price_usd_per_student) : 3.60;
+  const standardUnitPKR = standardPlanObj ? parseFloat(standardPlanObj.price_pkr_per_student) : 1000;
+  const premiumUnitUSD = premiumPlanObj ? parseFloat(premiumPlanObj.price_usd_per_student) : 7.20;
+  const premiumUnitPKR = premiumPlanObj ? parseFloat(premiumPlanObj.price_pkr_per_student) : 2000;
+  const supportedCurrencies = pricingInfo?.payment_gateway?.supported_currencies || ['USD'];
+  const isSandboxGateway = pricingInfo?.payment_gateway?.sandbox ?? true;
+  const paddleClientToken = pricingInfo?.payment_gateway?.client_token || '';
 
   return (
     <div style={{ maxWidth: 1120, margin: '0 auto', padding: '24px 16px', display: 'flex', flexDirection: 'column', gap: 26 }}>
@@ -249,57 +307,65 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
         <div>
           <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 4px 0', color: 'var(--text-primary, #0f172a)', letterSpacing: '-0.02em' }}>
-            Subscription & Plans
+            Subscription &amp; Plans
           </h1>
           <p style={{ fontSize: 14, color: 'var(--text-secondary, #64748b)', margin: 0 }}>
-            Choose or upgrade your plan anytime with instant card activation.
+            Pay securely online worldwide with Visa, Mastercard, Apple Pay, or PayPal via Paddle (Merchant of Record).
           </p>
         </div>
 
-        {/* Currency Toggle */}
-        <div style={{
-          display: 'flex',
-          backgroundColor: '#f1f5f9',
-          borderRadius: 10,
-          padding: 3,
-          border: '1px solid #e2e8f0'
-        }}>
-          <button
-            type="button"
-            onClick={() => setCurrency('USD')}
-            style={{
-              padding: '6px 14px',
-              borderRadius: 8,
-              border: 'none',
-              fontSize: 12,
-              fontWeight: 700,
-              backgroundColor: currency === 'USD' ? '#ffffff' : 'transparent',
-              color: currency === 'USD' ? '#2563eb' : '#64748b',
-              cursor: 'pointer',
-              boxShadow: currency === 'USD' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            USD ($)
-          </button>
-          <button
-            type="button"
-            onClick={() => setCurrency('PKR')}
-            style={{
-              padding: '6px 14px',
-              borderRadius: 8,
-              border: 'none',
-              fontSize: 12,
-              fontWeight: 700,
-              backgroundColor: currency === 'PKR' ? '#ffffff' : 'transparent',
-              color: currency === 'PKR' ? '#2563eb' : '#64748b',
-              cursor: 'pointer',
-              boxShadow: currency === 'PKR' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            PKR (Rs)
-          </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <PaddleTrustStrip sandbox={isSandboxGateway} compact />
+
+          {/* Currency Toggle */}
+          <div style={{
+            display: 'flex',
+            backgroundColor: '#f1f5f9',
+            borderRadius: 10,
+            padding: 3,
+            border: '1px solid #e2e8f0'
+          }}>
+            {supportedCurrencies.includes('PKR') && (
+              <button
+                type="button"
+                onClick={() => setCurrency('PKR')}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: 8,
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  backgroundColor: currency === 'PKR' ? '#ffffff' : 'transparent',
+                  color: currency === 'PKR' ? '#2563eb' : '#64748b',
+                  cursor: 'pointer',
+                  boxShadow: currency === 'PKR' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                PKR (Rs)
+              </button>
+            )}
+            {supportedCurrencies.includes('USD') && (
+              <button
+                type="button"
+                onClick={() => setCurrency('USD')}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: 8,
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  backgroundColor: currency === 'USD' ? '#ffffff' : 'transparent',
+                  color: currency === 'USD' ? '#2563eb' : '#64748b',
+                  cursor: 'pointer',
+                  boxShadow: currency === 'USD' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                USD ($)
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -309,10 +375,58 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
         </div>
       )}
 
-      {/* 2. ONLY 2 PLANS DETAILS (Standard & Premium) as Requested */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 20 }}>
+      {focusPlan === 'premium' && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+            padding: '12px 16px',
+            borderRadius: 12,
+            backgroundColor: '#f5f3ff',
+            border: '1px solid #ddd6fe',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#4c1d95', fontWeight: 600 }}>
+            <Crown size={16} color="#7c3aed" />
+            <span>The selected feature requires the <strong>Premium Plan</strong>. Upgrade below to unlock it immediately.</span>
+          </div>
+          {onShowAllPlans && (
+            <button
+              type="button"
+              onClick={onShowAllPlans}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 8,
+                border: '1px solid #c4b5fd',
+                backgroundColor: '#ffffff',
+                color: '#5b21b6',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Show All Plans
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 2. ONLY 2 PLANS DETAILS (Standard & Premium) — filters to Premium-only when triggered by a Premium feature */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: focusPlan === 'premium' ? 'minmax(min(100%, 300px), 560px)' : 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+          justifyContent: focusPlan === 'premium' ? 'center' : undefined,
+          gap: 20,
+          paddingTop: 14,
+        }}
+      >
 
         {/* 1. STANDARD PLAN CARD */}
+        {focusPlan !== 'premium' && (
         <div
           style={{
             backgroundColor: '#ffffff',
@@ -398,7 +512,7 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
             }}
           >
             <Zap size={16} />
-            <span>Upgrade to Standard</span>
+            <span>{currentSub?.plan?.code === 'standard' ? 'Add Students / Extend Standard' : 'Upgrade to Standard'}</span>
             <ArrowRight size={15} />
           </button>
 
@@ -416,6 +530,8 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
               'Staff Payroll & Monthly Salary Management',
               'Double-Entry Financial Accounts Ledger',
               'Bulk CSV Data Import & Broadcast Announcements',
+              'Communication Suite (Encrypted Inbox Chat, Q&A Discussions & Online Quizzes)',
+              'Networking Suite (Community Directory, Leaderboards & Achievements/Badges)',
               'Standard Formatted PDF & CSV Reports'
             ].map((item, idx) => (
               <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -443,6 +559,7 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
             </div>
           </div>
         </div>
+        )}
 
         {/* 2. PREMIUM PLAN CARD */}
         <div
@@ -457,7 +574,7 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
             position: 'relative',
             boxSizing: 'border-box',
             maxWidth: '100%',
-            overflow: 'hidden'
+            overflow: 'visible'
           }}
         >
           {/* Recommended Badge */}
@@ -547,16 +664,17 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
             }}
           >
             <Sparkles size={16} />
-            <span>Upgrade to Premium</span>
+            <span>{currentSub?.plan?.code === 'premium' ? 'Add Students / Renew Premium' : 'Upgrade to Premium'}</span>
             <ArrowRight size={15} />
           </button>
 
           {/* Features Checklist */}
           <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13, flex: 1 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 4 }}>
-              Everything in Standard, plus:
+              Everything in Standard (incl. Communication &amp; Networking), plus:
             </div>
             {[
+              'Full Communication & Networking Suite (Community, Inbox Chat, Q&A & Quizzes)',
               'Academic Quality Index (AQI) 5-Level Engine',
               'Psychological Evaluation & Wellbeing Profiles',
               'Students at Risk AI & Early Warning Indicators',
@@ -654,7 +772,14 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
               <tbody>
                 {orders.map((o) => (
                   <tr key={o.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '12px', fontWeight: 600 }}>{o.order_number}</td>
+                    <td style={{ padding: '12px', fontWeight: 600 }}>
+                      <div>{o.order_number}</div>
+                      {(o.card_brand && o.card_last4) ? (
+                        <div style={{ fontSize: 11, color: '#64748b' }}>{o.card_brand} •••• {o.card_last4}</div>
+                      ) : o.provider_reference ? (
+                        <div style={{ fontSize: 11, color: '#64748b', fontFamily: 'monospace' }}>{o.provider_reference.slice(0, 18)}...</div>
+                      ) : null}
+                    </td>
                     <td style={{ padding: '12px', color: '#64748b' }}>{formatDate(o.paid_on || o.created_at)}</td>
                     <td style={{ padding: '12px', fontWeight: 600 }}>{o.plan_name}</td>
                     <td style={{ padding: '12px' }}>{o.billing_months} mo</td>
@@ -669,9 +794,9 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
                         fontSize: 11,
                         fontWeight: 700,
                         textTransform: 'uppercase',
-                        backgroundColor: o.status === 'refunded' ? '#f1f5f9' : (o.status === 'paid' || o.status === 'approved') ? '#dcfce7' : o.status === 'failed' ? '#fee2e2' : '#fef3c7',
-                        color: o.status === 'refunded' ? '#475569' : (o.status === 'paid' || o.status === 'approved') ? '#15803d' : o.status === 'failed' ? '#b91c1c' : '#92400e',
-                        border: `1px solid ${o.status === 'refunded' ? '#cbd5e1' : (o.status === 'paid' || o.status === 'approved') ? '#a7f3d0' : '#fde68a'}`
+                        backgroundColor: (o.status === 'refunded' || o.status === 'cancelled') ? '#f1f5f9' : (o.status === 'paid' || o.status === 'approved') ? '#dcfce7' : o.status === 'failed' ? '#fee2e2' : '#fef3c7',
+                        color: (o.status === 'refunded' || o.status === 'cancelled') ? '#475569' : (o.status === 'paid' || o.status === 'approved') ? '#15803d' : o.status === 'failed' ? '#b91c1c' : '#92400e',
+                        border: `1px solid ${(o.status === 'refunded' || o.status === 'cancelled') ? '#cbd5e1' : (o.status === 'paid' || o.status === 'approved') ? '#a7f3d0' : o.status === 'failed' ? '#fecaca' : '#fde68a'}`
                       }}>
                         {o.status === 'approved' ? 'PAID' : o.status}
                       </span>
@@ -785,28 +910,74 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
                       )}
                     </td>
                     <td style={{ padding: '12px', textAlign: 'right' }}>
-                      {(o.status === 'paid' || o.status === 'approved' || o.status === 'refunded') && (
-                        <button
-                          type="button"
-                          onClick={() => handleViewReceipt(o.id)}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            padding: '5px 12px',
-                            borderRadius: 6,
-                            border: '1px solid #cbd5e1',
-                            backgroundColor: '#ffffff',
-                            color: '#334155',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <FileText size={13} />
-                          Receipt
-                        </button>
-                      )}
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        {o.status === 'pending' && o.provider === 'paddle' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={verifyingOrderNum === o.order_number}
+                              onClick={() => handleVerifyPendingOrder(o)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                padding: '5px 10px',
+                                borderRadius: 6,
+                                border: '1px solid #93c5fd',
+                                backgroundColor: '#eff6ff',
+                                color: '#1d4ed8',
+                                fontSize: 12,
+                                fontWeight: 600,
+                                cursor: verifyingOrderNum === o.order_number ? 'not-allowed' : 'pointer'
+                              }}
+                            >
+                              <RefreshCw size={12} className={verifyingOrderNum === o.order_number ? 'animate-spin' : ''} />
+                              {verifyingOrderNum === o.order_number ? 'Checking...' : 'Verify'}
+                            </button>
+                            {o.checkout_url && (
+                              <a
+                                href={o.checkout_url}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  padding: '5px 10px',
+                                  borderRadius: 6,
+                                  backgroundColor: '#059669',
+                                  color: '#ffffff',
+                                  fontSize: 12,
+                                  fontWeight: 700,
+                                  textDecoration: 'none'
+                                }}
+                              >
+                                Pay Now
+                              </a>
+                            )}
+                          </>
+                        )}
+                        {(o.status === 'paid' || o.status === 'approved' || o.status === 'refunded') && (
+                          <button
+                            type="button"
+                            onClick={() => handleViewReceipt(o.id)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '5px 12px',
+                              borderRadius: 6,
+                              border: '1px solid #cbd5e1',
+                              backgroundColor: '#ffffff',
+                              color: '#334155',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <FileText size={13} />
+                            Receipt
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -816,7 +987,7 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
         </div>
       )}
 
-      {/* 4. Upgrade Checkout Modal (Card input, duration 1/6/12 mo discounts, dummy test card) */}
+      {/* 4. Paddle Billing Checkout Modal */}
       <UpgradeCheckoutModal
         isOpen={upgradeModal.isOpen}
         planCode={upgradeModal.planCode}
@@ -824,6 +995,11 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
         initialCurrency={currency}
         schoolId={currentSub?.school_id || activeCampusId}
         schoolName={currentSub?.school_name}
+        supportedCurrencies={supportedCurrencies}
+        billingPeriods={pricingInfo?.billing_periods}
+        planPricing={upgradeModal.planCode === 'premium' ? premiumPlanObj : standardPlanObj}
+        isSandbox={isSandboxGateway}
+        clientToken={paddleClientToken}
         onSuccess={handleUpgradeSuccess}
         onClose={() => setUpgradeModal(prev => ({ ...prev, isOpen: false }))}
       />
