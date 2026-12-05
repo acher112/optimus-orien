@@ -8,7 +8,7 @@ from . import (
     teacher_views, aqi_views, student_views, discussion_views, psychological_evaluation_views,
     parent_views, landing_views, subscription_views, record_views, teacher_performance_views,
     public_directory_views, network_views, communication_views, inbox_views,
-    discussion_forum_views, independent_views
+    discussion_forum_views, independent_views, platform_independent_views
 )
 
 r = DefaultRouter()
@@ -173,6 +173,14 @@ urlpatterns = [
     path('platform-admin/billing/orders/<int:order_id>/reject/', subscription_views.platform_admin_order_reject_view),
     path('platform-admin/billing/schools/<int:school_id>/feature-override/', subscription_views.platform_admin_feature_overrides_view),
     path('platform-admin/billing/schools/<int:school_id>/feature-override/<int:override_id>/', subscription_views.platform_admin_feature_override_delete_view),
+
+    # Platform Admin Independent Teachers & Tutors Ecosystem
+    path('platform-admin/independent-teachers/', platform_independent_views.platform_admin_independent_teachers_list),
+    path('platform-admin/independent-teachers/<int:teacher_id>/', platform_independent_views.platform_admin_independent_teacher_detail),
+    path('platform-admin/independent-teachers/<int:teacher_id>/update/', platform_independent_views.platform_admin_independent_teacher_update),
+    path('platform-admin/independent-teachers/<int:teacher_id>/delete/', platform_independent_views.platform_admin_independent_teacher_delete),
+    path('platform-admin/independent-teachers/<int:teacher_id>/students/<int:enrollment_id>/action/', platform_independent_views.platform_admin_independent_student_action),
+    path('platform-admin/independent-teachers/<int:teacher_id>/classrooms/<int:classroom_id>/action/', platform_independent_views.platform_admin_independent_classroom_action),
 
     # Role Permissions Management
     path('permissions/', permission_views.permissions_list),

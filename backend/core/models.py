@@ -4127,6 +4127,11 @@ class IndependentTeacherProfile(models.Model):
     whatsapp_number = models.CharField(max_length=40, blank=True, default='')
     availability_schedule = models.JSONField(default=dict, blank=True)
     custom_behaviour_categories = models.JSONField(default=list, blank=True)
+    plan_code = models.CharField(max_length=32, default='free')
+    subscription_status = models.CharField(max_length=32, default='active')
+    paid_until = models.DateTimeField(null=True, blank=True)
+    max_students = models.PositiveIntegerField(null=True, blank=True, help_text='Optional student capacity override set by platform admin')
+    admin_notes = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -1,0 +1,165 @@
+from decimal import Decimal
+from django.test import Client, TestCase
+from django.utils import timezone
+
+from core.models import (
+    IndependentClassroom,
+    IndependentEnrollment,
+    IndependentFeeInvoice,
+    IndependentTeacherProfile,
+    User,
+)
+
+
+class PlatformAdminIndependentTeacherTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username='platform_owner_test',
+            email='owner_test@optimusorien.com',
+            password='OwnerPassword!2026',
+            role='platform_admin',
+        )
+        self.admin_client = Client()
+        self.admin_client.force_login(self.admin)
+
+        self.teacher_client = Client()
+        reg_resp = self.teacher_client.post('/api/v1/independent/register/', {
+            'first_name': 'Amina',
+            'last_name': 'Tariq',
+            'email': 'amina.tariq@tutors.org',
+            'username': 'amina_tariq',
+            'password': 'TutorPassword!2026',
+            'headline': 'O-Level Mathematics Specialist',
+            'qualification': 'M.Phil Mathematics',
+            'phone': '+923001112233',
+        }, content_type='application/json')
+        self.assertEqual(reg_resp.status_code, 201)
+        self.teacher_id = reg_resp.json()['id']
+        self.teacher = User.objects.get(id=self.teacher_id)
+        self.assertIsNotNone(reg_resp.json().get('independent_subscription'))
+
+        cls_resp = self.teacher_client.post('/api/v1/independent/classrooms/', {
+            'name': 'O-Level Maths Batch A',
+            'subject': 'Mathematics',
+            'grade': 'Grade 10',
+            'capacity': 30,
+        }, content_type='application/json')
+        self.assertEqual(cls_resp.status_code, 201)
+        self.classroom_id = cls_resp.json()['id']
+
+        enr_resp = self.teacher_client.post(f'/api/v1/independent/classrooms/{self.classroom_id}/students/', {
+            'student_name': 'Zain Ali',
+            'guardian_name': 'Tariq Ali',
+            'guardian_phone': '923009998877',
+            'monthly_fee': '120.00',
+        }, content_type='application/json')
+        self.assertEqual(enr_resp.status_code, 201)
+        self.enrollment_id = enr_resp.json()['enrollment_id']
+        self.student_user_id = enr_resp.json()['student_user_id']
+
+        IndependentFeeInvoice.objects.create(
+            classroom_id=self.classroom_id,
+            student_user_id=self.student_user_id,
+            invoice_number='INV-TEST-001',
+            title='Monthly Tuition',
+            amount=Decimal('120.00'),
+            currency='USD',
+            due_date=timezone.localdate(),
+            status='paid',
+        )
+
+    def test_non_platform_admin_cannot_access_teacher_admin_endpoints(self):
+        res = self.teacher_client.get('/api/v1/platform-admin/independent-teachers/')
+        self.assertEqual(res.status_code, 403)
+
+    def test_list_and_detail_independent_teacher(self):
+        list_res = self.admin_client.get('/api/v1/platform-admin/independent-teachers/')
+        self.assertEqual(list_res.status_code, 200)
+        data = list_res.json()
+        self.assertEqual(data['kpis']['total_teachers'], 1)
+        self.assertEqual(data['kpis']['total_classrooms'], 1)
+        self.assertEqual(data['kpis']['total_unique_students'], 1)
+        self.assertEqual(Decimal(data['kpis']['total_tuition_collected']), Decimal('120.00'))
+        self.assertEqual(data['results'][0]['username'], 'amina_tariq')
+
+        det_res = self.admin_client.get(f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/')
+        self.assertEqual(det_res.status_code, 200)
+        det = det_res.json()
+        self.assertEqual(len(det['classrooms']), 1)
+        self.assertEqual(len(det['students']), 1)
+        self.assertEqual(det['students'][0]['student_name'], 'Zain Ali')
+        self.assertEqual(len(det['invoices']), 1)
+
+    def test_update_plan_enforces_limited_suspended_and_student_cap(self):
+        # 1. Set max_students=1 and plan=standard
+        upd = self.admin_client.post(f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/update/', {
+            'plan_code': 'standard',
+            'status': 'active',
+            'max_students': 1,
+            'is_verified': True,
+            'is_publicly_discoverable': True,
+            'admin_notes': 'Verified via admin portal',
+        }, content_type='application/json')
+        self.assertEqual(upd.status_code, 200)
+
+        # Student cap of 1 already reached -> second enrollment should be blocked
+        cap_resp = self.teacher_client.post(f'/api/v1/independent/classrooms/{self.classroom_id}/students/', {
+            'student_name': 'Second Student',
+        }, content_type='application/json')
+        self.assertEqual(cap_resp.status_code, 400)
+
+        # 2. Switch teacher to limited (read-only) -> GET works, POST blocked
+        self.admin_client.post(f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/update/', {
+            'status': 'limited',
+        }, content_type='application/json')
+        self.assertEqual(self.teacher_client.get('/api/v1/independent/classrooms/').status_code, 200)
+        blocked_write = self.teacher_client.post('/api/v1/independent/classrooms/', {
+            'name': 'Blocked Classroom',
+            'subject': 'Physics',
+        }, content_type='application/json')
+        self.assertEqual(blocked_write.status_code, 403)
+        self.assertEqual(blocked_write.json().get('code'), 'limited_read_only')
+
+        # 3. Switch teacher to suspended -> GET also blocked
+        self.admin_client.post(f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/update/', {
+            'status': 'suspended',
+        }, content_type='application/json')
+        blocked_read = self.teacher_client.get('/api/v1/independent/classrooms/')
+        self.assertEqual(blocked_read.status_code, 403)
+        self.assertEqual(blocked_read.json().get('code'), 'account_suspended')
+
+    def test_student_classroom_and_teacher_delete_actions(self):
+        # Reset student password
+        pwd_res = self.admin_client.post(
+            f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/students/{self.enrollment_id}/action/',
+            {'action': 'reset_password'},
+            content_type='application/json',
+        )
+        self.assertEqual(pwd_res.status_code, 200)
+        self.assertTrue(len(pwd_res.json()['receipt']['temporary_password']) >= 12)
+
+        # Suspend student enrollment
+        sus_res = self.admin_client.post(
+            f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/students/{self.enrollment_id}/action/',
+            {'action': 'set_status', 'status': 'suspended'},
+            content_type='application/json',
+        )
+        self.assertEqual(sus_res.status_code, 200)
+        self.assertEqual(sus_res.json()['status'], 'suspended')
+
+        # Archive classroom
+        arch_res = self.admin_client.post(
+            f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/classrooms/{self.classroom_id}/action/',
+            {'action': 'archive'},
+            content_type='application/json',
+        )
+        self.assertEqual(arch_res.status_code, 200)
+        self.assertTrue(IndependentClassroom.objects.get(id=self.classroom_id).archived)
+
+        # Delete entire teacher safely
+        del_res = self.admin_client.post(f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/delete/')
+        self.assertEqual(del_res.status_code, 200)
+        self.assertFalse(User.objects.filter(id=self.teacher_id).exists())
+        self.assertFalse(User.objects.filter(id=self.student_user_id).exists())
+        self.assertFalse(IndependentTeacherProfile.objects.filter(user_id=self.teacher_id).exists())
+        self.assertFalse(IndependentEnrollment.objects.filter(id=self.enrollment_id).exists())

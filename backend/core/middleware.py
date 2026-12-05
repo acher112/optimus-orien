@@ -100,10 +100,34 @@ class SubscriptionEntitlementsAndLimitedGuardMiddleware:
             return self.get_response(request)
 
         # Superusers and platform admins without school assignment are exempt
-        if user.is_superuser or user.role == 'platform_admin' or not getattr(user, 'school', None):
+        if user.is_superuser or user.role == 'platform_admin':
             return self.get_response(request)
 
         path = request.path
+
+        # Independent teacher plan/status enforcement controlled via Website Owner Portal
+        if getattr(user, 'is_independent', False) and user.role == 'teacher':
+            tp = getattr(user, 'independent_teacher_profile', None)
+            if tp:
+                ind_status = (tp.subscription_status or 'active').lower()
+                if ind_status == 'suspended':
+                    if not any(path.startswith(prefix) for prefix in ('/api/v1/auth/', '/auth/', '/api/v1/public/contact', '/public/contact')):
+                        return JsonResponse({
+                            'detail': 'Independent teacher account is suspended. Please contact platform administration.',
+                            'code': 'account_suspended',
+                            'status': 'suspended'
+                        }, status=403)
+                elif ind_status in ('limited', 'past_due') and request.method in self.WRITE_METHODS:
+                    if not any(path.startswith(prefix) for prefix in self.ALLOWLIST_PREFIXES):
+                        return JsonResponse({
+                            'detail': 'Your independent teacher account is in limited read-only mode. Please renew your plan or contact support.',
+                            'code': 'limited_read_only',
+                            'status': ind_status
+                        }, status=403)
+            return self.get_response(request)
+
+        if not getattr(user, 'school', None):
+            return self.get_response(request)
 
         # Communication & Networking endpoints are strictly gated to Standard and Premium plans
         if (

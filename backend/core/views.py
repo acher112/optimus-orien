@@ -301,6 +301,21 @@ def user_payload(u):
   first_sch = u.organisation.schools.first()
   if first_sch:
    school_currency = getattr(first_sch, 'currency', '')
+ is_ind = bool(getattr(u, 'is_independent', False))
+ ind_sub = None
+ if is_ind and u.role == 'teacher':
+  tp = getattr(u, 'independent_teacher_profile', None)
+  if tp:
+   p_code = (tp.plan_code or 'free').lower()
+   p_names = {'free': '30-Day Free Trial', 'standard': 'Standard Tutor', 'premium': 'Premium Academy', 'custom': 'Custom Plan'}
+   ind_sub = {
+    'plan_code': p_code,
+    'plan_name': p_names.get(p_code, p_code.title()),
+    'status': (tp.subscription_status or 'active').lower(),
+    'paid_until': tp.paid_until.isoformat() if tp.paid_until else None,
+    'max_students': tp.max_students,
+    'is_verified': bool(tp.is_verified),
+   }
  return {
   'id': u.id,
   'name': u.get_full_name() or u.username,
@@ -318,7 +333,8 @@ def user_payload(u):
   'school_name': u.school.name if u.school else None,
   'currency': school_currency or 'USD',
   'is_staff': u.is_staff,
-  'is_independent': bool(getattr(u, 'is_independent', False)),
+  'is_independent': is_ind,
+  'independent_subscription': ind_sub,
   'must_change_password': getattr(u, 'must_change_password', False),
   'student_id': student_id,
  }

@@ -193,7 +193,7 @@ def _make_independent_credentials_receipt(teacher, classroom, student_user, temp
         f"Student: *{student_name}*",
         f"Username: `{student_user.username}`",
         f"Temporary Password: `{temporary_password}`",
-        f"Login Link: https://optimus-orien.vercel.app/login",
+        f"Login Link: https://optimusorien.com/login",
         f"━━━━━━━━━━━━━━━━━━━━━━",
         f"Please save these credentials safely. Your child can use them to submit homework, view assessments, and join classroom discussions."
     ]
@@ -263,7 +263,10 @@ def independent_teacher_register(request):
             qualification=qualification,
             phone_number=phone,
             whatsapp_number=phone,
-            is_publicly_discoverable=False
+            is_publicly_discoverable=False,
+            plan_code='free',
+            subscription_status='trial',
+            paid_until=timezone.now() + timedelta(days=30),
         )
 
     login(request, user)
@@ -514,10 +517,20 @@ def independent_classroom_students(request, classroom_id):
         student_user = None
         temporary_password = None
 
-        # Check capacity
+        # Check capacity (classroom capacity + optional teacher-level plan student cap)
         current_count = classroom.enrollments.filter(status='active').count()
         if current_count >= classroom.capacity:
             raise APIValidationError({'capacity': f"Classroom capacity limit of {classroom.capacity} reached."})
+        teacher_profile = getattr(classroom.teacher, 'independent_teacher_profile', None)
+        if teacher_profile and teacher_profile.max_students:
+            total_teacher_students = IndependentEnrollment.objects.filter(
+                classroom__teacher=classroom.teacher,
+                status='active'
+            ).count()
+            if total_teacher_students >= teacher_profile.max_students:
+                raise APIValidationError({
+                    'capacity': f"Your current plan supports up to {teacher_profile.max_students} active students. Please upgrade or contact platform administration."
+                })
 
         # Scenario A: Linking an existing Optimus Orien user/student
         if existing_username:
@@ -820,7 +833,7 @@ def independent_credentials_pdf(request, enrollment_id):
         [Paragraph(username, cred_value_style), Paragraph(password, pwd_value_style)],
         [Paragraph("LOGIN PORTAL URL", cred_label_style), Paragraph("SECURITY NOTICE", cred_label_style)],
         [
-            Paragraph("https://optimus-orien.vercel.app/login", value_style),
+            Paragraph("https://optimusorien.com/login", value_style),
             Paragraph("Keep credentials private. Change upon request.", value_style)
         ]
     ]
@@ -2267,6 +2280,8 @@ def independent_teacher_profile(request):
     profile, _ = IndependentTeacherProfile.objects.get_or_create(user=user)
 
     if request.method == 'GET':
+        p_code = (profile.plan_code or 'free').lower()
+        p_names = {'free': '30-Day Free Trial', 'standard': 'Standard Tutor', 'premium': 'Premium Academy', 'custom': 'Custom Plan'}
         return Response({
             'headline': profile.headline,
             'bio': profile.bio,
@@ -2281,6 +2296,11 @@ def independent_teacher_profile(request):
             'is_publicly_discoverable': profile.is_publicly_discoverable,
             'phone_number': profile.phone_number,
             'whatsapp_number': profile.whatsapp_number,
+            'plan_code': p_code,
+            'plan_name': p_names.get(p_code, p_code.title()),
+            'subscription_status': (profile.subscription_status or 'active').lower(),
+            'paid_until': profile.paid_until.isoformat() if profile.paid_until else None,
+            'max_students': profile.max_students,
         })
 
     data = request.data

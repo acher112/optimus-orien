@@ -331,7 +331,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   const handleCopyCredentials = () => {
     if (!credentialsSlip) return;
     navigator.clipboard.writeText(
-      `Username: ${credentialsSlip.username}\nPassword: ${credentialsSlip.temporary_password}\nLogin: https://optimus-orien.vercel.app/login`
+      `Username: ${credentialsSlip.username}\nPassword: ${credentialsSlip.temporary_password}\nLogin: ${window.location.origin}/login`
     );
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
@@ -350,6 +350,14 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
             <span>Working in Offline Mode. Attendance & marks changes are stored securely on this device and will sync automatically when online.</span>
           </div>
         )}
+        {(user.independent_subscription?.status === 'limited' || user.independent_subscription?.status === 'past_due') && (
+          <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10, color: '#9a3412', fontSize: 13, fontWeight: 600 }}>
+            <AlertTriangle size={18} />
+            <span>
+              Your teacher account is currently in <strong>{user.independent_subscription.status.toUpperCase()}</strong> read-only mode. Existing records remain readable, while creating or modifying data is paused until renewed.
+            </span>
+          </div>
+        )}
 
         {/* Top Header & Quick Action Banner */}
         <div style={{
@@ -365,9 +373,15 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           boxShadow: '0 10px 25px -5px var(--brand-primary-glow, rgba(49, 46, 129, 0.2))'
         }}>
           <div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(255, 255, 255, 0.14)', padding: '5px 12px', borderRadius: 30, fontSize: 12, fontWeight: 700, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: 10 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(255, 255, 255, 0.14)', padding: '5px 12px', borderRadius: 30, fontSize: 12, fontWeight: 700, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: 10, flexWrap: 'wrap' }}>
               <Sparkles size={14} />
-              INDEPENDENT CLASSROOM ECOSYSTEM
+              <span>INDEPENDENT CLASSROOM ECOSYSTEM</span>
+              {user.independent_subscription && (
+                <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 8px', borderRadius: 20, fontSize: 11 }}>
+                  {user.independent_subscription.plan_name} • {user.independent_subscription.status.toUpperCase()}
+                  {user.independent_subscription.is_verified ? ' • ✓ VERIFIED' : ''}
+                </span>
+              )}
             </div>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.5px', color: 'inherit' }}>
               Welcome, {user.name}
@@ -2230,7 +2244,7 @@ const CredentialsSlipDisplayModal: React.FC<{ receipt: any; onClose: () => void 
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(`Username: ${receipt.username}\nPassword: ${receipt.temporary_password}\nLogin: https://optimus-orien.vercel.app/login`);
+    navigator.clipboard.writeText(`Username: ${receipt.username}\nPassword: ${receipt.temporary_password}\nLogin: ${window.location.origin}/login`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };

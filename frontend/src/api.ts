@@ -16,6 +16,14 @@ export type User = {
   is_staff?: boolean;
   is_superuser?: boolean;
   is_independent?: boolean;
+  independent_subscription?: {
+    plan_code: string;
+    plan_name: string;
+    status: string;
+    paid_until: string | null;
+    max_students: number | null;
+    is_verified: boolean;
+  } | null;
   must_change_password?: boolean;
   student_id?: number | null;
   currency?: string;

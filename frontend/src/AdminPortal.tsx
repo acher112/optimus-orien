@@ -5,10 +5,12 @@ import {
   X, ChevronRight, BarChart3, TrendingUp, Layers, Check, FileText,
   ArrowRight, Eye, ShieldAlert, Key, Mail, Lock, LogOut, ExternalLink,
   SlidersHorizontal, Percent, CreditCard, Sparkles, AlertTriangle,
-  Pencil, Trash2, Plus, UserPlus, History, Info, UserCheck, RotateCcw, Home
+  Pencil, Trash2, Plus, UserPlus, History, Info, UserCheck, RotateCcw, Home,
+  GraduationCap
 } from 'lucide-react';
 import { request, login, type User } from './api';
 import { AdminPublicDirectoryTab } from './public-directory/AdminPublicDirectoryTab';
+import { IndependentTeachersAdminTab } from './IndependentTeachersAdminTab';
 
 export interface AdminPortalProps {
   user: User;
@@ -17,12 +19,15 @@ export interface AdminPortalProps {
   onGoToApp?: () => void;
 }
 
-type TabType = 'directory' | 'finance' | 'orders' | 'refunds' | 'security' | 'public_directory';
+type TabType = 'directory' | 'teachers' | 'finance' | 'orders' | 'refunds' | 'security' | 'public_directory';
 
 export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: AdminPortalProps) {
   const [activeTab, setActiveTab] = useState<TabType>('directory');
   const [schools, setSchools] = useState<any[]>([]);
   const [loadingSchools, setLoadingSchools] = useState(false);
+  const [independentTeachers, setIndependentTeachers] = useState<any[]>([]);
+  const [independentTeacherKpis, setIndependentTeacherKpis] = useState<any | null>(null);
+  const [loadingTeachers, setLoadingTeachers] = useState(false);
   const [analytics, setAnalytics] = useState<any | null>(null);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [orders, setOrders] = useState<any[]>([]);
@@ -91,6 +96,20 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
       sendNotification(err instanceof Error ? err.message : 'Could not fetch school subscribers', 'error');
     } finally {
       setLoadingSchools(false);
+    }
+  }, [sendNotification]);
+
+  // Load Independent Teachers Directory
+  const loadIndependentTeachers = useCallback(async () => {
+    setLoadingTeachers(true);
+    try {
+      const res = await request<{ results: any[]; kpis?: any }>('platform-admin/independent-teachers/');
+      setIndependentTeachers(res?.results || []);
+      setIndependentTeacherKpis(res?.kpis || null);
+    } catch (err) {
+      sendNotification(err instanceof Error ? err.message : 'Could not fetch independent teachers', 'error');
+    } finally {
+      setLoadingTeachers(false);
     }
   }, [sendNotification]);
 
@@ -173,11 +192,12 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
 
   const refreshAll = useCallback(() => {
     loadSchools();
+    loadIndependentTeachers();
     loadAnalytics();
     loadOrders();
     loadRefundRequests();
     loadSecurity();
-  }, [loadSchools, loadAnalytics, loadOrders, loadRefundRequests, loadSecurity]);
+  }, [loadSchools, loadIndependentTeachers, loadAnalytics, loadOrders, loadRefundRequests, loadSecurity]);
 
   useEffect(() => {
     refreshAll();
@@ -590,6 +610,7 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
         {/* Navigation Tabs */}
         <div style={{
           display: 'flex',
+          flexWrap: 'wrap',
           gap: 8,
           borderBottom: '2px solid #e2e8f0',
           marginBottom: 24,
@@ -614,7 +635,7 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
               transition: 'all 0.15s ease',
             }}
           >
-            <Building2 size={16} /> Campuses & Schools Directory
+            <Building2 size={16} /> Campuses &amp; Schools Directory
             <span style={{
               background: activeTab === 'directory' ? '#e0e7ff' : '#f1f5f9',
               color: activeTab === 'directory' ? '#4338ca' : '#64748b',
@@ -624,6 +645,38 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
               fontWeight: 700,
             }}>
               {filteredSchools.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('teachers')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              fontSize: 14,
+              fontWeight: 600,
+              borderRadius: '8px 8px 0 0',
+              border: 'none',
+              background: activeTab === 'teachers' ? '#ffffff' : 'transparent',
+              color: activeTab === 'teachers' ? '#4338ca' : '#64748b',
+              borderBottom: activeTab === 'teachers' ? '3px solid #4338ca' : '3px solid transparent',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <GraduationCap size={16} /> Independent Teachers &amp; Tutors
+            <span style={{
+              background: activeTab === 'teachers' ? '#e0e7ff' : '#f1f5f9',
+              color: activeTab === 'teachers' ? '#4338ca' : '#64748b',
+              fontSize: 11,
+              padding: '2px 7px',
+              borderRadius: 10,
+              fontWeight: 700,
+            }}>
+              {independentTeachers.length}
             </span>
           </button>
 
@@ -1120,6 +1173,19 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
               </div>
             </div>
           </div>
+        )}
+
+        {/* ============================================================== */}
+        {/* TAB 1B: INDEPENDENT TEACHERS & TUTORS ECOSYSTEM */}
+        {/* ============================================================== */}
+        {activeTab === 'teachers' && (
+          <IndependentTeachersAdminTab
+            teachers={independentTeachers}
+            kpis={independentTeacherKpis}
+            loading={loadingTeachers}
+            onRefresh={loadIndependentTeachers}
+            notify={sendNotification}
+          />
         )}
 
         {/* ============================================================== */}
