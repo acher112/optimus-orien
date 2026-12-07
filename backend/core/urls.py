@@ -472,12 +472,14 @@ urlpatterns = [
     path('independent/enrollments/<int:enrollment_id>/credentials/', independent_views.independent_enrollment_credentials),
     path('independent/enrollments/<int:enrollment_id>/reset-credentials/', independent_views.independent_enrollment_reset_credentials),
     path('independent/enrollments/<int:enrollment_id>/credentials-pdf/', independent_views.independent_credentials_pdf),
+    path('independent/enrollments/<int:enrollment_id>/', independent_views.independent_enrollment_detail),
 
     # Attendance
     path('independent/classrooms/<int:classroom_id>/attendance/', independent_views.independent_attendance_view),
 
     # Assessments & Marks Entry & Test Scheduler
     path('independent/classrooms/<int:classroom_id>/assessments/', independent_views.independent_assessments_list_create),
+    path('independent/assessments/<int:assessment_id>/', independent_views.independent_assessment_detail),
     path('independent/assessments/<int:assessment_id>/grades/', independent_views.independent_assessment_grades_grid),
     path('independent/teacher/test-scheduler/', independent_views.independent_test_scheduler),
 
@@ -487,6 +489,7 @@ urlpatterns = [
     # Homework & Submissions
     path('independent/teacher/homework-dashboard/', independent_views.independent_teacher_homework_dashboard),
     path('independent/classrooms/<int:classroom_id>/homework/', independent_views.independent_homework_list_create),
+    path('independent/homework/<int:homework_id>/', independent_views.independent_homework_detail),
     path('independent/homework/<int:homework_id>/submissions/', independent_views.independent_homework_submissions),
     path('independent/homework/<int:homework_id>/submit/', independent_views.independent_homework_submit),
 
@@ -524,10 +527,12 @@ urlpatterns = [
 
     # Discussions & Doubts
     path('independent/classrooms/<int:classroom_id>/discussions/', independent_views.independent_discussion_list_create),
+    path('independent/discussions/<int:post_id>/', independent_views.independent_discussion_detail),
     path('independent/discussions/<int:post_id>/reply/', independent_views.independent_discussion_reply),
 
     # Remedial Worksheets
     path('independent/classrooms/<int:classroom_id>/remedial-worksheets/', independent_views.independent_remedial_worksheets),
+    path('independent/remedial-worksheets/<int:worksheet_id>/', independent_views.independent_remedial_worksheet_detail),
 
     # Tutoring Marketplace & Billing
     path('independent/tutors/', independent_views.independent_tutors_directory),
@@ -538,6 +543,7 @@ urlpatterns = [
     path('independent/exam-criteria/<int:scale_id>/', independent_views.independent_exam_criteria_detail),
     path('independent/exam-criteria/<int:scale_id>/set-default/', independent_views.independent_exam_criteria_set_default),
     path('independent/billing/invoices/', independent_views.independent_billing_invoices),
+    path('independent/billing/invoices/<int:invoice_id>/', independent_views.independent_billing_invoice_detail),
     path('independent/billing/invoices/<int:invoice_id>/record-payment/', independent_views.independent_invoice_record_payment),
 
     # Student & Parent Portals
@@ -545,6 +551,7 @@ urlpatterns = [
     path('independent/student/todos/', independent_views.independent_student_todos),
     path('independent/student/todos/<int:todo_id>/', independent_views.independent_student_todo_detail),
     path('independent/student/study-routine/', independent_views.independent_student_study_routine),
+    path('independent/student/study-sessions/<int:session_id>/', independent_views.independent_student_study_session_detail),
     path('independent/student/study-goals/<int:goal_id>/', independent_views.independent_student_study_goal_detail),
     path('independent/parent/dashboard/', independent_views.independent_parent_dashboard),
     path('independent/parent/link-student/', independent_views.independent_parent_link_child),

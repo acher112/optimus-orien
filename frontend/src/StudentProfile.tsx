@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { User, Shield, Lock, Phone, Calendar, School, KeyRound, CheckCircle2 } from 'lucide-react';
+import { User, Shield, Lock, Phone, Calendar, School, KeyRound, CheckCircle2, Users } from 'lucide-react';
 import { request } from './api';
 import UserProfileView, { type UserProfileData } from './UserProfileView';
 
@@ -125,6 +125,75 @@ export const StudentProfile: React.FC<Props> = ({ user, notify }) => {
           </div>
         }
       />
+
+      {/* Parent-Teacher Meetings Section (Independent Student Profile) */}
+      {(profile.is_independent || Array.isArray(profile.parent_meetings) || Array.isArray(profile.available_meeting_slots)) && (
+        <div style={{
+          background: '#ffffff',
+          borderRadius: 20,
+          padding: 24,
+          border: '1px solid #e2e8f0',
+          maxWidth: 640,
+          margin: '0 auto',
+          width: '100%',
+          boxSizing: 'border-box',
+        }}>
+          <h3 style={{ margin: '0 0 14px 0', fontSize: 16, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Users size={18} color="#4f46e5" /> Parent-Teacher Meetings
+          </h3>
+
+          {Array.isArray(profile.parent_meetings) && profile.parent_meetings.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+              {profile.parent_meetings.map((pm: any) => (
+                <div key={pm.id} style={{ border: '1px solid #bfdbfe', background: '#eff6ff', borderRadius: 12, padding: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                    <strong style={{ fontSize: 14, color: '#1e3a8a' }}>{pm.title}</strong>
+                    <span style={{ fontSize: 10.5, fontWeight: 800, textTransform: 'uppercase', padding: '2px 8px', borderRadius: 6, background: '#dbeafe', color: '#1d4ed8' }}>
+                      {pm.status}{pm.attendance_status && pm.attendance_status !== 'pending' ? ` · ${pm.attendance_status}` : ''}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: '#334155', marginTop: 4 }}>
+                    {pm.teacher_name} ({pm.classroom_name}) · <b>{pm.date}</b> · {pm.start_time}–{pm.end_time} [{String(pm.meeting_mode || 'online').replace('_', ' ')}]
+                  </div>
+                  {pm.location_or_link && (
+                    <div style={{ fontSize: 12, color: '#0369a1', marginTop: 4, fontWeight: 600 }}>
+                      Link / Location: {pm.location_or_link}
+                    </div>
+                  )}
+                  {pm.meeting_notes && (
+                    <div style={{ fontSize: 12, color: '#334155', marginTop: 6 }}><b>Meeting Notes:</b> {pm.meeting_notes}</div>
+                  )}
+                  {pm.improvement_targets && (
+                    <div style={{ fontSize: 12, color: '#0f766e', marginTop: 4 }}><b>Improvement Targets:</b> {pm.improvement_targets}</div>
+                  )}
+                  {pm.follow_up_date && (
+                    <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}><b>Follow-up Date:</b> {pm.follow_up_date}</div>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div style={{ fontSize: 13, color: '#64748b', background: '#f8fafc', borderRadius: 10, padding: 14, marginBottom: 14 }}>
+              No scheduled parent-teacher meetings assigned yet.
+            </div>
+          )}
+
+          {Array.isArray(profile.available_meeting_slots) && profile.available_meeting_slots.length > 0 && (
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: '#334155', marginBottom: 8 }}>
+                Open Teacher Slots ({profile.available_meeting_slots.length} available for parent booking)
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {profile.available_meeting_slots.map((slot: any) => (
+                  <div key={slot.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 14px', background: '#ffffff', fontSize: 12.5, color: '#334155' }}>
+                    <b>{slot.title}</b> — {slot.teacher_name} ({slot.classroom_name}) · <b>{slot.date}</b> · {slot.start_time}–{slot.end_time} [{String(slot.meeting_mode || 'online').replace('_', ' ')}]
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Optional Password Change Card */}
       {showPwdCard && (

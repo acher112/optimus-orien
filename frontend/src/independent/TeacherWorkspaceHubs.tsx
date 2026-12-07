@@ -126,8 +126,13 @@ export const HomeworkSubmissionsModal: React.FC<{
                       return (
                         <tr key={row.student_user_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                           <td style={{ padding: '10px', fontWeight: 700, color: '#0f172a' }}>
-                            {row.student_name}
+                            <div>{row.student_name}</div>
                             <div style={{ fontSize: 11, color: '#64748b', fontWeight: 500 }}>{row.admission_number}</div>
+                            {row.submitted_at && (
+                              <div style={{ fontSize: 10.5, color: '#047857', fontWeight: 700, marginTop: 2 }}>
+                                ✓ Submitted {new Date(row.submitted_at).toLocaleDateString()}
+                              </div>
+                            )}
                           </td>
                           <td style={{ padding: '10px' }}>
                             <select
@@ -167,6 +172,26 @@ export const HomeworkSubmissionsModal: React.FC<{
                             {row.content && (
                               <div style={{ fontSize: 11.5, color: '#334155', background: '#f8fafc', padding: '4px 8px', borderRadius: 6, marginBottom: 5 }}>
                                 <b>Student:</b> {row.content}
+                              </div>
+                            )}
+                            {row.file_url && (
+                              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 8, padding: '6px 8px', marginBottom: 6 }}>
+                                {String(row.file_url).startsWith('data:image/') && (
+                                  <img
+                                    src={row.file_url}
+                                    alt={`${row.student_name} submission`}
+                                    style={{ maxWidth: '100%', maxHeight: 140, borderRadius: 6, display: 'block', marginBottom: 6, objectFit: 'contain' }}
+                                  />
+                                )}
+                                <a
+                                  href={row.file_url}
+                                  download={`submission-${row.student_name.replace(/\s+/g, '_')}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 800, color: '#1d4ed8', textDecoration: 'none' }}
+                                >
+                                  <Download size={12} /> View / Download Student Attachment
+                                </a>
                               </div>
                             )}
                             <input
@@ -363,6 +388,22 @@ export const HomeworkHubView: React.FC<{
                 >
                   Track &amp; Grade
                 </button>
+                <button
+                  onClick={async () => {
+                    if (!window.confirm(`Delete assignment "${a.title}"?`)) return;
+                    try {
+                      await request(`independent/homework/${a.id}/`, { method: 'DELETE' });
+                      notify('Assignment deleted.');
+                      load();
+                    } catch (err: any) {
+                      notify(err?.message || 'Could not delete assignment.');
+                    }
+                  }}
+                  title="Delete assignment"
+                  style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 8, padding: '8px 10px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
             </div>
           ))}
@@ -502,6 +543,7 @@ export const TestSchedulerView: React.FC<{
         }),
       });
       notify('Test scheduled' + (notifyStudents ? ' & students notified!' : '!'));
+      window.dispatchEvent(new CustomEvent('optimus:refresh-notifications'));
       setShowModal(false);
       setTitle(''); setChapter(''); setSyllabusCoverage(''); setAllowSameDay(false);
       load();
@@ -589,9 +631,28 @@ export const TestSchedulerView: React.FC<{
                   <b>Syllabus:</b> {t.syllabus_coverage}
                 </div>
               )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#64748b', marginTop: 'auto', paddingTop: 8, borderTop: '1px solid #f1f5f9' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, color: '#64748b', marginTop: 'auto', paddingTop: 8, borderTop: '1px solid #f1f5f9', gap: 8 }}>
                 <span>{t.start_time ? `${t.start_time} · ` : ''}{t.duration_minutes} min · {t.max_marks} pts</span>
-                <span>{t.class_average !== null ? `Avg: ${t.class_average}%` : (t.published ? 'Published' : 'Scheduled')}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span>{t.class_average !== null ? `Avg: ${t.class_average}%` : (t.published ? 'Published' : 'Scheduled')}</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!window.confirm(`Delete test "${t.title}"?`)) return;
+                      try {
+                        await request(`independent/assessments/${t.id}/`, { method: 'DELETE' });
+                        notify('Test deleted.');
+                        load();
+                      } catch (err: any) {
+                        notify(err?.message || 'Could not delete test.');
+                      }
+                    }}
+                    title="Delete test"
+                    style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 6, padding: '4px 7px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -685,7 +746,9 @@ export const TestSchedulerView: React.FC<{
 export const ParentMeetingManagerView: React.FC<{
   classrooms: any[];
   notify: (msg: string) => void;
-}> = ({ classrooms, notify }) => {
+  preselectedTarget?: { classroomId?: number; studentUserId?: number } | null;
+  onClearPreselectedTarget?: () => void;
+}> = ({ classrooms, notify, preselectedTarget, onClearPreselectedTarget }) => {
   const [slots, setSlots] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -793,6 +856,20 @@ export const ParentMeetingManagerView: React.FC<{
 
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+    if (preselectedTarget) {
+      if (preselectedTarget.classroomId) {
+        setClassroomId(String(preselectedTarget.classroomId));
+      }
+      if (preselectedTarget.studentUserId) {
+        setStudentUserId(String(preselectedTarget.studentUserId));
+        setSlotCount('1');
+      }
+      setShowCreateModal(true);
+      onClearPreselectedTarget?.();
+    }
+  }, [preselectedTarget, onClearPreselectedTarget]);
+
   const handleCreateSlots = async (e: React.FormEvent) => {
     e.preventDefault();
     if (timeClashes.length > 0) {
@@ -803,7 +880,7 @@ export const ParentMeetingManagerView: React.FC<{
     }
     const generatedSlots = generatedPreviewSlots.map(s => ({ start_time: s.start_time, end_time: s.end_time }));
     try {
-      await request('independent/meetings/', {
+      const res: any = await request('independent/meetings/', {
         method: 'POST',
         body: JSON.stringify({
           title,
@@ -815,11 +892,14 @@ export const ParentMeetingManagerView: React.FC<{
           slots: generatedSlots,
         }),
       });
+      const notifiedStudents = Number(res?.notified_students_count || 0);
+      const notifiedParents = Number(res?.notified_parents_count || 0);
       notify(
         studentUserId
-          ? 'Meeting scheduled & notification sent to the student portal!'
-          : `${generatedSlots.length} meeting slot(s) created!`
+          ? 'Meeting scheduled & notification sent to the student and parent!'
+          : `${generatedSlots.length} meeting slot(s) created & notifications sent (${notifiedStudents} student(s), ${notifiedParents} parent(s))!`
       );
+      window.dispatchEvent(new CustomEvent('optimus:refresh-notifications'));
       setStudentUserId('');
       setShowCreateModal(false);
       load();
@@ -998,11 +1078,11 @@ export const ParentMeetingManagerView: React.FC<{
                     </option>
                   ))}
                 </select>
-                {studentUserId && (
-                  <div style={{ fontSize: 11, color: '#0369a1', marginTop: 4, fontWeight: 600 }}>
-                    Notification will be sent directly to this student&apos;s portal (and linked parent).
-                  </div>
-                )}
+                <div style={{ fontSize: 11, color: '#0369a1', marginTop: 4, fontWeight: 600 }}>
+                  {studentUserId
+                    ? "Notification will be sent directly to this student's portal and linked parent."
+                    : 'Notifications will be sent to all enrolled students and linked parents in the selected classroom(s).'}
+                </div>
               </div>
               {timeClashes.length > 0 && (
                 <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '10px 12px', fontSize: 12, color: '#991b1b', display: 'flex', gap: 8, alignItems: 'flex-start' }}>

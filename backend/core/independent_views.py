@@ -317,6 +317,16 @@ def _check_teacher_student_cap_for(teacher, target_student_user_id=None):
             })
 
 
+def _parse_monthly_fee(raw_val):
+    if raw_val is None or str(raw_val).strip() == '':
+        return Decimal('0.00')
+    try:
+        val = Decimal(str(raw_val).strip())
+        return max(Decimal('0.00'), val)
+    except Exception:
+        raise APIValidationError({'monthly_fee': 'Enter a valid non-negative monthly fee amount.'})
+
+
 def _activate_or_create_enrollment(classroom, student_user, s_name, g_name='', g_phone='', g_email='', m_fee=Decimal('0.00'), g_user=None):
     existing_enr = classroom.enrollments.filter(student_user=student_user).first()
     if existing_enr:
@@ -327,19 +337,30 @@ def _activate_or_create_enrollment(classroom, student_user, s_name, g_name='', g
         existing_enr.save()
         return existing_enr, True
 
-    if not g_user and (g_phone or g_email):
-        g_user = User.objects.filter(
-            Q(email__iexact=g_email) | Q(username__iexact=f"parent_{g_phone}")
-        ).first()
-        if not g_user and g_name:
-            p_names = g_name.split(' ', 1)
+    g_phone_clean = str(g_phone or '').strip()
+    g_email_clean = str(g_email or '').strip().lower()
+    g_name_clean = str(g_name or '').strip()
+
+    if not g_user and (g_phone_clean or g_email_clean):
+        g_cond = Q()
+        if g_email_clean:
+            g_cond |= Q(email__iexact=g_email_clean)
+        if g_phone_clean:
+            g_cond |= Q(username__iexact=f"parent_{g_phone_clean}")
+        if g_cond:
+            g_user = User.objects.filter(g_cond).first()
+        if not g_user and g_name_clean:
+            p_names = g_name_clean.split(' ', 1)
             p_first = p_names[0]
             p_last = p_names[1] if len(p_names) > 1 else 'Parent'
-            p_uname = f"parent_{g_phone}" if g_phone else f"prnt_{get_random_string(6).lower()}"
+            base_uname = f"parent_{g_phone_clean}" if g_phone_clean else f"prnt_{get_random_string(6).lower()}"
+            p_uname = base_uname
+            while User.objects.filter(username__iexact=p_uname).exists():
+                p_uname = f"{base_uname}_{get_random_string(4).lower()}"
             p_pwd = generate_temporary_password(12)
             g_user = User(
                 username=p_uname,
-                email=g_email,
+                email=g_email_clean,
                 first_name=p_first,
                 last_name=p_last,
                 role='parent',
@@ -355,9 +376,9 @@ def _activate_or_create_enrollment(classroom, student_user, s_name, g_name='', g
         student_user=student_user,
         student_name=s_name,
         admission_number=adm_no,
-        guardian_name=g_name,
-        guardian_phone=g_phone,
-        guardian_email=g_email,
+        guardian_name=g_name_clean,
+        guardian_phone=g_phone_clean,
+        guardian_email=g_email_clean,
         guardian_user=g_user,
         monthly_fee=m_fee,
         status='active'
@@ -784,17 +805,63 @@ def independent_class_group_enroll_student(request, group_id):
             'receipt': None,
         }, status=status.HTTP_201_CREATED)
 
-    # Case B: Creating a brand-new student account and enrolling them in 1..N subjects at once
+    # Case B: Linking an existing student by username OR creating a brand-new student account
+    existing_username = str(data.get('existing_username', '')).strip()
     student_name = str(data.get('student_name', '')).strip()
-    if not student_name:
+    if not existing_username and not student_name:
         raise APIValidationError({'student_name': 'Student name is required.'})
 
     guardian_name = str(data.get('guardian_name', '')).strip()
     guardian_phone = str(data.get('guardian_phone', '')).strip()
     guardian_email = str(data.get('guardian_email', '')).strip().lower()
-    monthly_fee = Decimal(str(data.get('monthly_fee', '0.00')).strip() or '0.00')
+    monthly_fee = _parse_monthly_fee(data.get('monthly_fee'))
 
     with transaction.atomic():
+        if existing_username:
+            student_user = User.objects.filter(username__iexact=existing_username).first()
+            if not student_user:
+                raise APIValidationError({'existing_username': f"No student user found with username '{existing_username}'."})
+            if student_user.role != 'student' and not student_user.is_superuser:
+                raise APIValidationError({'existing_username': f"Account '{existing_username}' is a {student_user.role} account, not a student."})
+            _check_teacher_student_cap_for(group.teacher, student_user.id)
+
+            prior_enr = (
+                IndependentEnrollment.objects.filter(student_user=student_user)
+                .select_related('guardian_user')
+                .order_by('-enrolled_at')
+                .first()
+            )
+            s_name = student_name or (prior_enr.student_name if prior_enr else '') or student_user.get_full_name() or student_user.username
+            g_name = guardian_name or (prior_enr.guardian_name if prior_enr else '')
+            g_phone = guardian_phone or (prior_enr.guardian_phone if prior_enr else '')
+            g_email = guardian_email or (prior_enr.guardian_email if prior_enr else '')
+            g_user = prior_enr.guardian_user if prior_enr else None
+            m_fee = monthly_fee if monthly_fee > 0 else (prior_enr.monthly_fee if prior_enr else Decimal('0.00'))
+
+            enrolled_count = 0
+            for cls_obj in target_classrooms:
+                if cls_obj.enrollments.filter(status='active').count() >= cls_obj.capacity:
+                    raise APIValidationError({'capacity': f"{cls_obj.subject} has reached capacity ({cls_obj.capacity})."})
+                _, was_added = _activate_or_create_enrollment(
+                    cls_obj, student_user, s_name, g_name, g_phone, g_email, m_fee, g_user
+                )
+                if was_added:
+                    enrolled_count += 1
+            if enrolled_count == 0:
+                raise APIValidationError({'student': f"Student '{student_user.username}' is already actively enrolled in all selected subjects."})
+
+            return Response({
+                'ok': True,
+                'is_new_account': False,
+                'credentials_issued': False,
+                'updated_student_portal': True,
+                'enrolled_count': enrolled_count,
+                'student_user_id': student_user.id,
+                'student_name': s_name,
+                'username': student_user.username,
+                'receipt': None,
+            }, status=status.HTTP_201_CREATED)
+
         _check_teacher_student_cap_for(group.teacher, None)
         for cls_obj in target_classrooms:
             if cls_obj.enrollments.filter(status='active').count() >= cls_obj.capacity:
@@ -1071,53 +1138,6 @@ def independent_classroom_students(request, classroom_id):
                     'capacity': f"Your current plan supports up to {teacher_profile.max_students} active students. Please upgrade or contact platform administration."
                 })
 
-    def _activate_or_create_enrollment(student_user, s_name, g_name='', g_phone='', g_email='', m_fee=Decimal('0.00'), g_user=None):
-        existing_enr = classroom.enrollments.filter(student_user=student_user).first()
-        if existing_enr:
-            if existing_enr.status == 'active':
-                return existing_enr, False
-            existing_enr.status = 'active'
-            existing_enr.student_name = s_name or existing_enr.student_name
-            existing_enr.save()
-            return existing_enr, True
-
-        if not g_user and (g_phone or g_email):
-            g_user = User.objects.filter(
-                Q(email__iexact=g_email) | Q(username__iexact=f"parent_{g_phone}")
-            ).first()
-            if not g_user and g_name:
-                p_names = g_name.split(' ', 1)
-                p_first = p_names[0]
-                p_last = p_names[1] if len(p_names) > 1 else 'Parent'
-                p_uname = f"parent_{g_phone}" if g_phone else f"prnt_{get_random_string(6).lower()}"
-                p_pwd = generate_temporary_password(12)
-                g_user = User(
-                    username=p_uname,
-                    email=g_email,
-                    first_name=p_first,
-                    last_name=p_last,
-                    role='parent',
-                    is_independent=True,
-                    is_active=True
-                )
-                g_user.set_password(p_pwd)
-                g_user.save()
-
-        adm_no = f"IND-{classroom.code}-{student_user.id}"
-        enr = IndependentEnrollment.objects.create(
-            classroom=classroom,
-            student_user=student_user,
-            student_name=s_name,
-            admission_number=adm_no,
-            guardian_name=g_name,
-            guardian_phone=g_phone,
-            guardian_email=g_email,
-            guardian_user=g_user,
-            monthly_fee=m_fee,
-            status='active'
-        )
-        return enr, True
-
     # Batch / click-to-import existing students taught by this teacher
     if isinstance(raw_ids, list) and len(raw_ids) > 0:
         try:
@@ -1159,7 +1179,7 @@ def independent_classroom_students(request, classroom_id):
                 m_fee = prior_enr.monthly_fee if prior_enr else Decimal('0.00')
 
                 enrollment, was_added = _activate_or_create_enrollment(
-                    student_user, s_name, g_name, g_phone, g_email, m_fee, g_user
+                    classroom, student_user, s_name, g_name, g_phone, g_email, m_fee, g_user
                 )
                 if not was_added:
                     continue
@@ -1207,7 +1227,7 @@ def independent_classroom_students(request, classroom_id):
     guardian_name = str(data.get('guardian_name', '')).strip()
     guardian_phone = str(data.get('guardian_phone', '')).strip()
     guardian_email = str(data.get('guardian_email', '')).strip().lower()
-    monthly_fee = Decimal(str(data.get('monthly_fee', '0.00')).strip() or '0.00')
+    monthly_fee = _parse_monthly_fee(data.get('monthly_fee'))
     existing_username = str(data.get('existing_username', '')).strip()
 
     if not existing_username and not student_name:
@@ -1216,6 +1236,7 @@ def independent_classroom_students(request, classroom_id):
     with transaction.atomic():
         student_user = None
         temporary_password = None
+        g_user = None
 
         # Check capacity (classroom capacity + optional teacher-level plan student cap)
         current_count = classroom.enrollments.filter(status='active').count()
@@ -1227,9 +1248,24 @@ def independent_classroom_students(request, classroom_id):
             student_user = User.objects.filter(username__iexact=existing_username).first()
             if not student_user:
                 raise APIValidationError({'existing_username': f"No student user found with username '{existing_username}'."})
+            if student_user.role != 'student' and not student_user.is_superuser:
+                raise APIValidationError({'existing_username': f"Account '{existing_username}' is a {student_user.role} account, not a student."})
             _check_teacher_student_cap(student_user.id)
+            prior_enr = (
+                IndependentEnrollment.objects.filter(student_user=student_user)
+                .select_related('guardian_user')
+                .order_by('-enrolled_at')
+                .first()
+            )
             if not student_name:
-                student_name = student_user.get_full_name() or student_user.username
+                student_name = (prior_enr.student_name if prior_enr else '') or student_user.get_full_name() or student_user.username
+            if prior_enr:
+                guardian_name = guardian_name or prior_enr.guardian_name
+                guardian_phone = guardian_phone or prior_enr.guardian_phone
+                guardian_email = guardian_email or prior_enr.guardian_email
+                g_user = prior_enr.guardian_user
+                if monthly_fee == Decimal('0.00'):
+                    monthly_fee = prior_enr.monthly_fee
             temporary_password = student_user.raw_password or "(Existing account password preserved)"
         else:
             _check_teacher_student_cap(None)
@@ -1256,7 +1292,7 @@ def independent_classroom_students(request, classroom_id):
 
         # Check if already enrolled in this classroom
         enrollment, was_added = _activate_or_create_enrollment(
-            student_user, student_name, guardian_name, guardian_phone, guardian_email, monthly_fee
+            classroom, student_user, student_name, guardian_name, guardian_phone, guardian_email, monthly_fee, g_user
         )
         if not was_added:
             raise APIValidationError({'student': 'Student is already actively enrolled in this classroom.'})
@@ -1362,6 +1398,19 @@ def independent_importable_students(request, classroom_id):
                 })
 
     return Response({'students': list(students_map.values())})
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_enrollment_detail(request, enrollment_id):
+    """Removes/unenrolls a student enrollment from an independent classroom."""
+    enrollment = IndependentEnrollment.objects.select_related('classroom').filter(pk=enrollment_id).first()
+    if not enrollment:
+        raise Http404("Enrollment not found.")
+    if enrollment.classroom.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the classroom teacher can remove this student enrollment.")
+    enrollment.delete()
+    return Response({'ok': True})
 
 
 @api_view(['GET'])
@@ -1769,7 +1818,11 @@ def independent_assessments_list_create(request, classroom_id):
             'clash': f"Another test is already scheduled on {a_date.isoformat()}: {clash_names}. Enable 'Allow same-day test' to override."
         })
 
-    notify_students = bool(data.get('notify_students', True))
+    raw_notify = data.get('notify_students', True)
+    if isinstance(raw_notify, bool):
+        notify_students = raw_notify
+    else:
+        notify_students = str(raw_notify).strip().lower() not in ('false', '0', 'no', 'off')
     subject = str(data.get('subject', '')).strip() or classroom.subject
     chapter = str(data.get('chapter', '')).strip()
     syllabus_coverage = str(data.get('syllabus_coverage', '')).strip()
@@ -1793,17 +1846,24 @@ def independent_assessments_list_create(request, classroom_id):
         published=bool(data.get('published', False))
     )
 
+    notifs = []
     if notify_students:
         enrolled_student_ids = list(
-            classroom.enrollments.filter(status='active').values_list('student_user_id', flat=True)
+            classroom.enrollments.filter(status='active', student_user__isnull=False)
+            .values_list('student_user_id', flat=True)
+            .distinct()
         )
+        notif_title = f"Upcoming {assessment.assessment_type}: {assessment.title}"[:180]
+        notif_body = (
+            f"{classroom.name} ({subject}) scheduled for {a_date.isoformat()}"
+            + (f" at {start_time}" if start_time else "")
+            + (f" — Syllabus: {syllabus_coverage or chapter}" if (syllabus_coverage or chapter) else "")
+        )[:400]
         notifs = [
             Notification(
                 user_id=sid,
-                title=f"Upcoming {assessment.assessment_type}: {assessment.title}"[:180],
-                body=f"{classroom.name} ({subject}) scheduled for {a_date.isoformat()}"
-                     + (f" at {start_time}" if start_time else "")
-                     + (f" — Syllabus: {syllabus_coverage or chapter}" if (syllabus_coverage or chapter) else "")[:400]
+                title=notif_title,
+                body=notif_body,
             )
             for sid in enrolled_student_ids
         ]
@@ -1824,7 +1884,21 @@ def independent_assessments_list_create(request, classroom_id):
         'weight': str(assessment.weight),
         'published': assessment.published,
         'same_day_clashes': len(clashes),
+        'notified_students_count': len(notifs),
     }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_assessment_detail(request, assessment_id):
+    """Deletes an independent assessment/test and its grades."""
+    assessment = IndependentAssessment.objects.select_related('classroom').filter(pk=assessment_id).first()
+    if not assessment:
+        raise Http404("Assessment not found.")
+    if assessment.classroom.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the classroom teacher can delete this assessment.")
+    assessment.delete()
+    return Response({'ok': True})
 
 
 @api_view(['GET', 'POST'])
@@ -2253,24 +2327,39 @@ def independent_classroom_analytics(request, classroom_id):
     att_present_total = sum(1 for a in all_att if a.status in ('present', 'late'))
     att_rate_overall = round(att_present_total / len(all_att) * 100, 1) if all_att else 0.0
 
-    # Behaviour & Well-Being stacked bars (All 0 when no records exist!)
+    # Behaviour & Well-Being stacked bars (Strictly 0 when no records exist — zero dummy/synthetic values!)
     beh_records = list(classroom.behaviour_records.all())
     pos_beh = sum(1 for b in beh_records if b.type in ('positive', 'participation', 'punctuality', 'homework_discipline'))
     mid_beh = sum(1 for b in beh_records if b.type in ('neutral',))
     chk_beh = sum(1 for b in beh_records if b.type in ('improvement_area', 'warning'))
-    beh_total = max(1, pos_beh + mid_beh + chk_beh)
-    att_high = round(att_rate_overall) if all_att else 0
-    att_between = max(0, min(100 - att_high, 15)) if all_att else 0
-    att_checkin = max(0, 100 - att_high - att_between) if all_att else 0
-    hw_high = round(hw_submitted_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 0
-    hw_between = round(hw_late_cnt / hw_total_slots * 100) if hw_total_slots > 0 else 0
-    hw_checkin = max(0, 100 - hw_high - hw_between) if hw_total_slots > 0 else 0
+    beh_total = pos_beh + mid_beh + chk_beh
+
+    att_total_cnt = len(all_att)
+    att_present_only = sum(1 for a in all_att if a.status == 'present')
+    att_late_excused = sum(1 for a in all_att if a.status in ('late', 'excused'))
+    att_high = round(att_present_only / att_total_cnt * 100) if att_total_cnt > 0 else 0
+    att_between = round(att_late_excused / att_total_cnt * 100) if att_total_cnt > 0 else 0
+    att_checkin = max(0, 100 - att_high - att_between) if att_total_cnt > 0 else 0
+
+    overdue_hw_count = sum(1 for h in homeworks if h.due_date < today)
+    hw_has_activity = bool(hw_subs_all) or (overdue_hw_count > 0 and len(enrollments) > 0)
+    if hw_has_activity:
+        hw_ontime_cnt = sum(1 for s in hw_subs_all if s.status in ('submitted', 'graded'))
+        hw_denom = hw_total_slots if overdue_hw_count > 0 else max(1, len(hw_subs_all))
+        hw_high = round(hw_ontime_cnt / hw_denom * 100)
+        hw_between = round(hw_late_cnt / hw_denom * 100)
+        hw_checkin = max(0, 100 - hw_high - hw_between)
+    else:
+        hw_high = 0
+        hw_between = 0
+        hw_checkin = 0
+
     wellbeing_bars = [
         {
             'name': 'Behaviour',
-            'high': round(pos_beh / beh_total * 100) if beh_records else 0,
-            'between': round(mid_beh / beh_total * 100) if beh_records else 0,
-            'checkin': round(chk_beh / beh_total * 100) if beh_records else 0,
+            'high': round(pos_beh / beh_total * 100) if beh_total > 0 else 0,
+            'between': round(mid_beh / beh_total * 100) if beh_total > 0 else 0,
+            'checkin': round(chk_beh / beh_total * 100) if beh_total > 0 else 0,
         },
         {
             'name': 'Attendance',
@@ -2741,6 +2830,8 @@ def independent_homework_submit(request, homework_id):
 
     content = str(request.data.get('content', '')).strip()
     file_url = str(request.data.get('file_url', '')).strip()
+    if not content and not file_url:
+        raise APIValidationError({'content': 'Please provide written work or upload a file/image.'})
     is_late = timezone.localdate() > hw.due_date
 
     sub, _ = IndependentHomeworkSubmission.objects.update_or_create(
@@ -2753,7 +2844,27 @@ def independent_homework_submit(request, homework_id):
         }
     )
 
+    student_label = user.get_full_name() or user.username
+    Notification.objects.create(
+        user=hw.classroom.teacher,
+        title=f"Homework Submitted: {hw.title}"[:180],
+        body=f"{student_label} submitted work for {hw.classroom.name} ({'Late' if is_late else 'On Time'})."[:400],
+    )
+
     return Response({'ok': True, 'submission_id': sub.id, 'status': sub.status})
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_homework_detail(request, homework_id):
+    """Deletes an independent homework assignment and its submissions."""
+    hw = IndependentHomework.objects.select_related('classroom').filter(pk=homework_id).first()
+    if not hw:
+        raise Http404("Homework not found.")
+    if hw.classroom.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the classroom teacher can delete this homework.")
+    hw.delete()
+    return Response({'ok': True})
 
 
 # ============================================================================
@@ -2844,6 +2955,19 @@ def independent_discussion_reply(request, post_id):
     }, status=status.HTTP_201_CREATED)
 
 
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_discussion_detail(request, post_id):
+    """Deletes a discussion/doubt post (allowed for post author or classroom teacher)."""
+    post = IndependentDiscussionPost.objects.select_related('classroom').filter(pk=post_id).first()
+    if not post:
+        raise Http404("Discussion post not found.")
+    if post.author_id != request.user.id and post.classroom.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the post author or classroom teacher can delete this post.")
+    post.delete()
+    return Response({'ok': True})
+
+
 # ============================================================================
 # 10. REMEDIAL WORKSHEETS GENERATOR
 # ============================================================================
@@ -2902,6 +3026,19 @@ def independent_remedial_worksheets(request, classroom_id):
         'exercises': ws.suggested_exercises,
         'created_at': ws.created_at.isoformat()
     }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_remedial_worksheet_detail(request, worksheet_id):
+    """Deletes a remedial worksheet."""
+    w = IndependentRemedialWorksheet.objects.select_related('classroom').filter(pk=worksheet_id).first()
+    if not w:
+        raise Http404("Worksheet not found.")
+    if w.classroom.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the classroom teacher can delete this worksheet.")
+    w.delete()
+    return Response({'ok': True})
 
 
 # ============================================================================
@@ -3156,6 +3293,19 @@ def independent_invoice_record_payment(request, invoice_id):
     })
 
 
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_billing_invoice_detail(request, invoice_id):
+    """Deletes a tuition fee invoice."""
+    inv = IndependentFeeInvoice.objects.select_related('classroom').filter(pk=invoice_id).first()
+    if not inv:
+        raise Http404("Invoice not found.")
+    if inv.classroom.teacher_id != request.user.id and not request.user.is_superuser:
+        raise PermissionDenied("Only the teacher can delete this invoice.")
+    inv.delete()
+    return Response({'ok': True})
+
+
 # ============================================================================
 # 12. STUDENT PORTAL DASHBOARD API
 # ============================================================================
@@ -3222,6 +3372,7 @@ def independent_student_dashboard(request):
             'attachment_data': h.attachment_data,
             'attachment_url': h.attachment_url,
             'status': sub.status if sub else 'pending',
+            'file_url': sub.file_url if sub else '',
             'grade': str(sub.grade) if sub and sub.grade is not None else None,
             'teacher_feedback': sub.teacher_feedback if sub else '',
         }
@@ -3450,9 +3601,40 @@ def independent_student_dashboard(request):
         'meeting_mode': pm.meeting_mode,
         'location_or_link': pm.location_or_link,
         'status': pm.status,
+        'attendance_status': pm.attendance_status,
+        'meeting_notes': pm.meeting_notes,
+        'improvement_targets': pm.improvement_targets,
+        'follow_up_date': pm.follow_up_date.isoformat() if pm.follow_up_date else None,
     } for pm in IndependentParentMeetingSlot.objects.filter(
         student_user=user
     ).exclude(status='cancelled').select_related('teacher', 'classroom').order_by('date', 'start_time')[:15]]
+
+    open_parent_meetings = [{
+        'id': pm.id,
+        'title': pm.title,
+        'teacher_name': pm.teacher.get_full_name() or pm.teacher.username,
+        'classroom_name': pm.classroom.name if pm.classroom else 'All Classes',
+        'date': pm.date.isoformat(),
+        'start_time': pm.start_time,
+        'end_time': pm.end_time,
+        'meeting_mode': pm.meeting_mode,
+        'location_or_link': pm.location_or_link,
+        'status': pm.status,
+    } for pm in IndependentParentMeetingSlot.objects.filter(
+        teacher_id__in=teacher_ids,
+        status='available',
+        date__gte=today,
+    ).filter(Q(classroom_id__in=classroom_ids) | Q(classroom__isnull=True)).select_related('teacher', 'classroom').order_by('date', 'start_time')[:15]]
+
+    notifications_qs = Notification.objects.filter(user=user).order_by('-created_at')
+    unread_notifications_count = notifications_qs.filter(read=False).count()
+    notifications_data = [{
+        'id': n.id,
+        'title': n.title,
+        'body': n.body,
+        'read': n.read,
+        'created_at': n.created_at.isoformat(),
+    } for n in notifications_qs[:20]]
 
     return Response({
         'student_name': user.get_full_name() or user.username,
@@ -3470,10 +3652,13 @@ def independent_student_dashboard(request):
         'study_buddies': buddies_data,
         'upcoming_tests': tests_data,
         'announcements': announcements_data,
+        'notifications': notifications_data,
+        'unread_notifications_count': unread_notifications_count,
         'shared_resources': resources_data,
         'my_groups': my_groups,
         'todos': todos,
         'parent_meetings': parent_meetings,
+        'open_parent_meetings': open_parent_meetings,
         'study_routine': {
             'sessions': [{
                 'id': s.id,
@@ -3706,6 +3891,32 @@ def independent_test_scheduler(request):
 # 15. PARENT MEETING MANAGER (TEACHER & PARENT SLOTS)
 # ============================================================================
 
+def _resolve_independent_guardian_user_ids(enrollments):
+    """Collect unique active parent user IDs linked directly or by guardian phone/email."""
+    guardian_ids = set()
+    phones = set()
+    emails = set()
+    for e in enrollments:
+        if e.guardian_user_id:
+            guardian_ids.add(e.guardian_user_id)
+        phone = str(getattr(e, 'guardian_phone', '') or '').strip()
+        if phone:
+            phones.add(f"parent_{phone}")
+        email = str(getattr(e, 'guardian_email', '') or '').strip()
+        if email:
+            emails.add(email.lower())
+
+    if phones or emails:
+        cond = Q()
+        if phones:
+            cond |= Q(username__in=list(phones))
+        if emails:
+            cond |= Q(email__in=list(emails))
+        matched_ids = User.objects.filter(cond, role='parent', is_active=True).values_list('id', flat=True)
+        guardian_ids.update(matched_ids)
+    return guardian_ids
+
+
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def independent_meetings_list_create(request):
@@ -3842,29 +4053,105 @@ def independent_meetings_list_create(request):
             'student_user_id': slot.student_user_id,
         })
 
-    # Send portal notification directly to the selected student (and linked guardian if present)
-    if student_user and created:
+    notified_student_ids = set()
+    notified_parent_ids = set()
+
+    if created:
         slot_summary = ', '.join(f"{c['start_time']}–{c['end_time']}" for c in created)
         cls_label = f" ({classroom.name})" if classroom else ''
         mode_label = meeting_mode.replace('_', ' ').title()
         link_note = f" · Link/Location: {location_or_link}" if location_or_link else ''
-        notif_msg = (
-            f"{user.get_full_name() or user.username} scheduled a Parent-Teacher Meeting{cls_label} "
-            f"for {m_date.isoformat()} at {slot_summary} [{mode_label}]{link_note}."
-        )
-        Notification.objects.create(
-            user=student_user,
-            title=f"Parent-Teacher Meeting: {title}"[:180],
-            body=notif_msg[:400],
-        )
-        if enr and enr.guardian_user:
-            Notification.objects.create(
-                user=enr.guardian_user,
-                title=f"Parent-Teacher Meeting Scheduled for {enr.student_name}"[:180],
-                body=notif_msg[:400],
-            )
+        teacher_name = user.get_full_name() or user.username
 
-    return Response({'created': created, 'count': len(created)}, status=status.HTTP_201_CREATED)
+        if student_user:
+            # Direct targeted meeting for one student (notify student + linked guardians)
+            notif_msg = (
+                f"{teacher_name} scheduled a Parent-Teacher Meeting{cls_label} "
+                f"for {m_date.isoformat()} at {slot_summary} [{mode_label}]{link_note}."
+            )[:400]
+            enr_qs = IndependentEnrollment.objects.filter(
+                student_user=student_user,
+                classroom__teacher=user,
+                status='active',
+            )
+            if classroom:
+                enr_qs = enr_qs.filter(classroom=classroom)
+            student_enrs = list(enr_qs)
+            if not student_enrs and enr:
+                student_enrs = [enr]
+
+            notifs_to_create = [
+                Notification(
+                    user_id=student_user.id,
+                    title=f"Parent-Teacher Meeting: {title}"[:180],
+                    body=notif_msg,
+                )
+            ]
+            notified_student_ids.add(student_user.id)
+
+            student_label = (enr.student_name if enr and enr.student_name else (student_user.get_full_name() or student_user.username))
+            for gid in _resolve_independent_guardian_user_ids(student_enrs):
+                if gid not in notified_parent_ids and gid != student_user.id:
+                    notified_parent_ids.add(gid)
+                    notifs_to_create.append(
+                        Notification(
+                            user_id=gid,
+                            title=f"Parent-Teacher Meeting Scheduled for {student_label}"[:180],
+                            body=notif_msg,
+                        )
+                    )
+            Notification.objects.bulk_create(notifs_to_create)
+        else:
+            # Open booking slots: notify all active students and linked parents in target classroom(s)
+            target_enrs_qs = IndependentEnrollment.objects.filter(
+                classroom__teacher=user,
+                classroom__archived=False,
+                status='active',
+            )
+            if classroom:
+                target_enrs_qs = target_enrs_qs.filter(classroom=classroom)
+            target_enrs = list(target_enrs_qs)
+
+            student_msg = (
+                f"{teacher_name} created Parent-Teacher Meeting slot(s){cls_label} "
+                f"on {m_date.isoformat()} ({slot_summary}) [{mode_label}]{link_note}."
+            )[:400]
+            parent_msg = (
+                f"{teacher_name} opened Parent-Teacher Meeting slot(s){cls_label} "
+                f"on {m_date.isoformat()} ({slot_summary}) [{mode_label}]{link_note}. "
+                f"Book a slot from your Parent Portal."
+            )[:400]
+
+            notifs_to_create = []
+            for e in target_enrs:
+                if e.student_user_id and e.student_user_id not in notified_student_ids:
+                    notified_student_ids.add(e.student_user_id)
+                    notifs_to_create.append(
+                        Notification(
+                            user_id=e.student_user_id,
+                            title=f"Parent-Teacher Meeting: {title}"[:180],
+                            body=student_msg,
+                        )
+                    )
+            for gid in _resolve_independent_guardian_user_ids(target_enrs):
+                if gid not in notified_parent_ids and gid not in notified_student_ids:
+                    notified_parent_ids.add(gid)
+                    notifs_to_create.append(
+                        Notification(
+                            user_id=gid,
+                            title=f"Parent-Teacher Meeting Open for Booking: {title}"[:180],
+                            body=parent_msg,
+                        )
+                    )
+            if notifs_to_create:
+                Notification.objects.bulk_create(notifs_to_create)
+
+    return Response({
+        'created': created,
+        'count': len(created),
+        'notified_students_count': len(notified_student_ids),
+        'notified_parents_count': len(notified_parent_ids),
+    }, status=status.HTTP_201_CREATED)
 
 
 @api_view(['PATCH', 'DELETE'])
@@ -3988,11 +4275,22 @@ def independent_parent_book_meeting(request, slot_id):
     slot.parent_phone = enr.guardian_phone
     slot.save()
 
-    Notification.objects.create(
-        user=slot.teacher,
-        title=f"PTM Slot Booked: {enr.student_name}"[:180],
-        body=f"{slot.parent_name} booked {slot.date.isoformat()} {slot.start_time}-{slot.end_time}"[:400]
-    )
+    book_notifs = [
+        Notification(
+            user=slot.teacher,
+            title=f"PTM Slot Booked: {enr.student_name}"[:180],
+            body=f"{slot.parent_name} booked {slot.date.isoformat()} {slot.start_time}-{slot.end_time}"[:400]
+        )
+    ]
+    if enr.student_user_id:
+        book_notifs.append(
+            Notification(
+                user_id=enr.student_user_id,
+                title=f"Parent-Teacher Meeting Booked: {slot.title}"[:180],
+                body=f"{slot.parent_name} booked {slot.date.isoformat()} ({slot.start_time}–{slot.end_time})"[:400]
+            )
+        )
+    Notification.objects.bulk_create(book_notifs)
 
     return Response({'ok': True, 'slot_id': slot.id, 'status': slot.status})
 
@@ -4734,6 +5032,17 @@ def independent_student_study_goal_detail(request, goal_id):
             g.progress_percent = 100
     g.save()
     return Response({'ok': True, 'progress_percent': g.progress_percent, 'is_completed': g.is_completed})
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_student_study_session_detail(request, session_id):
+    """Deletes a student study session."""
+    s = IndependentStudySession.objects.filter(pk=session_id, student_user=request.user).first()
+    if not s:
+        raise Http404("Study session not found.")
+    s.delete()
+    return Response({'ok': True})
 
 
 # ============================================================================

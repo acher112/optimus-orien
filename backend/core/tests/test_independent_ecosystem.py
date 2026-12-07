@@ -2,7 +2,7 @@ from decimal import Decimal
 from django.test import TestCase, Client
 from django.utils import timezone
 from core.models import (
-    User, IndependentClassroom, IndependentEnrollment, IndependentAssessment,
+    User, Notification, IndependentClassroom, IndependentEnrollment, IndependentAssessment,
     IndependentGrade, IndependentAttendance, IndependentHomework,
     IndependentHomeworkSubmission, IndependentFeeInvoice
 )
@@ -717,6 +717,360 @@ class IndependentEcosystemTests(TestCase):
         self.assertEqual(dash.status_code, 200)
         subjects_on_portal = {c['subject'] for c in dash.json()['classrooms']}
         self.assertEqual(subjects_on_portal, {'Biology', 'Mathematics'})
+
+    def test_schedule_and_open_parent_meeting_send_notifications_to_students_and_parents(self):
+        # Register teacher
+        reg = self.client.post('/api/v1/independent/register/', {
+            'first_name': 'Hina',
+            'last_name': 'Malik',
+            'email': 'hina.malik@example.com',
+            'password': 'TeacherPassword99!',
+        }, content_type='application/json')
+        self.assertEqual(reg.status_code, 201)
+
+        # Create classroom and enrol student with guardian
+        cls_resp = self.client.post('/api/v1/independent/classrooms/', {
+            'name': 'Physics 9A',
+            'subject': 'Physics',
+            'grade': 'Grade 9',
+        }, content_type='application/json')
+        self.assertEqual(cls_resp.status_code, 201)
+        cid = cls_resp.json()['id']
+
+        s_resp = self.client.post(f'/api/v1/independent/classrooms/{cid}/students/', {
+            'student_name': 'Omar Farooq',
+            'guardian_name': 'Farooq Ahmed',
+            'guardian_phone': '923009998877',
+            'guardian_email': 'farooq.parent@example.com',
+        }, content_type='application/json')
+        self.assertEqual(s_resp.status_code, 201)
+        s_data = s_resp.json()
+        student_uid = s_data['student_user_id']
+        parent_user = User.objects.get(username='parent_923009998877')
+
+        # 1. Schedule a test with long syllabus coverage -> student gets notification (<=400 body)
+        test_date = (timezone.localdate() + timezone.timedelta(days=5)).isoformat()
+        long_syllabus = 'Chapters 1 to 6 ' + ('waves and optics ' * 30)
+        sched_resp = self.client.post(f'/api/v1/independent/classrooms/{cid}/assessments/', {
+            'title': 'Midterm Physics Test',
+            'assessment_type': 'Test',
+            'subject': 'Physics',
+            'chapter': 'Ch 1-6',
+            'syllabus_coverage': long_syllabus,
+            'date': test_date,
+            'start_time': '09:30',
+        }, content_type='application/json')
+        self.assertEqual(sched_resp.status_code, 201)
+        self.assertEqual(sched_resp.json()['notified_students_count'], 1)
+
+        test_notif = Notification.objects.filter(
+            user_id=student_uid,
+            title__icontains='Midterm Physics Test',
+        ).first()
+        self.assertIsNotNone(test_notif)
+        self.assertLessEqual(len(test_notif.body), 400)
+        self.assertIn(test_date, test_notif.body)
+
+        # 2. Create an open Parent Meeting slot (no student_user_id specified) -> notifies student AND parent
+        ptm_date = (timezone.localdate() + timezone.timedelta(days=3)).isoformat()
+        ptm_resp = self.client.post('/api/v1/independent/meetings/', {
+            'title': 'Term Progress PTM',
+            'classroom_id': cid,
+            'date': ptm_date,
+            'meeting_mode': 'online',
+            'location_or_link': 'https://meet.example.com/ptm-9a',
+            'slots': [{'start_time': '15:00', 'end_time': '15:20'}],
+        }, content_type='application/json')
+        self.assertEqual(ptm_resp.status_code, 201)
+        self.assertEqual(ptm_resp.json()['notified_students_count'], 1)
+        self.assertEqual(ptm_resp.json()['notified_parents_count'], 1)
+
+        self.assertTrue(
+            Notification.objects.filter(
+                user_id=student_uid,
+                title__icontains='Term Progress PTM',
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=parent_user,
+                title__icontains='Term Progress PTM',
+            ).exists()
+        )
+
+        # 3. Verify student dashboard exposes notifications and unread count
+        self.client.logout()
+        stu_login = self.client.post('/api/v1/auth/login/', {
+            'username': s_data['username'],
+            'password': s_data['receipt']['temporary_password'],
+        }, content_type='application/json')
+        self.assertEqual(stu_login.status_code, 200)
+
+        dash = self.client.get('/api/v1/independent/student/dashboard/')
+        self.assertEqual(dash.status_code, 200)
+        dash_json = dash.json()
+        self.assertGreaterEqual(dash_json['unread_notifications_count'], 2)
+        titles = [n['title'] for n in dash_json['notifications']]
+        self.assertTrue(any('Midterm Physics Test' in t for t in titles))
+        self.assertTrue(any('Term Progress PTM' in t for t in titles))
+
+        # 4. Verify parent booking open slot also notifies student
+        slot_id = ptm_resp.json()['created'][0]['id']
+        self.client.force_login(parent_user)
+        book_resp = self.client.post(f'/api/v1/independent/parent/meetings/{slot_id}/book/', {}, content_type='application/json')
+        self.assertEqual(book_resp.status_code, 200)
+        self.assertTrue(
+            Notification.objects.filter(
+                user_id=student_uid,
+                title__icontains='Parent-Teacher Meeting Booked',
+            ).exists()
+        )
+
+    def test_school_exam_paper_and_assessment_notify_students(self):
+        from core.models import Organisation, School, AcademicYear, SchoolClass, Subject, Student, Enrollment
+        org = Organisation.objects.create(name='Notif Academy Org')
+        school = School.objects.create(organisation=org, name='Main Campus', code='MC01')
+        ay = AcademicYear.objects.create(
+            school=school,
+            name='2026-2027',
+            start_date=timezone.localdate() - timezone.timedelta(days=30),
+            end_date=timezone.localdate() + timezone.timedelta(days=300),
+            active=True,
+        )
+        sc = SchoolClass.objects.create(school=school, academic_year=ay, name='Grade 8-A')
+        subj = Subject.objects.create(school=school, name='Mathematics', code='MATH8')
+
+        admin_user = User.objects.create_user(
+            username='notif_admin',
+            password='AdminPassword99!',
+            role='school_admin',
+            organisation=org,
+            school=school,
+            is_active=True,
+        )
+        stu_user = User.objects.create_user(
+            username='school_stu1',
+            password='StudentPassword99!',
+            role='student',
+            organisation=org,
+            school=school,
+            is_active=True,
+        )
+        student = Student.objects.create(
+            school=school,
+            user=stu_user,
+            first_name='Ali',
+            last_name='Raza',
+            admission_number='ADM-801',
+            enrolled_on=timezone.localdate() - timezone.timedelta(days=10),
+        )
+        Enrollment.objects.create(
+            student=student,
+            school_class=sc,
+            start_date=timezone.localdate() - timezone.timedelta(days=10),
+        )
+
+        self.client.force_login(admin_user)
+        exam_date = (timezone.localdate() + timezone.timedelta(days=10)).isoformat()
+        paper_resp = self.client.post('/api/v1/exams/papers/', {
+            'school_class': sc.id,
+            'subject': subj.id,
+            'date': exam_date,
+            'start_time': '09:00',
+            'duration_min': 90,
+            'max_marks': '100',
+            'room': 'Hall A',
+        }, content_type='application/json')
+        self.assertEqual(paper_resp.status_code, 201)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=stu_user,
+                title__icontains='Exam Scheduled: Mathematics',
+            ).exists()
+        )
+
+        asmt_date = (timezone.localdate() + timezone.timedelta(days=14)).isoformat()
+        asmt_resp = self.client.post('/api/v1/assessments/', {
+            'school_class': sc.id,
+            'subject': subj.id,
+            'title': 'Weekly Algebra Quiz',
+            'date': asmt_date,
+            'max_marks': '25.00',
+        }, content_type='application/json')
+        self.assertEqual(asmt_resp.status_code, 201)
+        self.assertTrue(
+            Notification.objects.filter(
+                user=stu_user,
+                title__icontains='Upcoming Assessment: Weekly Algebra Quiz',
+            ).exists()
+        )
+
+    def test_existing_username_enroll_no_dummy_health_and_student_profile_meetings(self):
+        # Register teacher
+        reg = self.client.post('/api/v1/independent/register/', {
+            'first_name': 'Bilal',
+            'last_name': 'Saeed',
+            'email': 'bilal.saeed@example.com',
+            'password': 'TeacherPassword99!',
+        }, content_type='application/json')
+        self.assertEqual(reg.status_code, 201)
+
+        # Create Class 6 with Biology and Chemistry
+        cg = self.client.post('/api/v1/independent/class-groups/', {
+            'name': 'Class 6',
+            'subjects': ['Biology', 'Chemistry'],
+        }, content_type='application/json').json()
+        bio_id = cg['subjects'][0]['id']
+        chem_id = cg['subjects'][1]['id']
+
+        # Create student in Biology
+        s_res = self.client.post(f'/api/v1/independent/classrooms/{bio_id}/students/', {
+            'student_name': 'Zainab Ali',
+            'guardian_name': 'Ali Akbar',
+            'guardian_phone': '923001234567',
+        }, content_type='application/json')
+        self.assertEqual(s_res.status_code, 201)
+        s_data = s_res.json()
+
+        # Link existing student by username into Chemistry with monthly_fee=None
+        link_res = self.client.post(f'/api/v1/independent/classrooms/{chem_id}/students/', {
+            'existing_username': s_data['username'],
+            'monthly_fee': None,
+        }, content_type='application/json')
+        self.assertEqual(link_res.status_code, 201)
+        self.assertFalse(link_res.json()['credentials_issued'])
+
+        # Assign future homework with 0 submissions -> Classroom Health wellbeing_bars must still be all 0
+        future_due = (timezone.localdate() + timezone.timedelta(days=4)).isoformat()
+        hw_res = self.client.post(f'/api/v1/independent/classrooms/{bio_id}/homework/', {
+            'title': 'Cell Structure Notes',
+            'due_date': future_due,
+        }, content_type='application/json')
+        self.assertEqual(hw_res.status_code, 201)
+
+        an_res = self.client.get(f'/api/v1/independent/classrooms/{bio_id}/analytics/')
+        self.assertEqual(an_res.status_code, 200)
+        for bar in an_res.json()['wellbeing_bars']:
+            self.assertEqual(bar['high'], 0)
+            self.assertEqual(bar['between'], 0)
+            self.assertEqual(bar['checkin'], 0)
+
+        # Create both an open PTM slot and a targeted PTM slot for Zainab
+        ptm_date = (timezone.localdate() + timezone.timedelta(days=2)).isoformat()
+        self.client.post('/api/v1/independent/meetings/', {
+            'title': 'Open PTM Window',
+            'classroom_id': bio_id,
+            'date': ptm_date,
+            'slots': [{'start_time': '14:00', 'end_time': '14:20'}],
+        }, content_type='application/json')
+        self.client.post('/api/v1/independent/meetings/', {
+            'title': 'Zainab Progress Review',
+            'classroom_id': bio_id,
+            'student_user_id': s_data['student_user_id'],
+            'date': ptm_date,
+            'slots': [{'start_time': '15:00', 'end_time': '15:20'}],
+        }, content_type='application/json')
+
+        # Verify Student Profile AND Student Dashboard include parent_meetings and available slots
+        self.client.logout()
+        self.client.post('/api/v1/auth/login/', {
+            'username': s_data['username'],
+            'password': s_data['receipt']['temporary_password'],
+        }, content_type='application/json')
+
+        prof = self.client.get('/api/v1/student/profile/')
+        self.assertEqual(prof.status_code, 200)
+        prof_json = prof.json()
+        self.assertEqual(len(prof_json['parent_meetings']), 1)
+        self.assertEqual(prof_json['parent_meetings'][0]['title'], 'Zainab Progress Review')
+        self.assertEqual(len(prof_json['available_meeting_slots']), 1)
+        self.assertEqual(prof_json['available_meeting_slots'][0]['title'], 'Open PTM Window')
+
+        dash = self.client.get('/api/v1/independent/student/dashboard/')
+        self.assertEqual(dash.status_code, 200)
+        self.assertEqual(len(dash.json()['open_parent_meetings']), 1)
+
+    def test_homework_file_upload_notification_and_all_delete_endpoints(self):
+        # Register teacher
+        reg = self.client.post('/api/v1/independent/register/', {
+            'first_name': 'Nadia',
+            'last_name': 'Karim',
+            'email': 'nadia.karim@example.com',
+            'password': 'TeacherPassword99!',
+        }, content_type='application/json')
+        self.assertEqual(reg.status_code, 201)
+        teacher_user = User.objects.get(email='nadia.karim@example.com')
+
+        cls = self.client.post('/api/v1/independent/classrooms/', {
+            'name': 'Bio 10',
+            'subject': 'Biology',
+            'grade': 'Grade 10',
+        }, content_type='application/json').json()
+        cid = cls['id']
+
+        stu = self.client.post(f'/api/v1/independent/classrooms/{cid}/students/', {
+            'student_name': 'Hamza Tariq',
+        }, content_type='application/json').json()
+        stu_user = User.objects.get(pk=stu['student_user_id'])
+
+        # Create homework, assessment, worksheet, invoice, and teacher discussion
+        hw = self.client.post(f'/api/v1/independent/classrooms/{cid}/homework/', {
+            'title': 'Label Heart Diagram',
+            'due_date': (timezone.localdate() + timezone.timedelta(days=3)).isoformat(),
+        }, content_type='application/json').json()
+        asmt = self.client.post(f'/api/v1/independent/classrooms/{cid}/assessments/', {
+            'title': 'Unit Quiz 1',
+            'date': (timezone.localdate() + timezone.timedelta(days=4)).isoformat(),
+        }, content_type='application/json').json()
+        ws = self.client.post(f'/api/v1/independent/classrooms/{cid}/remedial-worksheets/', {
+            'student_user_id': stu['student_user_id'],
+            'topic': 'Cell Division',
+        }, content_type='application/json').json()
+        inv = self.client.post('/api/v1/independent/billing/invoices/', {
+            'classroom_id': cid,
+            'student_user_id': stu['student_user_id'],
+            'title': 'Monthly Tuition',
+            'amount': '120.00',
+        }, content_type='application/json').json()
+        disc = self.client.post(f'/api/v1/independent/classrooms/{cid}/discussions/', {
+            'content': 'Welcome to Biology Q&A',
+            'is_doubt': False,
+        }, content_type='application/json').json()
+
+        # Student submits homework with file_url attachment only -> teacher notified & file_url visible
+        self.client.force_login(stu_user)
+        sub_res = self.client.post(f"/api/v1/independent/homework/{hw['id']}/submit/", {
+            'content': '',
+            'file_url': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        }, content_type='application/json')
+        self.assertEqual(sub_res.status_code, 200)
+        self.assertEqual(sub_res.json()['status'], 'submitted')
+        self.assertTrue(
+            Notification.objects.filter(user=teacher_user, title__icontains='Homework Submitted: Label Heart Diagram').exists()
+        )
+
+        # Student creates & deletes todo, study goal, and study session
+        todo = self.client.post('/api/v1/independent/student/todos/', {'title': 'Read Ch 1'}, content_type='application/json').json()
+        self.assertEqual(self.client.delete(f"/api/v1/independent/student/todos/{todo['id']}/").status_code, 200)
+        goal = self.client.post('/api/v1/independent/student/study-routine/', {'kind': 'goal', 'title': 'Bio Goal', 'subject': 'Biology', 'target_minutes': 60}, content_type='application/json').json()
+        self.assertEqual(self.client.delete(f"/api/v1/independent/student/study-goals/{goal['id']}/").status_code, 200)
+        sess = self.client.post('/api/v1/independent/student/study-routine/', {'kind': 'session', 'title': 'Bio Focus', 'subject': 'Biology', 'duration_minutes': 25}, content_type='application/json').json()
+        self.assertEqual(self.client.delete(f"/api/v1/independent/student/study-sessions/{sess['id']}/").status_code, 200)
+
+        # Teacher views submission file_url and deletes all created items
+        self.client.force_login(teacher_user)
+        subs_view = self.client.get(f"/api/v1/independent/homework/{hw['id']}/submissions/").json()
+        self.assertTrue(subs_view['rows'][0]['file_url'].startswith('data:image/png;base64,'))
+
+        self.assertEqual(self.client.delete(f"/api/v1/independent/homework/{hw['id']}/").status_code, 200)
+        self.assertEqual(self.client.delete(f"/api/v1/independent/assessments/{asmt['id']}/").status_code, 200)
+        self.assertEqual(self.client.delete(f"/api/v1/independent/remedial-worksheets/{ws['id']}/").status_code, 200)
+        self.assertEqual(self.client.delete(f"/api/v1/independent/billing/invoices/{inv['id']}/").status_code, 200)
+        self.assertEqual(self.client.delete(f"/api/v1/independent/discussions/{disc['id']}/").status_code, 200)
+        self.assertEqual(self.client.delete(f"/api/v1/independent/enrollments/{stu['enrollment_id']}/").status_code, 200)
+
+
+
 
 
 

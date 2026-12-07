@@ -238,7 +238,9 @@ export const StudentDashboardView: React.FC<StudentViewProps> = ({
   const stickers: any[] = dashboard?.stickers || [];
   const announcements: any[] = dashboard?.announcements || [];
   const routine = dashboard?.study_routine || {};
-  const unreadCount = announcements.filter((a: any) => !a.viewed).length;
+  const unreadAnnCount = announcements.filter((a: any) => !a.viewed).length;
+  const unreadNotifCount = Number(dashboard?.unread_notifications_count || 0);
+  const unreadCount = unreadAnnCount + unreadNotifCount;
 
   const filteredClasses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -383,7 +385,7 @@ export const StudentDashboardView: React.FC<StudentViewProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <button
             onClick={() => onSelectTab('announcements')}
-            title="Noticeboard"
+            title="Notifications & Noticeboard"
             style={{
               position: 'relative',
               background: '#ffffff',
@@ -429,7 +431,7 @@ export const StudentDashboardView: React.FC<StudentViewProps> = ({
       </div>
 
       {/* Main 2-Column Layout: Left Workspace + Right To-do List Rail */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 330px', gap: 22, alignItems: 'start' }}>
+      <div className="ind-student-dash-grid">
         {/* Left Main Content */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
           {/* Hero Card (Screenshot 1) */}
@@ -1594,9 +1596,27 @@ export const StudentStudyRoutineView: React.FC<StudentViewProps> = ({
                     <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>{s.title}</div>
                     <div style={{ fontSize: 12, color: '#64748b' }}>{s.subject} · {s.session_type} · {s.session_date}</div>
                   </div>
-                  <span style={{ background: '#eef2ff', color: '#4338ca', fontWeight: 800, fontSize: 12, padding: '4px 10px', borderRadius: 99 }}>
-                    {s.duration_minutes} mins
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ background: '#eef2ff', color: '#4338ca', fontWeight: 800, fontSize: 12, padding: '4px 10px', borderRadius: 99 }}>
+                      {s.duration_minutes} mins
+                    </span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await request(`independent/student/study-sessions/${s.id}/`, { method: 'DELETE' });
+                          notify('Study session deleted.');
+                          onRefresh();
+                        } catch (err: any) {
+                          notify(err?.message || 'Could not delete study session.');
+                        }
+                      }}
+                      title="Delete session"
+                      style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 7, padding: '5px 7px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -1624,21 +1644,39 @@ export const StudentStudyRoutineView: React.FC<StudentViewProps> = ({
                       <strong style={{ fontSize: 14, color: '#0f172a' }}>{g.title}</strong>
                       <div style={{ fontSize: 11.5, color: '#64748b' }}>{g.subject} · {g.completed_minutes}/{g.target_minutes} min</div>
                     </div>
-                    <button
-                      onClick={() => handleToggleGoalComplete(g)}
-                      style={{
-                        background: g.is_completed ? '#dcfce7' : '#f1f5f9',
-                        color: g.is_completed ? '#166534' : '#334155',
-                        border: 'none',
-                        borderRadius: 8,
-                        padding: '6px 12px',
-                        fontSize: 11.5,
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {g.is_completed ? '✓ Completed' : 'Mark Complete'}
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <button
+                        onClick={() => handleToggleGoalComplete(g)}
+                        style={{
+                          background: g.is_completed ? '#dcfce7' : '#f1f5f9',
+                          color: g.is_completed ? '#166534' : '#334155',
+                          border: 'none',
+                          borderRadius: 8,
+                          padding: '6px 12px',
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {g.is_completed ? '✓ Completed' : 'Mark Complete'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await request(`independent/student/study-goals/${g.id}/`, { method: 'DELETE' });
+                            notify('Study goal deleted.');
+                            onRefresh();
+                          } catch (err: any) {
+                            notify(err?.message || 'Could not delete study goal.');
+                          }
+                        }}
+                        title="Delete goal"
+                        style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 8, padding: '6px 8px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </div>
                   <div style={{ width: '100%', height: 7, background: '#f1f5f9', borderRadius: 99, overflow: 'hidden' }}>
                     <div style={{ width: `${Math.min(100, g.progress_percent)}%`, height: '100%', background: g.is_completed ? '#10b981' : '#7c3aed' }} />
@@ -2234,6 +2272,16 @@ export const StudentGradesKanbanView: React.FC<StudentViewProps> = ({
     }
   };
 
+  const handleDeleteTodo = async (todoId: number) => {
+    try {
+      await request(`independent/student/todos/${todoId}/`, { method: 'DELETE' });
+      notify('Task deleted.');
+      onRefresh();
+    } catch (err: any) {
+      notify(err?.message || 'Could not delete task.');
+    }
+  };
+
   const notStartedHw = allHomework.filter((h: any) => h.status === 'pending');
   const inProgressHw = allHomework.filter((h: any) => h.status === 'submitted');
   const completedHw = allHomework.filter((h: any) => h.status === 'graded');
@@ -2291,20 +2339,30 @@ export const StudentGradesKanbanView: React.FC<StudentViewProps> = ({
       <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 18, padding: 22 }}>
         <h3 style={{ margin: '0 0 16px', fontSize: 18, fontWeight: 900, color: '#0f172a' }}>Assignment Board</h3>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '210px repeat(3, minmax(210px, 1fr))', gap: 14, overflowX: 'auto', alignItems: 'start' }}>
+        <div className="ind-kanban-grid">
           {/* Left Tasks Column */}
           <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 14, background: '#fafafa' }}>
             <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', marginBottom: 10 }}>Tasks</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
-              {todos.slice(0, 6).map((t: any) => (
-                <label key={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: 12, color: t.completed ? '#94a3b8' : '#334155', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(t.completed)}
-                    onChange={() => handleMoveTodoKanban(t, t.completed ? 'not_started' : 'completed')}
-                  />
-                  <span style={{ textDecoration: t.completed ? 'line-through' : 'none' }}>{t.title}</span>
-                </label>
+              {todos.map((t: any) => (
+                <div key={t.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: 12, color: t.completed ? '#94a3b8' : '#334155', cursor: 'pointer', flex: 1, minWidth: 0 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(t.completed)}
+                      onChange={() => handleMoveTodoKanban(t, t.completed ? 'not_started' : 'completed')}
+                    />
+                    <span style={{ textDecoration: t.completed ? 'line-through' : 'none', wordBreak: 'break-word' }}>{t.title}</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteTodo(t.id)}
+                    title="Delete task"
+                    style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', padding: 2, flexShrink: 0 }}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               ))}
             </div>
             <form onSubmit={handleQuickAddTodo} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -2339,7 +2397,12 @@ export const StudentGradesKanbanView: React.FC<StudentViewProps> = ({
             ))}
             {notStartedTodos.map((t: any) => (
               <div key={`td-${t.id}`} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, background: '#ffffff' }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>{t.title}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>{t.title}</div>
+                  <button type="button" onClick={() => handleDeleteTodo(t.id)} title="Delete task" style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', padding: 2 }}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
                 <div style={{ fontSize: 11.5, color: '#64748b', margin: '4px 0 8px' }}>{t.due_label}</div>
                 <button
                   onClick={() => handleMoveTodoKanban(t, 'in_progress')}
@@ -2364,7 +2427,12 @@ export const StudentGradesKanbanView: React.FC<StudentViewProps> = ({
             ))}
             {inProgressTodos.map((t: any) => (
               <div key={`td-${t.id}`} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, background: '#ffffff' }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>{t.title}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>{t.title}</div>
+                  <button type="button" onClick={() => handleDeleteTodo(t.id)} title="Delete task" style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', padding: 2 }}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
                 <div style={{ fontSize: 11.5, color: '#64748b', margin: '4px 0 8px' }}>{t.due_label}</div>
                 <button
                   onClick={() => handleMoveTodoKanban(t, 'completed')}
@@ -2391,7 +2459,12 @@ export const StudentGradesKanbanView: React.FC<StudentViewProps> = ({
             ))}
             {completedTodos.map((t: any) => (
               <div key={`td-${t.id}`} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, background: '#f0fdf4' }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: '#166534', textDecoration: 'line-through' }}>{t.title}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#166534', textDecoration: 'line-through' }}>{t.title}</div>
+                  <button type="button" onClick={() => handleDeleteTodo(t.id)} title="Delete task" style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', padding: 2 }}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
                 <div style={{ fontSize: 11, color: '#15803d', marginTop: 4 }}>Completed</div>
               </div>
             ))}

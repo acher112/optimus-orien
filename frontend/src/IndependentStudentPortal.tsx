@@ -3,7 +3,7 @@ import {
   BookOpen, Award, FileText, Calendar, MessageSquare, Star, Users,
   Sparkles, Clock, CheckCircle2, AlertCircle, ChevronRight, UploadCloud,
   Send, X, Check, HelpCircle, Megaphone, FolderOpen, Download,
-  LayoutDashboard, Timer, Kanban
+  LayoutDashboard, Timer, Kanban, Bell, Trash2
 } from 'lucide-react';
 import { request, type User } from './api';
 import {
@@ -25,6 +25,7 @@ type StudentTab =
   | 'schedule'
   | 'grades'
   | 'classes'
+  | 'meetings'
   | 'announcements'
   | 'resources'
   | 'doubts'
@@ -38,13 +39,17 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
   // Homework submission modal
   const [submitHw, setSubmitHw] = useState<any>(null);
   const [subContent, setSubContent] = useState('');
+  const [subFileUrl, setSubFileUrl] = useState('');
+  const [subFileName, setSubFileName] = useState('');
   const [submittingHw, setSubmittingHw] = useState(false);
 
-  // Ask doubt modal
+  // Ask doubt modal & classroom discussions
   const [showDoubtModal, setShowDoubtModal] = useState(false);
   const [doubtClassId, setDoubtClassId] = useState('');
   const [doubtText, setDoubtText] = useState('');
   const [submittingDoubt, setSubmittingDoubt] = useState(false);
+  const [doubtsList, setDoubtsList] = useState<any[]>([]);
+  const [loadingDoubts, setLoadingDoubts] = useState(false);
 
   // Remedial worksheets list
   const [worksheets, setWorksheets] = useState<any[]>([]);
@@ -67,6 +72,29 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  const fetchDoubts = useCallback(async (cid?: string | number) => {
+    const targetId = cid ?? doubtClassId;
+    if (!targetId) {
+      setDoubtsList([]);
+      return;
+    }
+    try {
+      setLoadingDoubts(true);
+      const res: any = await request(`independent/classrooms/${targetId}/discussions/`);
+      setDoubtsList(Array.isArray(res) ? res : []);
+    } catch {
+      setDoubtsList([]);
+    } finally {
+      setLoadingDoubts(false);
+    }
+  }, [doubtClassId]);
+
+  useEffect(() => {
+    if (activeTab === 'doubts' && doubtClassId) {
+      fetchDoubts(doubtClassId);
+    }
+  }, [activeTab, doubtClassId, fetchDoubts]);
 
   // Listen to sidebar navigation events from the dedicated Independent Student Shell
   useEffect(() => {
@@ -93,16 +121,22 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
   // Handle Homework Submit
   const handleHomeworkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!submitHw || !subContent.trim()) return;
+    if (!submitHw) return;
+    if (!subContent.trim() && !subFileUrl) {
+      notify('Please write your answer or upload a file/image.');
+      return;
+    }
     try {
       setSubmittingHw(true);
       await request(`independent/homework/${submitHw.id}/submit/`, {
         method: 'POST',
-        body: JSON.stringify({ content: subContent })
+        body: JSON.stringify({ content: subContent.trim(), file_url: subFileUrl })
       });
       notify('Homework submitted successfully to teacher!');
       setSubmitHw(null);
       setSubContent('');
+      setSubFileUrl('');
+      setSubFileName('');
       fetchDashboard();
     } catch (err: any) {
       notify(err?.message || 'Failed to submit homework.');
@@ -124,6 +158,7 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
       notify('Doubt posted! Your teacher will be notified.');
       setShowDoubtModal(false);
       setDoubtText('');
+      fetchDoubts(doubtClassId);
       fetchDashboard();
     } catch (err: any) {
       notify(err?.message || 'Failed to post doubt.');
@@ -288,48 +323,167 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
         </div>
       )}
 
-      {/* Tab: Noticeboard */}
-      {activeTab === 'announcements' && (
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
-          <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-            Class Announcements &amp; Noticeboard ({dashboard?.announcements?.length || 0})
-          </h3>
-          {!dashboard?.announcements?.length ? (
-            <div style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>No active announcements.</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {dashboard.announcements.map((a: any) => (
-                <div key={a.id} style={{ border: a.viewed ? '1px solid #e2e8f0' : '1.5px solid #4f46e5', borderRadius: 12, padding: 16, background: a.viewed ? '#ffffff' : '#f8fafc' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                    <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '2px 8px', borderRadius: 6 }}>
-                      {a.classroom_name} · {a.teacher_name}
-                    </span>
-                    {!a.viewed ? (
-                      <button
-                        onClick={async () => {
-                          await request(`independent/announcements/${a.id}/mark-viewed/`, { method: 'POST' });
-                          notify('Announcement marked as read.');
-                          fetchDashboard();
-                        }}
-                        style={{ background: '#4f46e5', color: '#fff', border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                      >
-                        Mark as Viewed
-                      </button>
-                    ) : (
-                      <span style={{ fontSize: 11, fontWeight: 700, color: '#16a34a' }}>✓ Viewed</span>
+      {/* Tab: Parent-Teacher Meetings */}
+      {activeTab === 'meetings' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Users size={18} color="#4f46e5" /> My Parent-Teacher Meetings ({dashboard?.parent_meetings?.length || 0})
+            </h3>
+            {!dashboard?.parent_meetings?.length ? (
+              <div style={{ textAlign: 'center', padding: 28, color: '#64748b', fontSize: 13 }}>
+                No parent-teacher meetings scheduled specifically for you yet.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {dashboard.parent_meetings.map((pm: any) => (
+                  <div key={pm.id} style={{ border: '1px solid #bfdbfe', background: '#eff6ff', borderRadius: 12, padding: 16 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <strong style={{ fontSize: 14.5, color: '#1e3a8a' }}>{pm.title}</strong>
+                      <span style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', padding: '2px 8px', borderRadius: 6, background: '#dbeafe', color: '#1d4ed8' }}>
+                        {pm.status}{pm.attendance_status && pm.attendance_status !== 'pending' ? ` · ${pm.attendance_status}` : ''}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 13, color: '#334155', marginTop: 4 }}>
+                      {pm.teacher_name} ({pm.classroom_name}) · <b>{pm.date}</b> · {pm.start_time}–{pm.end_time} [{String(pm.meeting_mode || 'online').replace('_', ' ')}]
+                    </div>
+                    {pm.location_or_link && (
+                      <div style={{ fontSize: 12.5, color: '#0369a1', marginTop: 6, fontWeight: 700 }}>
+                        Link / Location: {pm.location_or_link}
+                      </div>
+                    )}
+                    {pm.meeting_notes && (
+                      <div style={{ fontSize: 12.5, color: '#334155', marginTop: 6 }}><b>Meeting Notes:</b> {pm.meeting_notes}</div>
+                    )}
+                    {pm.improvement_targets && (
+                      <div style={{ fontSize: 12.5, color: '#0f766e', marginTop: 4 }}><b>Improvement Targets:</b> {pm.improvement_targets}</div>
+                    )}
+                    {pm.follow_up_date && (
+                      <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}><b>Follow-up Date:</b> {pm.follow_up_date}</div>
                     )}
                   </div>
-                  <h4 style={{ margin: '8px 0 4px', fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{a.title}</h4>
-                  <p style={{ margin: 0, fontSize: 13, color: '#334155', lineHeight: 1.5 }}>{a.content}</p>
-                  {a.attachment_name && (
-                    <a href={a.attachment_data} download={a.attachment_name} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: '#4f46e5', marginTop: 8 }}>
-                      <Download size={13} /> {a.attachment_name}
-                    </a>
-                  )}
-                </div>
-              ))}
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Calendar size={17} color="#0284c7" /> Open Meeting Slots from Your Teachers ({dashboard?.open_parent_meetings?.length || 0})
+            </h3>
+            {!dashboard?.open_parent_meetings?.length ? (
+              <div style={{ textAlign: 'center', padding: 24, color: '#64748b', fontSize: 13 }}>
+                No open parent-teacher meeting slots published right now.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {dashboard.open_parent_meetings.map((slot: any) => (
+                  <div key={slot.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '12px 14px', background: '#f8fafc', fontSize: 13, color: '#334155' }}>
+                    <div style={{ fontWeight: 800, color: '#0f172a' }}>{slot.title} — {slot.teacher_name} ({slot.classroom_name})</div>
+                    <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                      {slot.date} · {slot.start_time}–{slot.end_time} [{String(slot.meeting_mode || 'online').replace('_', ' ')}]
+                      {slot.location_or_link ? ` · ${slot.location_or_link}` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Tab: Noticeboard & Notifications */}
+      {activeTab === 'announcements' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Bell size={17} color="#4f46e5" /> Portal Notifications ({dashboard?.notifications?.length || 0})
+              </h3>
+              {onNavigate && (
+                <button
+                  onClick={() => onNavigate('Notifications')}
+                  style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', color: '#334155' }}
+                >
+                  Open Full Notifications
+                </button>
+              )}
             </div>
-          )}
+            {!dashboard?.notifications?.length ? (
+              <div style={{ textAlign: 'center', padding: 24, color: '#64748b', fontSize: 13 }}>No portal notifications yet.</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {dashboard.notifications.map((n: any) => (
+                  <div key={n.id} style={{ border: n.read ? '1px solid #e2e8f0' : '1.5px solid #4f46e5', borderRadius: 10, padding: 14, background: n.read ? '#ffffff' : '#eef2ff33', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a', marginBottom: 3 }}>{n.title}</div>
+                      <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.45 }}>{n.body}</div>
+                      {n.created_at && (
+                        <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>{new Date(n.created_at).toLocaleString()}</div>
+                      )}
+                    </div>
+                    {!n.read ? (
+                      <button
+                        onClick={async () => {
+                          await request(`notifications/${n.id}/`, { method: 'PATCH', body: JSON.stringify({ read: true }) });
+                          notify('Notification marked as read.');
+                          window.dispatchEvent(new CustomEvent('optimus:refresh-notifications'));
+                          fetchDashboard();
+                        }}
+                        style={{ background: '#4f46e5', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Mark as Read
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#16a34a' }}>✓ Read</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+            <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+              Class Announcements &amp; Noticeboard ({dashboard?.announcements?.length || 0})
+            </h3>
+            {!dashboard?.announcements?.length ? (
+              <div style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>No active announcements.</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {dashboard.announcements.map((a: any) => (
+                  <div key={a.id} style={{ border: a.viewed ? '1px solid #e2e8f0' : '1.5px solid #4f46e5', borderRadius: 12, padding: 16, background: a.viewed ? '#ffffff' : '#f8fafc' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '2px 8px', borderRadius: 6 }}>
+                        {a.classroom_name} · {a.teacher_name}
+                      </span>
+                      {!a.viewed ? (
+                        <button
+                          onClick={async () => {
+                            await request(`independent/announcements/${a.id}/mark-viewed/`, { method: 'POST' });
+                            notify('Announcement marked as read.');
+                            fetchDashboard();
+                          }}
+                          style={{ background: '#4f46e5', color: '#fff', border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Mark as Viewed
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: 11, fontWeight: 700, color: '#16a34a' }}>✓ Viewed</span>
+                      )}
+                    </div>
+                    <h4 style={{ margin: '8px 0 4px', fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{a.title}</h4>
+                    <p style={{ margin: 0, fontSize: 13, color: '#334155', lineHeight: 1.5 }}>{a.content}</p>
+                    {a.attachment_name && (
+                      <a href={a.attachment_data} download={a.attachment_name} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color: '#4f46e5', marginTop: 8 }}>
+                        <Download size={13} /> {a.attachment_name}
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -365,18 +519,79 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
       {/* Tab: Doubts */}
       {activeTab === 'doubts' && (
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
             <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Classroom Doubt Board</h3>
-            <button
-              onClick={() => setShowDoubtModal(true)}
-              style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              <HelpCircle size={14} /> Ask a Concept Doubt
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {Array.isArray(dashboard?.classrooms) && dashboard.classrooms.length > 0 && (
+                <select
+                  value={doubtClassId}
+                  onChange={e => setDoubtClassId(e.target.value)}
+                  style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '7px 10px', fontSize: 12.5, background: '#f8fafc', maxWidth: 220 }}
+                >
+                  {dashboard.classrooms.map((c: any) => (
+                    <option key={c.id} value={c.id}>{c.name} ({c.subject})</option>
+                  ))}
+                </select>
+              )}
+              <button
+                onClick={() => setShowDoubtModal(true)}
+                disabled={!dashboard?.classrooms?.length}
+                style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <HelpCircle size={14} /> Ask a Concept Doubt
+              </button>
+            </div>
           </div>
-          <p style={{ fontSize: 13, color: '#64748b' }}>
+          <p style={{ fontSize: 13, color: '#64748b', marginTop: 0 }}>
             Submit questions to your teachers. Verified answers will be pinned with official teacher certification badges.
           </p>
+
+          {loadingDoubts ? (
+            <div style={{ textAlign: 'center', padding: 24, color: '#64748b', fontSize: 13 }}>Loading classroom doubts…</div>
+          ) : doubtsList.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 28, color: '#94a3b8', fontSize: 13, background: '#f8fafc', borderRadius: 10, border: '1px dashed #cbd5e1' }}>
+              No doubts posted in this classroom yet. Click <b>Ask a Concept Doubt</b> above to start a thread.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {doubtsList.map((p: any) => (
+                <div key={p.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 14, background: '#ffffff' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                    <span style={{ fontWeight: 700, color: '#0f172a', fontSize: 13 }}>
+                      {p.author_name} {p.author_role === 'teacher' && <span style={{ color: '#4f46e5', fontSize: 11 }}>(Teacher)</span>}
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      {p.is_doubt && <span style={{ background: '#fef3c7', color: '#b45309', padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 800 }}>DOUBT</span>}
+                      {p.author_id === user.id && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await request(`independent/discussions/${p.id}/`, { method: 'DELETE' });
+                            notify('Doubt deleted.');
+                            fetchDoubts(doubtClassId);
+                          }}
+                          title="Delete doubt"
+                          style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 6, padding: '3px 6px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <p style={{ margin: '0 0 8px', fontSize: 13, color: '#334155', lineHeight: 1.5 }}>{p.content}</p>
+                  {p.replies?.map((r: any) => (
+                    <div key={r.id} style={{ background: '#f8fafc', borderLeft: '3px solid #4f46e5', padding: '8px 12px', borderRadius: 4, marginTop: 8, fontSize: 12 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#334155', gap: 8, flexWrap: 'wrap' }}>
+                        <span>{r.author_name}</span>
+                        {r.is_verified_answer && <span style={{ color: '#16a34a' }}>✓ Verified Answer</span>}
+                      </div>
+                      <p style={{ margin: '4px 0 0', color: '#475569' }}>{r.content}</p>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -414,15 +629,50 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
             <p style={{ margin: '0 0 14px', fontSize: 12, color: '#64748b' }}>Class: {submitHw.classroom_name} · Due: {submitHw.due_date}</p>
             <form onSubmit={handleHomeworkSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <textarea
-                required
-                rows={5}
+                rows={4}
                 value={subContent}
                 onChange={e => setSubContent(e.target.value)}
                 placeholder="Type your solution, code, derivation, or link to work here…"
-                style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: 10, fontSize: 13 }}
+                style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: 10, fontSize: 13, boxSizing: 'border-box' }}
               />
+              <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 8, padding: 10 }}>
+                <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>
+                  Attach Image or File (Optional, max 4 MB)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*,.pdf,.doc,.docx,.txt"
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 4 * 1024 * 1024) {
+                      notify('File must be under 4 MB.');
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      setSubFileUrl(String(reader.result || ''));
+                      setSubFileName(file.name);
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                  style={{ fontSize: 12, width: '100%' }}
+                />
+                {subFileName && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, fontSize: 12, color: '#047857', fontWeight: 700 }}>
+                    <span>✓ Attached: {subFileName}</span>
+                    <button
+                      type="button"
+                      onClick={() => { setSubFileUrl(''); setSubFileName(''); }}
+                      style={{ background: 'none', border: 'none', color: '#dc2626', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
+              </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                <button type="button" onClick={() => setSubmitHw(null)} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '7px 14px', fontSize: 12, fontWeight: 600 }}>Cancel</button>
+                <button type="button" onClick={() => { setSubmitHw(null); setSubFileUrl(''); setSubFileName(''); }} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '7px 14px', fontSize: 12, fontWeight: 600 }}>Cancel</button>
                 <button type="submit" disabled={submittingHw} style={{ background: '#4f46e5', color: '#ffffff', border: 'none', borderRadius: 6, padding: '7px 18px', fontSize: 12, fontWeight: 800 }}>{submittingHw ? 'Submitting…' : 'Confirm Submission'}</button>
               </div>
             </form>

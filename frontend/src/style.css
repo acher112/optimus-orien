@@ -6025,6 +6025,21 @@ html, body {
   gap: 18px;
 }
 
+.ind-student-dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 22px;
+  align-items: start;
+}
+
+.ind-kanban-grid {
+  display: grid;
+  grid-template-columns: 220px repeat(3, minmax(200px, 1fr));
+  gap: 14px;
+  overflow-x: auto;
+  align-items: start;
+}
+
 .ind-grid-cards-sm {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr));
@@ -6365,7 +6380,9 @@ html, body {
     font-size: 12px !important;
   }
   .ind-grid-cards,
-  .ind-grid-fit {
+  .ind-grid-fit,
+  .ind-student-dash-grid,
+  .ind-kanban-grid {
     grid-template-columns: 1fr;
     gap: 12px;
   }

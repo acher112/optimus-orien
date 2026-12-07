@@ -508,7 +508,10 @@ def student_results(request):
 
 def _independent_student_profile_response(user):
     """Builds the 360-degree profile payload for an independent student account."""
-    from core.models import IndependentEnrollment, IndependentAttendance, IndependentGrade
+    from core.models import (
+        IndependentEnrollment, IndependentAttendance, IndependentGrade,
+        IndependentParentMeetingSlot,
+    )
 
     enrollments = list(
         IndependentEnrollment.objects.filter(student_user=user, status='active')
@@ -563,6 +566,43 @@ def _independent_student_profile_response(user):
     overall_pct = round(sum(pcts) / len(pcts), 1) if pcts else None
     quiz_perf = get_student_quiz_performance(student=None, user=user)
     full_name = user.get_full_name() or (primary.student_name if primary else user.username)
+
+    today = timezone.localdate()
+    classroom_ids = [e.classroom_id for e in enrollments if e.classroom_id]
+    teacher_ids = list({e.classroom.teacher_id for e in enrollments if e.classroom and e.classroom.teacher_id})
+
+    def _serialize_ptm(pm):
+        return {
+            'id': pm.id,
+            'title': pm.title,
+            'teacher_name': pm.teacher.get_full_name() or pm.teacher.username,
+            'classroom_name': pm.classroom.name if pm.classroom else 'All Classes',
+            'date': pm.date.isoformat(),
+            'start_time': pm.start_time,
+            'end_time': pm.end_time,
+            'meeting_mode': pm.meeting_mode,
+            'location_or_link': pm.location_or_link,
+            'status': pm.status,
+            'attendance_status': pm.attendance_status,
+            'meeting_notes': pm.meeting_notes,
+            'improvement_targets': pm.improvement_targets,
+            'follow_up_date': pm.follow_up_date.isoformat() if pm.follow_up_date else None,
+        }
+
+    parent_meetings = [
+        _serialize_ptm(pm)
+        for pm in IndependentParentMeetingSlot.objects.filter(
+            student_user=user
+        ).exclude(status='cancelled').select_related('teacher', 'classroom').order_by('-date', '-start_time')[:20]
+    ]
+    available_meeting_slots = [
+        _serialize_ptm(pm)
+        for pm in IndependentParentMeetingSlot.objects.filter(
+            teacher_id__in=teacher_ids,
+            status='available',
+            date__gte=today,
+        ).filter(Q(classroom_id__in=classroom_ids) | Q(classroom__isnull=True)).select_related('teacher', 'classroom').order_by('date', 'start_time')[:15]
+    ] if teacher_ids else []
 
     return Response({
         'id': user.id,
@@ -619,6 +659,8 @@ def _independent_student_profile_response(user):
         'performance_trajectory': [],
         'grade_history': [],
         'transfer_record': None,
+        'parent_meetings': parent_meetings,
+        'available_meeting_slots': available_meeting_slots,
     })
 
 

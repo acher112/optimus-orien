@@ -630,7 +630,7 @@ export function getNotificationCategory(n: any): {
       icon: Megaphone
     };
   }
-  if (t.includes('exam') || t.includes('result') || t.includes('grade') || t.includes('assessment') || t.includes('academic') || b.includes('marks')) {
+  if (t.includes('exam') || t.includes('result') || t.includes('grade') || t.includes('assessment') || t.includes('academic') || t.includes('test') || t.includes('quiz') || b.includes('marks')) {
     return {
       id: 'academic',
       label: 'Academic & Exam',
@@ -2870,6 +2870,7 @@ function App() {
                   { id: 'schedule', label: 'Schedule & Calendar', icon: CalendarDays },
                   { id: 'grades', label: 'Grades & Board', icon: Award },
                   { id: 'classes', label: 'Classes & Groups', icon: BookOpen },
+                  { id: 'meetings', label: 'Parent Meetings', icon: Users },
                   { id: 'announcements', label: 'Noticeboard', icon: Megaphone },
                   { id: 'resources', label: 'Resources', icon: FolderOpen },
                   { id: 'doubts', label: 'Doubt Board', icon: HelpCircle },

@@ -431,6 +431,17 @@ def exam_papers(request):
         )
         record_event(actor=user, action='create', obj=paper)
 
+    try:
+        from core.services.risk_alerts import notify_class_students_of_test
+        room_note = f" · Room: {room}" if room else ""
+        notify_class_students_of_test(
+            school_class,
+            title=f"Exam Scheduled: {subject.name} ({session.name})",
+            body=f"{school_class.name} ({subject.name}) scheduled for {p_date.isoformat()} at {start_t.strftime('%H:%M')} ({duration_min} min){room_note}",
+        )
+    except Exception:
+        pass
+
     return Response({
         'id': paper.id,
         'session_id': session.id,

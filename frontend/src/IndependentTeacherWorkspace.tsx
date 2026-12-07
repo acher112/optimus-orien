@@ -63,6 +63,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   const [addSubjectTargetGroup, setAddSubjectTargetGroup] = useState<any>(null);
   const [classEnrolMode, setClassEnrolMode] = useState<'new' | 'import' | null>(null);
   const [showEnrolModal, setShowEnrolModal] = useState(false);
+  const [preselectedMeetingTarget, setPreselectedMeetingTarget] = useState<{ classroomId?: number; studentUserId?: number } | null>(null);
   const [credentialsSlip, setCredentialsSlip] = useState<any>(null);
   const [copied, setCopied] = useState(false);
 
@@ -948,6 +949,30 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                       </div>
 
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const firstSubjId = enrolledIds[0] || cgSubjects[0]?.id;
+                            setPreselectedMeetingTarget({ classroomId: firstSubjId, studentUserId: st.student_user_id });
+                            setView('meetings');
+                          }}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            padding: '5px 10px',
+                            borderRadius: 999,
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            border: '1px solid #bfdbfe',
+                            background: '#eff6ff',
+                            color: '#1d4ed8',
+                          }}
+                          title="Schedule Parent-Teacher Meeting for this student"
+                        >
+                          <Calendar size={12} /> Parent Meeting
+                        </button>
                         {cgSubjects.map((subj: any) => {
                           const isEnrolled = enrolledIds.includes(subj.id);
                           return (
@@ -1042,7 +1067,14 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
 
         {view === 'homework_hub' && <HomeworkHubView classrooms={classrooms} notify={notify} />}
         {view === 'test_scheduler' && <TestSchedulerView classrooms={classrooms} notify={notify} />}
-        {view === 'meetings' && <ParentMeetingManagerView classrooms={classrooms} notify={notify} />}
+        {view === 'meetings' && (
+          <ParentMeetingManagerView
+            classrooms={classrooms}
+            notify={notify}
+            preselectedTarget={preselectedMeetingTarget}
+            onClearPreselectedTarget={() => setPreselectedMeetingTarget(null)}
+          />
+        )}
         {view === 'resources' && <ResourceLibraryView classrooms={classrooms} notify={notify} />}
         {view === 'announcements' && <AnnouncementsNoticeboardView classrooms={classrooms} notify={notify} />}
         {view === 'exam_criteria' && (
@@ -1332,7 +1364,17 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                             ) : '—'}
                           </td>
                           <td style={{ padding: '12px 14px', textAlign: 'right' }}>
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
+                              <button
+                                onClick={() => {
+                                  setPreselectedMeetingTarget({ classroomId: selectedClassroom.id, studentUserId: st.student_user_id });
+                                  setView('meetings');
+                                }}
+                                style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', borderRadius: 6, padding: '5px 9px', fontSize: 11, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                                title="Schedule Parent-Teacher Meeting for this student"
+                              >
+                                <Calendar size={12} /> Meeting
+                              </button>
                               <button
                                 onClick={async () => {
                                   const creds = await request(`independent/enrollments/${st.enrollment_id}/credentials/`);
@@ -1361,6 +1403,23 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                                   <Phone size={12} /> WhatsApp
                                 </button>
                               )}
+                              <button
+                                onClick={async () => {
+                                  if (!window.confirm(`Remove ${st.name} from ${selectedClassroom.name}?`)) return;
+                                  try {
+                                    await request(`independent/enrollments/${st.enrollment_id}/`, { method: 'DELETE' });
+                                    notify(`${st.name} removed from classroom.`);
+                                    fetchTabContent(selectedClassroom.id, 'students');
+                                    fetchClassrooms();
+                                  } catch (err: any) {
+                                    notify(err?.message || 'Could not remove student.');
+                                  }
+                                }}
+                                title="Remove student from classroom"
+                                style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                              >
+                                <Trash2 size={12} />
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -1397,6 +1456,15 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                       )}
                       <div className="ind-btn-group">
                         <button
+                          onClick={() => {
+                            setPreselectedMeetingTarget({ classroomId: selectedClassroom.id, studentUserId: st.student_user_id });
+                            setView('meetings');
+                          }}
+                          style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', borderRadius: 7, padding: '6px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                        >
+                          <Calendar size={13} /> Meeting
+                        </button>
+                        <button
                           onClick={async () => {
                             const creds = await request(`independent/enrollments/${st.enrollment_id}/credentials/`);
                             setCredentialsSlip(creds);
@@ -1424,6 +1492,23 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                             <Phone size={13} /> WhatsApp
                           </button>
                         )}
+                        <button
+                          onClick={async () => {
+                            if (!window.confirm(`Remove ${st.name} from ${selectedClassroom.name}?`)) return;
+                            try {
+                              await request(`independent/enrollments/${st.enrollment_id}/`, { method: 'DELETE' });
+                              notify(`${st.name} removed from classroom.`);
+                              fetchTabContent(selectedClassroom.id, 'students');
+                              fetchClassrooms();
+                            } catch (err: any) {
+                              notify(err?.message || 'Could not remove student.');
+                            }
+                          }}
+                          title="Remove student from classroom"
+                          style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 7, padding: '6px 9px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -1650,6 +1735,23 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                     >
                       <Check size={14} /> Publish Marks
                     </button>
+                    <button
+                      onClick={async () => {
+                        if (!window.confirm(`Delete assessment "${activeAssessment.title}"?`)) return;
+                        try {
+                          await request(`independent/assessments/${activeAssessment.id}/`, { method: 'DELETE' });
+                          notify('Assessment deleted.');
+                          setActiveAssessment(null);
+                          fetchTabContent(selectedClassroom.id, 'assessments');
+                        } catch (err: any) {
+                          notify(err?.message || 'Could not delete assessment.');
+                        }
+                      }}
+                      title="Delete assessment"
+                      style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 6, padding: '6px 9px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                 </div>
 
@@ -1872,6 +1974,22 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                       >
                         Track &amp; Grade
                       </button>
+                      <button
+                        onClick={async () => {
+                          if (!window.confirm(`Delete homework "${h.title}"?`)) return;
+                          try {
+                            await request(`independent/homework/${h.id}/`, { method: 'DELETE' });
+                            notify('Homework deleted.');
+                            fetchTabContent(selectedClassroom.id, 'homework');
+                          } catch (err: any) {
+                            notify(err?.message || 'Could not delete homework.');
+                          }
+                        }}
+                        title="Delete homework"
+                        style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 8, padding: '7px 9px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -1923,11 +2041,28 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {discussionPosts.map(p => (
                 <div key={p.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8 }}>
                     <span style={{ fontWeight: 700, color: '#0f172a', fontSize: 13 }}>
                       {p.author_name} {p.author_role === 'teacher' && <span style={{ color: 'var(--brand-primary, #4f46e5)', fontSize: 11 }}>(Teacher)</span>}
                     </span>
-                    {p.is_doubt && <span style={{ background: '#fef3c7', color: '#b45309', padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 800 }}>DOUBT</span>}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      {p.is_doubt && <span style={{ background: '#fef3c7', color: '#b45309', padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 800 }}>DOUBT</span>}
+                      <button
+                        onClick={async () => {
+                          try {
+                            await request(`independent/discussions/${p.id}/`, { method: 'DELETE' });
+                            notify('Post deleted.');
+                            fetchTabContent(selectedClassroom.id, 'discussions');
+                          } catch (err: any) {
+                            notify(err?.message || 'Could not delete post.');
+                          }
+                        }}
+                        title="Delete post"
+                        style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 6, padding: '3px 6px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
                   </div>
                   <p style={{ margin: '0 0 10px', fontSize: 13, color: '#334155', lineHeight: 1.5 }}>{p.content}</p>
 
@@ -1990,9 +2125,26 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {worksheetsList.map(w => (
                 <div key={w.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8, flexWrap: 'wrap' }}>
                     <h4 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{w.topic}</h4>
-                    <span style={{ fontSize: 12, color: 'var(--brand-primary, #4f46e5)', fontWeight: 700 }}>For: {w.student_name}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 12, color: 'var(--brand-primary, #4f46e5)', fontWeight: 700 }}>For: {w.student_name}</span>
+                      <button
+                        onClick={async () => {
+                          try {
+                            await request(`independent/remedial-worksheets/${w.id}/`, { method: 'DELETE' });
+                            notify('Worksheet deleted.');
+                            fetchTabContent(selectedClassroom.id, 'worksheets');
+                          } catch (err: any) {
+                            notify(err?.message || 'Could not delete worksheet.');
+                          }
+                        }}
+                        title="Delete worksheet"
+                        style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 6, padding: '4px 7px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
                   </div>
                   <p style={{ margin: '0 0 10px', fontSize: 13, color: '#64748b' }}>{w.content}</p>
                   <div style={{ background: '#f8fafc', borderRadius: 8, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -2384,18 +2536,36 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                       </span>
                     </td>
                     <td style={{ padding: '12px 14px', textAlign: 'right' }}>
-                      {inv.status !== 'paid' && (
+                      <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                        {inv.status !== 'paid' && (
+                          <button
+                            onClick={async () => {
+                              await request(`independent/billing/invoices/${inv.id}/record-payment/`, { method: 'POST' });
+                              notify(`Payment recorded! Receipt generated.`);
+                              fetchBilling();
+                            }}
+                            style={{ background: '#10b981', color: '#ffffff', border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Mark Paid
+                          </button>
+                        )}
                         <button
                           onClick={async () => {
-                            await request(`independent/billing/invoices/${inv.id}/record-payment/`, { method: 'POST' });
-                            notify(`Payment recorded! Receipt generated.`);
-                            fetchBilling();
+                            if (!window.confirm(`Delete invoice ${inv.invoice_number}?`)) return;
+                            try {
+                              await request(`independent/billing/invoices/${inv.id}/`, { method: 'DELETE' });
+                              notify('Invoice deleted.');
+                              fetchBilling();
+                            } catch (err: any) {
+                              notify(err?.message || 'Could not delete invoice.');
+                            }
                           }}
-                          style={{ background: '#10b981', color: '#ffffff', border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                          title="Delete invoice"
+                          style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 6, padding: '4px 7px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
                         >
-                          Mark Paid
+                          <Trash2 size={12} />
                         </button>
-                      )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -2425,18 +2595,36 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                   <span style={{ fontSize: 12, color: '#64748b' }}>{inv.classroom_name}</span>
                   <strong style={{ fontSize: 15, color: '#0f172a' }}>${inv.amount}</strong>
                 </div>
-                {inv.status !== 'paid' && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {inv.status !== 'paid' && (
+                    <button
+                      onClick={async () => {
+                        await request(`independent/billing/invoices/${inv.id}/record-payment/`, { method: 'POST' });
+                        notify(`Payment recorded! Receipt generated.`);
+                        fetchBilling();
+                      }}
+                      style={{ background: '#10b981', color: '#ffffff', border: 'none', borderRadius: 7, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Mark Paid
+                    </button>
+                  )}
                   <button
                     onClick={async () => {
-                      await request(`independent/billing/invoices/${inv.id}/record-payment/`, { method: 'POST' });
-                      notify(`Payment recorded! Receipt generated.`);
-                      fetchBilling();
+                      if (!window.confirm(`Delete invoice ${inv.invoice_number}?`)) return;
+                      try {
+                        await request(`independent/billing/invoices/${inv.id}/`, { method: 'DELETE' });
+                        notify('Invoice deleted.');
+                        fetchBilling();
+                      } catch (err: any) {
+                        notify(err?.message || 'Could not delete invoice.');
+                      }
                     }}
-                    style={{ background: '#10b981', color: '#ffffff', border: 'none', borderRadius: 7, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', alignSelf: 'flex-start' }}
+                    title="Delete invoice"
+                    style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 7, padding: '7px 10px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700 }}
                   >
-                    Mark Paid
+                    <Trash2 size={13} /> Delete
                   </button>
-                )}
+                </div>
               </div>
             ))}
           </div>
@@ -2682,6 +2870,8 @@ const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSucce
   const [importError, setImportError] = useState('');
   const [importSearch, setImportSearch] = useState('');
   const [selectedStudentIds, setSelectedStudentIds] = useState<number[]>([]);
+  const [existingUsername, setExistingUsername] = useState('');
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
     if (mode !== 'import') return;
@@ -2737,8 +2927,10 @@ const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSucce
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError('');
     if (mode === 'new') {
       if (!studentName.trim()) {
+        setFormError('Student name is required.');
         notify('Student name is required.');
         return;
       }
@@ -2757,31 +2949,49 @@ const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSucce
         notify('Student enrolled! Credentials generated.');
         onSuccess(res.receipt);
       } catch (err: any) {
-        notify(err?.message || 'Failed to enrol student.');
+        const msg = err?.message || 'Failed to enrol student.';
+        setFormError(msg);
+        notify(msg);
       } finally {
         setSubmitting(false);
       }
       return;
     }
 
-    if (selectedStudentIds.length === 0) {
-      notify('Click one or more students from the list to enrol them.');
+    const trimmedUsername = existingUsername.trim();
+    if (selectedStudentIds.length === 0 && !trimmedUsername) {
+      const msg = 'Select one or more students from the list, or enter an existing student username.';
+      setFormError(msg);
+      notify(msg);
       return;
     }
 
     try {
       setSubmitting(true);
-      const res: any = await request(`independent/classrooms/${classroom.id}/students/`, {
-        method: 'POST',
-        body: JSON.stringify({
-          student_user_ids: selectedStudentIds
-        })
-      });
-      const count = res?.enrolled_count || selectedStudentIds.length;
-      notify(`${count} student${count > 1 ? 's' : ''} enrolled in ${classroom.subject || classroom.name}! Existing student portal updated (no new credentials issued).`);
+      if (selectedStudentIds.length > 0) {
+        const res: any = await request(`independent/classrooms/${classroom.id}/students/`, {
+          method: 'POST',
+          body: JSON.stringify({
+            student_user_ids: selectedStudentIds
+          })
+        });
+        const count = res?.enrolled_count || selectedStudentIds.length;
+        notify(`${count} student${count > 1 ? 's' : ''} enrolled in ${classroom.subject || classroom.name}! Existing student portal updated (no new credentials issued).`);
+      } else {
+        const res: any = await request(`independent/classrooms/${classroom.id}/students/`, {
+          method: 'POST',
+          body: JSON.stringify({
+            existing_username: trimmedUsername,
+            monthly_fee: monthlyFee || '0.00'
+          })
+        });
+        notify(`${res?.student_name || trimmedUsername} linked to ${classroom.subject || classroom.name}! Existing student portal updated.`);
+      }
       onSuccess(null);
     } catch (err: any) {
-      notify(err?.message || 'Failed to import selected students.');
+      const msg = err?.message || 'Failed to enrol existing student.';
+      setFormError(msg);
+      notify(msg);
     } finally {
       setSubmitting(false);
     }
@@ -2799,19 +3009,25 @@ const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSucce
         <div style={{ display: 'flex', gap: 8, background: '#f1f5f9', padding: 4, borderRadius: 8, marginBottom: 16 }}>
           <button
             type="button"
-            onClick={() => setMode('new')}
+            onClick={() => { setMode('new'); setFormError(''); }}
             style={{ flex: 1, background: mode === 'new' ? '#ffffff' : 'transparent', color: mode === 'new' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer', boxShadow: mode === 'new' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none' }}
           >
             Create New Account
           </button>
           <button
             type="button"
-            onClick={() => setMode('import')}
+            onClick={() => { setMode('import'); setFormError(''); }}
             style={{ flex: 1, background: mode === 'import' ? '#ffffff' : 'transparent', color: mode === 'import' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer', boxShadow: mode === 'import' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none' }}
           >
             Import Existing Students
           </button>
         </div>
+
+        {formError && (
+          <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, fontWeight: 600, marginBottom: 10 }}>
+            {formError}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0, flex: 1 }}>
           {mode === 'new' ? (
@@ -2951,6 +3167,22 @@ const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSucce
                   })
                 )}
               </div>
+
+              <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 10 }}>
+                <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>
+                  Or Link by Existing Student Username (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={existingUsername}
+                  onChange={e => setExistingUsername(e.target.value)}
+                  placeholder="e.g. OO-STU-5307"
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '7px 10px', fontSize: 12.5, boxSizing: 'border-box' }}
+                />
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 3 }}>
+                  Links any existing Optimus Orien student account without resetting their password.
+                </div>
+              </div>
             </div>
           )}
 
@@ -2958,7 +3190,7 @@ const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSucce
             <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
             <button
               type="submit"
-              disabled={submitting || (mode === 'import' && selectedStudentIds.length === 0)}
+              disabled={submitting || (mode === 'import' && selectedStudentIds.length === 0 && !existingUsername.trim())}
               style={{
                 background: 'var(--brand-primary, #4f46e5)',
                 color: 'var(--brand-primary-contrast, #ffffff)',
@@ -2967,14 +3199,14 @@ const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSucce
                 padding: '8px 18px',
                 fontSize: 13,
                 fontWeight: 800,
-                cursor: submitting || (mode === 'import' && selectedStudentIds.length === 0) ? 'not-allowed' : 'pointer',
-                opacity: submitting || (mode === 'import' && selectedStudentIds.length === 0) ? 0.6 : 1
+                cursor: submitting || (mode === 'import' && selectedStudentIds.length === 0 && !existingUsername.trim()) ? 'not-allowed' : 'pointer',
+                opacity: submitting || (mode === 'import' && selectedStudentIds.length === 0 && !existingUsername.trim()) ? 0.6 : 1
               }}
             >
               {submitting
                 ? 'Saving…'
                 : mode === 'import'
-                ? `Update Student Portal (${selectedStudentIds.length})`
+                ? (selectedStudentIds.length > 0 ? `Update Student Portal (${selectedStudentIds.length})` : 'Link Student Account')
                 : 'Enrol & Issue Credentials'}
             </button>
           </div>
@@ -3120,7 +3352,8 @@ const CreateAssessmentModal: React.FC<{ classroom: any; onClose: () => void; onS
           published
         })
       });
-      notify('Test / Assessment scheduled!');
+      notify(notifyStudents ? 'Test / Assessment scheduled & students notified!' : 'Test / Assessment scheduled!');
+      window.dispatchEvent(new CustomEvent('optimus:refresh-notifications'));
       onSuccess();
     } catch (err: any) {
       notify(err?.message || 'Failed to create assessment.');
@@ -3598,6 +3831,8 @@ const ClassEnrolStudentModal: React.FC<{
   const [guardianEmail, setGuardianEmail] = useState('');
   const [monthlyFee, setMonthlyFee] = useState('0.00');
   const [selectedStudentIds, setSelectedStudentIds] = useState<number[]>([]);
+  const [existingUsername, setExistingUsername] = useState('');
+  const [formError, setFormError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -3621,13 +3856,16 @@ const ClassEnrolStudentModal: React.FC<{
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError('');
     if (selectedSubjectIds.length === 0) {
+      setFormError('Please select at least one subject.');
       notify('Please select at least one subject.');
       return;
     }
 
     if (mode === 'new') {
       if (!studentName.trim()) {
+        setFormError('Student name is required.');
         notify('Student name is required.');
         return;
       }
@@ -3647,31 +3885,49 @@ const ClassEnrolStudentModal: React.FC<{
         notify('Student account created and enrolled in selected subjects!');
         onSuccess(res?.receipt || null);
       } catch (err: any) {
-        notify(err?.message || 'Failed to enrol student.');
+        const msg = err?.message || 'Failed to enrol student.';
+        setFormError(msg);
+        notify(msg);
       } finally {
         setSubmitting(false);
       }
       return;
     }
 
-    if (selectedStudentIds.length === 0) {
-      notify('Click one or more existing students from the list.');
+    const trimmedUsername = existingUsername.trim();
+    if (selectedStudentIds.length === 0 && !trimmedUsername) {
+      const msg = 'Click one or more existing students from the list, or enter an existing student username.';
+      setFormError(msg);
+      notify(msg);
       return;
     }
 
     try {
       setSubmitting(true);
-      await request(`independent/class-groups/${classGroup.id}/enroll-student/`, {
-        method: 'POST',
-        body: JSON.stringify({
-          student_user_ids: selectedStudentIds,
-          classroom_ids: selectedSubjectIds
-        })
-      });
-      notify(`Updated ${selectedStudentIds.length} existing student portal${selectedStudentIds.length > 1 ? 's' : ''} (no new credentials issued).`);
+      if (selectedStudentIds.length > 0) {
+        await request(`independent/class-groups/${classGroup.id}/enroll-student/`, {
+          method: 'POST',
+          body: JSON.stringify({
+            student_user_ids: selectedStudentIds,
+            classroom_ids: selectedSubjectIds
+          })
+        });
+        notify(`Updated ${selectedStudentIds.length} existing student portal${selectedStudentIds.length > 1 ? 's' : ''} (no new credentials issued).`);
+      } else {
+        const res: any = await request(`independent/class-groups/${classGroup.id}/enroll-student/`, {
+          method: 'POST',
+          body: JSON.stringify({
+            existing_username: trimmedUsername,
+            classroom_ids: selectedSubjectIds
+          })
+        });
+        notify(`Linked ${res?.student_name || trimmedUsername} to selected subject(s)!`);
+      }
       onSuccess(null);
     } catch (err: any) {
-      notify(err?.message || 'Failed to assign existing students.');
+      const msg = err?.message || 'Failed to assign existing students.';
+      setFormError(msg);
+      notify(msg);
     } finally {
       setSubmitting(false);
     }
@@ -3688,19 +3944,25 @@ const ClassEnrolStudentModal: React.FC<{
         <div style={{ display: 'flex', gap: 8, background: '#f1f5f9', padding: 4, borderRadius: 8, marginBottom: 14 }}>
           <button
             type="button"
-            onClick={() => setMode('new')}
+            onClick={() => { setMode('new'); setFormError(''); }}
             style={{ flex: 1, background: mode === 'new' ? '#ffffff' : 'transparent', color: mode === 'new' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
           >
             Create New Student Account
           </button>
           <button
             type="button"
-            onClick={() => setMode('import')}
+            onClick={() => { setMode('import'); setFormError(''); }}
             style={{ flex: 1, background: mode === 'import' ? '#ffffff' : 'transparent', color: mode === 'import' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
           >
             Update Existing Students (No New Credentials)
           </button>
         </div>
+
+        {formError && (
+          <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, fontWeight: 600, marginBottom: 10 }}>
+            {formError}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0, flex: 1 }}>
           {/* Subject Checkboxes */}
@@ -3831,6 +4093,18 @@ const ClassEnrolStudentModal: React.FC<{
                   })
                 )}
               </div>
+              <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 8 }}>
+                <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>
+                  Or Link by Existing Student Username (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={existingUsername}
+                  onChange={e => setExistingUsername(e.target.value)}
+                  placeholder="e.g. OO-STU-5307"
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '7px 10px', fontSize: 12.5, boxSizing: 'border-box' }}
+                />
+              </div>
             </div>
           )}
 
@@ -3838,7 +4112,7 @@ const ClassEnrolStudentModal: React.FC<{
             <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
             <button
               type="submit"
-              disabled={submitting || selectedSubjectIds.length === 0 || (mode === 'import' && selectedStudentIds.length === 0)}
+              disabled={submitting || selectedSubjectIds.length === 0 || (mode === 'import' && selectedStudentIds.length === 0 && !existingUsername.trim())}
               style={{
                 background: 'var(--brand-primary, #4f46e5)',
                 color: 'var(--brand-primary-contrast, #ffffff)',
@@ -3854,7 +4128,9 @@ const ClassEnrolStudentModal: React.FC<{
                 ? 'Saving…'
                 : mode === 'new'
                 ? 'Create Account & Issue Credentials'
-                : `Update Student Portal (${selectedStudentIds.length})`}
+                : selectedStudentIds.length > 0
+                ? `Update Student Portal (${selectedStudentIds.length})`
+                : 'Link Existing Student'}
             </button>
           </div>
         </form>

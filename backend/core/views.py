@@ -1242,6 +1242,13 @@ class ScopedViewSet(viewsets.ModelViewSet):
    elif model is Grade:
     from core.services.risk_alerts import check_and_notify_grade_risk
     check_and_notify_grade_risk(saved.student, saved, saved.assessment)
+   elif model is Assessment:
+    from core.services.risk_alerts import notify_class_students_of_test
+    notify_class_students_of_test(
+     saved.school_class,
+     title=f"Upcoming Assessment: {saved.title}",
+     body=f"{saved.school_class.name} ({saved.subject.name}) scheduled for {saved.date.isoformat()}",
+    )
   except Exception:
    pass
  @transaction.atomic

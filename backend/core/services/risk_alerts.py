@@ -243,3 +243,29 @@ def check_and_notify_grade_risk(student: Student, grade: Grade = None, assessmen
 
     dispatch_risk_notifications(student, title, body, sc)
     return True
+
+
+def notify_class_students_of_test(school_class: SchoolClass, title: str, body: str) -> int:
+    """Send in-app Notification to all currently enrolled active student accounts in a SchoolClass."""
+    if not school_class:
+        return 0
+    today = timezone.localdate()
+    user_ids = list(
+        Enrollment.objects.filter(
+            school_class=school_class,
+            student__user__isnull=False,
+            student__user__is_active=True,
+        )
+        .filter(models.Q(end_date__isnull=True) | models.Q(end_date__gte=today))
+        .values_list('student__user_id', flat=True)
+        .distinct()
+    )
+    if not user_ids:
+        return 0
+    clean_title = (title or 'Scheduled Assessment')[:180]
+    clean_body = (body or '')[:400]
+    Notification.objects.bulk_create([
+        Notification(user_id=uid, title=clean_title, body=clean_body)
+        for uid in user_ids
+    ])
+    return len(user_ids)
