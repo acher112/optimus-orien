@@ -32,6 +32,19 @@ export type User = {
 
 export const API_BASE_URL = '/api/v1/';
 
+export const PUBLIC_DOMAIN_ORIGIN = (
+  ((import.meta as any).env?.VITE_PUBLIC_DOMAIN_URL as string | undefined) || 'https://optimusorien.com'
+).replace(/\/+$/, '');
+
+export function getPortalLoginUrl(loginPath: string = '/login'): string {
+  const cleanPath = (loginPath || '/login').trim();
+  if (/^https?:\/\//i.test(cleanPath)) {
+    return cleanPath.replace(/https?:\/\/optimus-orien\.vercel\.app/gi, PUBLIC_DOMAIN_ORIGIN);
+  }
+  const normalizedPath = cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`;
+  return `${PUBLIC_DOMAIN_ORIGIN}${normalizedPath}`;
+}
+
 export type Dashboard = {
   counts: { students: number; schools: number; classes: number; open_cases: number; teachers: number };
   stats: { academic_average: number | null; attendance_rate: number | null; grade_records: number; attendance_records: number };

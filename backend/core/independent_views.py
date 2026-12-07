@@ -23,7 +23,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.pdfgen import canvas
 
 from core.models import (
-    User, Student, Notification, IndependentTeacherProfile, IndependentClassroom,
+    User, Student, Notification, IndependentTeacherProfile, IndependentClassGroup, IndependentClassroom,
     IndependentEnrollment, IndependentAttendance, IndependentAssessment,
     IndependentGrade, IndependentHomework, IndependentHomeworkSubmission,
     IndependentBehaviourRecord, IndependentDiscussionPost,
@@ -178,8 +178,8 @@ def _make_independent_credentials_receipt(teacher, classroom, student_user, temp
         'login_url': '/login',
         'issued_date': timezone.localdate().isoformat(),
         'issued_by': teacher_name,
-        'instructions': 'Sign in to Optimus Orien with your official username and password to access your classroom, learning materials, and homework.',
-        'warning': 'Keep this credentials slip safe and private. This is your official account password.',
+        'instructions': 'Sign in to Optimus Orien with your official username and password to access your classroom, learning materials, and homework. You can change it later in your profile.',
+        'warning': 'Keep credentials private. You can change it later in your profile.',
         'guardian_phone': guardian_phone,
     }
 
@@ -277,15 +277,584 @@ def independent_teacher_register(request):
 
 
 # ============================================================================
-# 2. TEACHER WORKSPACE & CLASSROOM MANAGEMENT
+# 2. TEACHER WORKSPACE: CLASS GROUPS & SUBJECT CLASSROOM MANAGEMENT
 # ============================================================================
+
+def _serialize_classroom_summary(c):
+    return {
+        'id': c.id,
+        'class_group_id': c.class_group_id,
+        'class_group_name': c.class_group.name if c.class_group else '',
+        'name': c.name,
+        'code': c.code,
+        'grade': c.grade,
+        'subject': c.subject,
+        'curriculum': c.curriculum,
+        'academic_year': c.academic_year,
+        'schedule': c.schedule,
+        'capacity': c.capacity,
+        'color': c.color,
+        'student_count': getattr(c, 'student_count', c.enrollments.filter(status='active').count()),
+        'assessment_count': getattr(c, 'assessment_count', 0),
+        'homework_count': getattr(c, 'homework_count', 0),
+        'created_at': c.created_at.isoformat(),
+    }
+
+
+def _check_teacher_student_cap_for(teacher, target_student_user_id=None):
+    teacher_profile = getattr(teacher, 'independent_teacher_profile', None)
+    if teacher_profile and teacher_profile.max_students:
+        active_teacher_qs = IndependentEnrollment.objects.filter(
+            classroom__teacher=teacher,
+            status='active'
+        )
+        if target_student_user_id and active_teacher_qs.filter(student_user_id=target_student_user_id).exists():
+            return
+        distinct_students = active_teacher_qs.values('student_user_id').distinct().count()
+        if distinct_students >= teacher_profile.max_students:
+            raise APIValidationError({
+                'capacity': f"Your current plan supports up to {teacher_profile.max_students} active students. Please upgrade or contact platform administration."
+            })
+
+
+def _activate_or_create_enrollment(classroom, student_user, s_name, g_name='', g_phone='', g_email='', m_fee=Decimal('0.00'), g_user=None):
+    existing_enr = classroom.enrollments.filter(student_user=student_user).first()
+    if existing_enr:
+        if existing_enr.status == 'active':
+            return existing_enr, False
+        existing_enr.status = 'active'
+        existing_enr.student_name = s_name or existing_enr.student_name
+        existing_enr.save()
+        return existing_enr, True
+
+    if not g_user and (g_phone or g_email):
+        g_user = User.objects.filter(
+            Q(email__iexact=g_email) | Q(username__iexact=f"parent_{g_phone}")
+        ).first()
+        if not g_user and g_name:
+            p_names = g_name.split(' ', 1)
+            p_first = p_names[0]
+            p_last = p_names[1] if len(p_names) > 1 else 'Parent'
+            p_uname = f"parent_{g_phone}" if g_phone else f"prnt_{get_random_string(6).lower()}"
+            p_pwd = generate_temporary_password(12)
+            g_user = User(
+                username=p_uname,
+                email=g_email,
+                first_name=p_first,
+                last_name=p_last,
+                role='parent',
+                is_independent=True,
+                is_active=True
+            )
+            g_user.set_password(p_pwd)
+            g_user.save()
+
+    adm_no = f"IND-{classroom.code}-{student_user.id}"
+    enr = IndependentEnrollment.objects.create(
+        classroom=classroom,
+        student_user=student_user,
+        student_name=s_name,
+        admission_number=adm_no,
+        guardian_name=g_name,
+        guardian_phone=g_phone,
+        guardian_email=g_email,
+        guardian_user=g_user,
+        monthly_fee=m_fee,
+        status='active'
+    )
+    return enr, True
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_class_groups_list_create(request):
+    """
+    GET: List all top-level Classes (with nested Subjects & unique student counts),
+         plus any legacy ungrouped subject classrooms.
+    POST: Create a new Class (e.g. 'Class 6') and optional initial subjects.
+    """
+    user = request.user
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can manage independent classes.")
+
+    if request.method == 'GET':
+        groups = list(IndependentClassGroup.objects.filter(teacher=user, archived=False).order_by('-created_at'))
+        classrooms = list(
+            IndependentClassroom.objects.filter(teacher=user, archived=False)
+            .select_related('class_group')
+            .annotate(
+                student_count=Count('enrollments', filter=Q(enrollments__status='active')),
+                assessment_count=Count('assessments', distinct=True),
+                homework_count=Count('homeworks', distinct=True),
+            )
+            .order_by('created_at')
+        )
+
+        # Map unique active students per class_group
+        active_enrs = IndependentEnrollment.objects.filter(
+            classroom__teacher=user,
+            classroom__archived=False,
+            status='active'
+        ).values('classroom__class_group_id', 'student_user_id')
+
+        unique_students_by_group = {}
+        for row in active_enrs:
+            gid = row['classroom__class_group_id']
+            if gid:
+                unique_students_by_group.setdefault(gid, set()).add(row['student_user_id'])
+
+        subjects_by_group = {}
+        ungrouped = []
+        for c in classrooms:
+            serialized = _serialize_classroom_summary(c)
+            if c.class_group_id:
+                subjects_by_group.setdefault(c.class_group_id, []).append(serialized)
+            else:
+                ungrouped.append(serialized)
+
+        groups_payload = []
+        for g in groups:
+            g_subjects = subjects_by_group.get(g.id, [])
+            groups_payload.append({
+                'id': g.id,
+                'name': g.name,
+                'grade': g.grade,
+                'curriculum': g.curriculum,
+                'academic_year': g.academic_year,
+                'color': g.color,
+                'subjects': g_subjects,
+                'subject_count': len(g_subjects),
+                'unique_student_count': len(unique_students_by_group.get(g.id, set())),
+                'created_at': g.created_at.isoformat(),
+            })
+
+        return Response({
+            'class_groups': groups_payload,
+            'ungrouped_classrooms': ungrouped,
+        })
+
+    # POST: Create Class (and optional initial subjects)
+    data = request.data
+    name = str(data.get('name', '')).strip()
+    if not name:
+        raise APIValidationError({'name': 'Class name is required (e.g. Class 6).'})
+
+    grade = str(data.get('grade', '')).strip() or name
+    curriculum = str(data.get('curriculum', '')).strip()
+    academic_year = str(data.get('academic_year', '2026-2027')).strip() or '2026-2027'
+    color = str(data.get('color', '#06b6d4')).strip() or '#06b6d4'
+    raw_subjects = data.get('subjects') or []
+
+    with transaction.atomic():
+        group = IndependentClassGroup.objects.create(
+            teacher=user,
+            name=name,
+            grade=grade,
+            curriculum=curriculum,
+            academic_year=academic_year,
+            color=color,
+        )
+
+        created_subjects = []
+        for item in raw_subjects:
+            if isinstance(item, str):
+                subj_name = item.strip()
+                sched = ''
+                cap = 35
+                col = color
+            elif isinstance(item, dict):
+                subj_name = str(item.get('subject', '')).strip()
+                sched = str(item.get('schedule', '')).strip()
+                cap = int(item.get('capacity', 35) or 35)
+                col = str(item.get('color', color)).strip() or color
+            else:
+                continue
+
+            if not subj_name:
+                continue
+
+            code = _generate_classroom_code(subj_name)
+            cls_obj = IndependentClassroom.objects.create(
+                teacher=user,
+                class_group=group,
+                name=f"{group.name} - {subj_name}",
+                code=code,
+                grade=grade,
+                subject=subj_name,
+                curriculum=curriculum,
+                academic_year=academic_year,
+                schedule=sched,
+                capacity=cap,
+                color=col,
+            )
+            created_subjects.append(_serialize_classroom_summary(cls_obj))
+
+    return Response({
+        'id': group.id,
+        'name': group.name,
+        'grade': group.grade,
+        'curriculum': group.curriculum,
+        'academic_year': group.academic_year,
+        'color': group.color,
+        'subjects': created_subjects,
+        'subject_count': len(created_subjects),
+        'unique_student_count': 0,
+        'created_at': group.created_at.isoformat(),
+    }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET', 'PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def independent_class_group_detail(request, group_id):
+    """
+    GET: Full overview of a Class Group: its Subjects and all Students with their Subject enrollments.
+    PATCH: Edit Class Group metadata.
+    DELETE: Archive Class Group and its subjects.
+    """
+    user = request.user
+    group = IndependentClassGroup.objects.filter(pk=group_id, archived=False).first()
+    if not group:
+        raise Http404("Class not found.")
+    if group.teacher_id != user.id and not user.is_superuser:
+        raise PermissionDenied("Only the class teacher can manage this class.")
+
+    if request.method == 'GET':
+        subjects = list(
+            IndependentClassroom.objects.filter(class_group=group, archived=False)
+            .select_related('class_group')
+            .annotate(
+                student_count=Count('enrollments', filter=Q(enrollments__status='active')),
+                assessment_count=Count('assessments', distinct=True),
+                homework_count=Count('homeworks', distinct=True),
+            )
+            .order_by('created_at')
+        )
+        subject_ids = [s.id for s in subjects]
+
+        # Build roster of students enrolled in this class + all teacher students for quick assignment
+        all_teacher_enrs = (
+            IndependentEnrollment.objects.filter(classroom__teacher=group.teacher, classroom__archived=False)
+            .select_related('student_user', 'classroom')
+            .order_by('student_name', '-enrolled_at')
+        )
+
+        teacher_students_map = {}
+        for e in all_teacher_enrs:
+            su = e.student_user
+            if not su:
+                continue
+            entry = teacher_students_map.get(su.id)
+            if not entry:
+                entry = {
+                    'student_user_id': su.id,
+                    'student_name': e.student_name or su.get_full_name() or su.username,
+                    'username': su.username,
+                    'avatar_image': getattr(su, 'avatar_image', '') or '',
+                    'avatar_color': getattr(su, 'avatar_color', '#06b6d4') or '#06b6d4',
+                    'guardian_name': e.guardian_name or '',
+                    'guardian_phone': e.guardian_phone or '',
+                    'guardian_email': e.guardian_email or '',
+                    'enrolled_classroom_ids': [],
+                    'other_subjects': [],
+                    'in_this_class': False,
+                }
+                teacher_students_map[su.id] = entry
+
+            if e.status == 'active':
+                if e.classroom_id in subject_ids:
+                    entry['in_this_class'] = True
+                    if e.classroom_id not in entry['enrolled_classroom_ids']:
+                        entry['enrolled_classroom_ids'].append(e.classroom_id)
+                elif e.classroom:
+                    label = f"{e.classroom.name} ({e.classroom.subject})"
+                    if label not in entry['other_subjects']:
+                        entry['other_subjects'].append(label)
+
+        class_students = [st for st in teacher_students_map.values() if st['in_this_class']]
+        all_teacher_students = list(teacher_students_map.values())
+
+        return Response({
+            'id': group.id,
+            'name': group.name,
+            'grade': group.grade,
+            'curriculum': group.curriculum,
+            'academic_year': group.academic_year,
+            'color': group.color,
+            'subjects': [_serialize_classroom_summary(s) for s in subjects],
+            'students': class_students,
+            'all_teacher_students': all_teacher_students,
+        })
+
+    if request.method == 'PATCH':
+        data = request.data
+        for field in ('name', 'grade', 'curriculum', 'academic_year', 'color'):
+            if field in data:
+                setattr(group, field, str(data[field]).strip())
+        group.save()
+        return Response({'ok': True, 'id': group.id, 'name': group.name})
+
+    if request.method == 'DELETE':
+        with transaction.atomic():
+            group.archived = True
+            group.save(update_fields=['archived'])
+            group.subjects.update(archived=True)
+        return Response({'ok': True, 'archived': True})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def independent_class_group_add_subject(request, group_id):
+    """
+    Adds one or multiple subjects inside an existing Class Group.
+    Each subject is backed by an IndependentClassroom so attendance, marks,
+    homework, analytics, and the student portal all operate per subject.
+    """
+    user = request.user
+    group = IndependentClassGroup.objects.filter(pk=group_id, archived=False).first()
+    if not group:
+        raise Http404("Class not found.")
+    if group.teacher_id != user.id and not user.is_superuser:
+        raise PermissionDenied("Only the class teacher can add subjects.")
+
+    data = request.data
+    subjects_input = data.get('subjects')
+    if not subjects_input:
+        single_subj = str(data.get('subject', '')).strip()
+        if not single_subj:
+            raise APIValidationError({'subject': 'Subject name is required.'})
+        subjects_input = [{
+            'subject': single_subj,
+            'name': str(data.get('name', '')).strip(),
+            'schedule': str(data.get('schedule', '')).strip(),
+            'capacity': int(data.get('capacity', 35) or 35),
+            'color': str(data.get('color', group.color)).strip() or group.color,
+        }]
+
+    created = []
+    with transaction.atomic():
+        for item in subjects_input:
+            if isinstance(item, str):
+                subj_name = item.strip()
+                custom_name = ''
+                schedule = ''
+                capacity = 35
+                color = group.color
+            elif isinstance(item, dict):
+                subj_name = str(item.get('subject', '')).strip()
+                custom_name = str(item.get('name', '')).strip()
+                schedule = str(item.get('schedule', '')).strip()
+                capacity = int(item.get('capacity', 35) or 35)
+                color = str(item.get('color', group.color)).strip() or group.color
+            else:
+                continue
+
+            if not subj_name:
+                continue
+
+            code = _generate_classroom_code(subj_name)
+            cls_obj = IndependentClassroom.objects.create(
+                teacher=user,
+                class_group=group,
+                name=custom_name or f"{group.name} - {subj_name}",
+                code=code,
+                grade=group.grade or group.name,
+                subject=subj_name,
+                curriculum=group.curriculum,
+                academic_year=group.academic_year,
+                schedule=schedule,
+                capacity=capacity,
+                color=color,
+            )
+            created.append(_serialize_classroom_summary(cls_obj))
+
+    if not created:
+        raise APIValidationError({'subject': 'Please provide at least one valid subject name.'})
+
+    return Response({
+        'ok': True,
+        'subjects': created,
+        'subject': created[0],
+    }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def independent_class_group_enroll_student(request, group_id):
+    """
+    Enrols a new student (creates ONE account + ONE credentials receipt) OR
+    updates existing student(s)' subject enrollments inside this Class Group
+    WITHOUT generating new credentials.
+    """
+    user = request.user
+    group = IndependentClassGroup.objects.filter(pk=group_id, archived=False).first()
+    if not group:
+        raise Http404("Class not found.")
+    if group.teacher_id != user.id and not user.is_superuser:
+        raise PermissionDenied("Only the class teacher can enroll students.")
+
+    data = request.data
+    raw_classroom_ids = data.get('classroom_ids') or []
+    try:
+        classroom_ids = [int(cid) for cid in raw_classroom_ids]
+    except (TypeError, ValueError):
+        raise APIValidationError({'classroom_ids': 'Invalid subject classroom IDs.'})
+
+    if not classroom_ids:
+        raise APIValidationError({'classroom_ids': 'Please select at least one subject for enrollment.'})
+
+    target_classrooms = list(
+        IndependentClassroom.objects.filter(id__in=classroom_ids, class_group=group, archived=False)
+    )
+    if len(target_classrooms) != len(set(classroom_ids)):
+        raise APIValidationError({'classroom_ids': 'One or more selected subjects do not belong to this class.'})
+
+    # Optional single-subject toggle removal for existing student matrix
+    action = str(data.get('action', 'add')).strip().lower()
+    raw_sids = data.get('student_user_ids')
+    if raw_sids is None and data.get('student_user_id') is not None:
+        raw_sids = [data.get('student_user_id')]
+
+    if action == 'remove' and raw_sids:
+        try:
+            sids = [int(x) for x in raw_sids]
+        except (TypeError, ValueError):
+            raise APIValidationError({'student_user_ids': 'Invalid student IDs.'})
+        IndependentEnrollment.objects.filter(
+            classroom_id__in=classroom_ids,
+            student_user_id__in=sids,
+            status='active'
+        ).update(status='dropped')
+        return Response({
+            'ok': True,
+            'is_new_account': False,
+            'credentials_issued': False,
+            'updated_student_portal': True,
+            'action': 'removed',
+        })
+
+    # Case A: Enrolling existing student(s) into new subject(s) -> NEVER issue new credentials!
+    if isinstance(raw_sids, list) and len(raw_sids) > 0:
+        try:
+            student_ids = [int(x) for x in raw_sids]
+        except (TypeError, ValueError):
+            raise APIValidationError({'student_user_ids': 'Invalid student IDs.'})
+
+        enrolled_count = 0
+        with transaction.atomic():
+            for sid in student_ids:
+                prior_enr = (
+                    IndependentEnrollment.objects.filter(
+                        classroom__teacher=group.teacher,
+                        student_user_id=sid
+                    )
+                    .select_related('student_user', 'guardian_user')
+                    .order_by('-enrolled_at')
+                    .first()
+                )
+                if not prior_enr and not user.is_superuser:
+                    raise APIValidationError({'student_user_ids': f"Student #{sid} does not belong to your existing classrooms."})
+                student_user = prior_enr.student_user if prior_enr else User.objects.filter(pk=sid, role='student').first()
+                if not student_user:
+                    raise APIValidationError({'student_user_ids': f"Student #{sid} not found."})
+
+                _check_teacher_student_cap_for(group.teacher, student_user.id)
+
+                s_name = (prior_enr.student_name if prior_enr else '') or student_user.get_full_name() or student_user.username
+                g_name = prior_enr.guardian_name if prior_enr else ''
+                g_phone = prior_enr.guardian_phone if prior_enr else ''
+                g_email = prior_enr.guardian_email if prior_enr else ''
+                g_user = prior_enr.guardian_user if prior_enr else None
+                m_fee = prior_enr.monthly_fee if prior_enr else Decimal('0.00')
+
+                for cls_obj in target_classrooms:
+                    if cls_obj.enrollments.filter(status='active').count() >= cls_obj.capacity:
+                        raise APIValidationError({'capacity': f"{cls_obj.subject} has reached capacity ({cls_obj.capacity})."})
+                    _, was_added = _activate_or_create_enrollment(
+                        cls_obj, student_user, s_name, g_name, g_phone, g_email, m_fee, g_user
+                    )
+                    if was_added:
+                        enrolled_count += 1
+
+        return Response({
+            'ok': True,
+            'is_new_account': False,
+            'credentials_issued': False,
+            'updated_student_portal': True,
+            'enrolled_count': enrolled_count,
+            'receipt': None,
+        }, status=status.HTTP_201_CREATED)
+
+    # Case B: Creating a brand-new student account and enrolling them in 1..N subjects at once
+    student_name = str(data.get('student_name', '')).strip()
+    if not student_name:
+        raise APIValidationError({'student_name': 'Student name is required.'})
+
+    guardian_name = str(data.get('guardian_name', '')).strip()
+    guardian_phone = str(data.get('guardian_phone', '')).strip()
+    guardian_email = str(data.get('guardian_email', '')).strip().lower()
+    monthly_fee = Decimal(str(data.get('monthly_fee', '0.00')).strip() or '0.00')
+
+    with transaction.atomic():
+        _check_teacher_student_cap_for(group.teacher, None)
+        for cls_obj in target_classrooms:
+            if cls_obj.enrollments.filter(status='active').count() >= cls_obj.capacity:
+                raise APIValidationError({'capacity': f"{cls_obj.subject} has reached capacity ({cls_obj.capacity})."})
+
+        name_parts = student_name.split(' ', 1)
+        first_name = name_parts[0]
+        last_name = name_parts[1] if len(name_parts) > 1 else 'Student'
+        temp_admission = get_random_string(4, allowed_chars='0123456789')
+        username = generate_student_username(None, temp_admission)
+        temporary_password = generate_temporary_password(12)
+
+        student_user = User(
+            username=username,
+            first_name=first_name,
+            last_name=last_name,
+            role='student',
+            is_independent=True,
+            is_active=True
+        )
+        student_user.set_password(temporary_password)
+        student_user.save()
+
+        first_enrollment = None
+        for cls_obj in target_classrooms:
+            enr, _ = _activate_or_create_enrollment(
+                cls_obj, student_user, student_name, guardian_name, guardian_phone, guardian_email, monthly_fee
+            )
+            if first_enrollment is None:
+                first_enrollment = enr
+
+        receipt = _make_independent_credentials_receipt(
+            teacher=user,
+            classroom=target_classrooms[0],
+            student_user=student_user,
+            temporary_password=temporary_password,
+            guardian_phone=guardian_phone
+        )
+        receipt['class_name'] = f"{group.name} ({', '.join(c.subject for c in target_classrooms)})"
+        receipt['enrollment_id'] = first_enrollment.id
+        receipt['pdf_url'] = f"/api/v1/independent/enrollments/{first_enrollment.id}/credentials-pdf/"
+
+    return Response({
+        'ok': True,
+        'is_new_account': True,
+        'credentials_issued': True,
+        'student_user_id': student_user.id,
+        'student_name': student_name,
+        'username': student_user.username,
+        'enrolled_classroom_ids': [c.id for c in target_classrooms],
+        'receipt': receipt,
+    }, status=status.HTTP_201_CREATED)
+
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def independent_classrooms_list_create(request):
     """
     GET: List all independent classrooms belonging to current teacher.
-    POST: Create a new independent classroom.
+    POST: Create a new independent classroom (optionally linked to a class_group_id).
     """
     user = request.user
     if user.role != 'teacher' and not user.is_superuser:
@@ -295,31 +864,13 @@ def independent_classrooms_list_create(request):
         classrooms = IndependentClassroom.objects.filter(
             teacher=user,
             archived=False
-        ).annotate(
+        ).select_related('class_group').annotate(
             student_count=Count('enrollments', filter=Q(enrollments__status='active')),
             assessment_count=Count('assessments', distinct=True),
             homework_count=Count('homeworks', distinct=True)
         ).order_by('-created_at')
 
-        res = []
-        for c in classrooms:
-            res.append({
-                'id': c.id,
-                'name': c.name,
-                'code': c.code,
-                'grade': c.grade,
-                'subject': c.subject,
-                'curriculum': c.curriculum,
-                'academic_year': c.academic_year,
-                'schedule': c.schedule,
-                'capacity': c.capacity,
-                'color': c.color,
-                'student_count': c.student_count,
-                'assessment_count': c.assessment_count,
-                'homework_count': c.homework_count,
-                'created_at': c.created_at.isoformat(),
-            })
-        return Response(res)
+        return Response([_serialize_classroom_summary(c) for c in classrooms])
 
     # POST
     data = request.data
@@ -328,9 +879,17 @@ def independent_classrooms_list_create(request):
     if not name or not subject:
         raise APIValidationError({'name': 'Classroom name and subject are required.'})
 
+    class_group = None
+    cg_id = data.get('class_group_id')
+    if cg_id:
+        class_group = IndependentClassGroup.objects.filter(pk=cg_id, teacher=user, archived=False).first()
+        if not class_group:
+            raise APIValidationError({'class_group_id': 'Selected class group not found.'})
+
     code = _generate_classroom_code(subject)
     classroom = IndependentClassroom.objects.create(
         teacher=user,
+        class_group=class_group,
         name=name,
         code=code,
         grade=str(data.get('grade', '')).strip(),
@@ -342,20 +901,7 @@ def independent_classrooms_list_create(request):
         color=str(data.get('color', '#4f46e5')).strip() or '#4f46e5'
     )
 
-    return Response({
-        'id': classroom.id,
-        'name': classroom.name,
-        'code': classroom.code,
-        'grade': classroom.grade,
-        'subject': classroom.subject,
-        'curriculum': classroom.curriculum,
-        'academic_year': classroom.academic_year,
-        'schedule': classroom.schedule,
-        'capacity': classroom.capacity,
-        'color': classroom.color,
-        'student_count': 0,
-        'created_at': classroom.created_at.isoformat(),
-    }, status=status.HTTP_201_CREATED)
+    return Response(_serialize_classroom_summary(classroom), status=status.HTTP_201_CREATED)
 
 
 @api_view(['GET', 'PATCH', 'DELETE'])
@@ -489,6 +1035,8 @@ def independent_classroom_students(request, classroom_id):
                 'student_user_id': e.student_user.id,
                 'name': e.student_name,
                 'username': e.student_user.username,
+                'avatar_image': getattr(e.student_user, 'avatar_image', '') or '',
+                'avatar_color': getattr(e.student_user, 'avatar_color', '#06b6d4') or '#06b6d4',
                 'admission_number': e.admission_number or f"IND-{e.student_user.id}",
                 'guardian_name': e.guardian_name,
                 'guardian_phone': e.guardian_phone,
@@ -501,17 +1049,169 @@ def independent_classroom_students(request, classroom_id):
             })
         return Response(res)
 
-    # POST: Enrol Student
+    # POST: Enrol Student (supports batch import of existing students, linking by username, or creating new)
     data = request.data
-    student_name = str(data.get('student_name', '')).strip()
-    if not student_name:
-        raise APIValidationError({'student_name': 'Student name is required.'})
+    raw_ids = data.get('student_user_ids')
+    if raw_ids is None and data.get('student_user_id') is not None:
+        raw_ids = [data.get('student_user_id')]
 
+    teacher_profile = getattr(classroom.teacher, 'independent_teacher_profile', None)
+
+    def _check_teacher_student_cap(target_student_user_id=None):
+        if teacher_profile and teacher_profile.max_students:
+            active_teacher_qs = IndependentEnrollment.objects.filter(
+                classroom__teacher=classroom.teacher,
+                status='active'
+            )
+            if target_student_user_id and active_teacher_qs.filter(student_user_id=target_student_user_id).exists():
+                return
+            distinct_students = active_teacher_qs.values('student_user_id').distinct().count()
+            if distinct_students >= teacher_profile.max_students:
+                raise APIValidationError({
+                    'capacity': f"Your current plan supports up to {teacher_profile.max_students} active students. Please upgrade or contact platform administration."
+                })
+
+    def _activate_or_create_enrollment(student_user, s_name, g_name='', g_phone='', g_email='', m_fee=Decimal('0.00'), g_user=None):
+        existing_enr = classroom.enrollments.filter(student_user=student_user).first()
+        if existing_enr:
+            if existing_enr.status == 'active':
+                return existing_enr, False
+            existing_enr.status = 'active'
+            existing_enr.student_name = s_name or existing_enr.student_name
+            existing_enr.save()
+            return existing_enr, True
+
+        if not g_user and (g_phone or g_email):
+            g_user = User.objects.filter(
+                Q(email__iexact=g_email) | Q(username__iexact=f"parent_{g_phone}")
+            ).first()
+            if not g_user and g_name:
+                p_names = g_name.split(' ', 1)
+                p_first = p_names[0]
+                p_last = p_names[1] if len(p_names) > 1 else 'Parent'
+                p_uname = f"parent_{g_phone}" if g_phone else f"prnt_{get_random_string(6).lower()}"
+                p_pwd = generate_temporary_password(12)
+                g_user = User(
+                    username=p_uname,
+                    email=g_email,
+                    first_name=p_first,
+                    last_name=p_last,
+                    role='parent',
+                    is_independent=True,
+                    is_active=True
+                )
+                g_user.set_password(p_pwd)
+                g_user.save()
+
+        adm_no = f"IND-{classroom.code}-{student_user.id}"
+        enr = IndependentEnrollment.objects.create(
+            classroom=classroom,
+            student_user=student_user,
+            student_name=s_name,
+            admission_number=adm_no,
+            guardian_name=g_name,
+            guardian_phone=g_phone,
+            guardian_email=g_email,
+            guardian_user=g_user,
+            monthly_fee=m_fee,
+            status='active'
+        )
+        return enr, True
+
+    # Batch / click-to-import existing students taught by this teacher
+    if isinstance(raw_ids, list) and len(raw_ids) > 0:
+        try:
+            student_ids = [int(x) for x in raw_ids]
+        except (TypeError, ValueError):
+            raise APIValidationError({'student_user_ids': 'Invalid student IDs.'})
+
+        receipts = []
+        enrolled_items = []
+        with transaction.atomic():
+            current_count = classroom.enrollments.filter(status='active').count()
+            for sid in student_ids:
+                if current_count >= classroom.capacity:
+                    raise APIValidationError({'capacity': f"Classroom capacity limit of {classroom.capacity} reached."})
+
+                prior_enr = (
+                    IndependentEnrollment.objects.filter(
+                        classroom__teacher=classroom.teacher,
+                        student_user_id=sid
+                    )
+                    .select_related('student_user', 'guardian_user')
+                    .order_by('-enrolled_at')
+                    .first()
+                )
+                if not prior_enr and not user.is_superuser:
+                    raise APIValidationError({'student_user_ids': f"Student #{sid} does not belong to your existing classrooms."})
+
+                student_user = prior_enr.student_user if prior_enr else User.objects.filter(pk=sid, role='student').first()
+                if not student_user:
+                    raise APIValidationError({'student_user_ids': f"Student #{sid} not found."})
+
+                _check_teacher_student_cap(student_user.id)
+
+                s_name = (prior_enr.student_name if prior_enr else '') or student_user.get_full_name() or student_user.username
+                g_name = prior_enr.guardian_name if prior_enr else ''
+                g_phone = prior_enr.guardian_phone if prior_enr else ''
+                g_email = prior_enr.guardian_email if prior_enr else ''
+                g_user = prior_enr.guardian_user if prior_enr else None
+                m_fee = prior_enr.monthly_fee if prior_enr else Decimal('0.00')
+
+                enrollment, was_added = _activate_or_create_enrollment(
+                    student_user, s_name, g_name, g_phone, g_email, m_fee, g_user
+                )
+                if not was_added:
+                    continue
+
+                current_count += 1
+                temp_pwd = student_user.raw_password or "(Existing account password preserved)"
+                receipt = _make_independent_credentials_receipt(
+                    teacher=user,
+                    classroom=classroom,
+                    student_user=student_user,
+                    temporary_password=temp_pwd,
+                    guardian_phone=g_phone
+                )
+                receipt['enrollment_id'] = enrollment.id
+                receipt['pdf_url'] = f"/api/v1/independent/enrollments/{enrollment.id}/credentials-pdf/"
+                receipts.append(receipt)
+                enrolled_items.append({
+                    'enrollment_id': enrollment.id,
+                    'student_user_id': student_user.id,
+                    'student_name': s_name,
+                    'username': student_user.username,
+                    'admission_number': enrollment.admission_number,
+                })
+
+        if not enrolled_items:
+            raise APIValidationError({'student': 'Selected student(s) are already actively enrolled in this classroom.'})
+
+        return Response({
+            'ok': True,
+            'is_new_account': False,
+            'credentials_issued': False,
+            'updated_student_portal': True,
+            'enrolled_count': len(enrolled_items),
+            'enrolled_students': enrolled_items,
+            'receipts': [],
+            'receipt': None,
+            'enrollment_id': enrolled_items[0]['enrollment_id'],
+            'student_user_id': enrolled_items[0]['student_user_id'],
+            'student_name': enrolled_items[0]['student_name'],
+            'username': enrolled_items[0]['username'],
+            'admission_number': enrolled_items[0]['admission_number'],
+        }, status=status.HTTP_201_CREATED)
+
+    student_name = str(data.get('student_name', '')).strip()
     guardian_name = str(data.get('guardian_name', '')).strip()
     guardian_phone = str(data.get('guardian_phone', '')).strip()
     guardian_email = str(data.get('guardian_email', '')).strip().lower()
     monthly_fee = Decimal(str(data.get('monthly_fee', '0.00')).strip() or '0.00')
     existing_username = str(data.get('existing_username', '')).strip()
+
+    if not existing_username and not student_name:
+        raise APIValidationError({'student_name': 'Student name is required.'})
 
     with transaction.atomic():
         student_user = None
@@ -521,24 +1221,18 @@ def independent_classroom_students(request, classroom_id):
         current_count = classroom.enrollments.filter(status='active').count()
         if current_count >= classroom.capacity:
             raise APIValidationError({'capacity': f"Classroom capacity limit of {classroom.capacity} reached."})
-        teacher_profile = getattr(classroom.teacher, 'independent_teacher_profile', None)
-        if teacher_profile and teacher_profile.max_students:
-            total_teacher_students = IndependentEnrollment.objects.filter(
-                classroom__teacher=classroom.teacher,
-                status='active'
-            ).count()
-            if total_teacher_students >= teacher_profile.max_students:
-                raise APIValidationError({
-                    'capacity': f"Your current plan supports up to {teacher_profile.max_students} active students. Please upgrade or contact platform administration."
-                })
 
         # Scenario A: Linking an existing Optimus Orien user/student
         if existing_username:
             student_user = User.objects.filter(username__iexact=existing_username).first()
             if not student_user:
                 raise APIValidationError({'existing_username': f"No student user found with username '{existing_username}'."})
+            _check_teacher_student_cap(student_user.id)
+            if not student_name:
+                student_name = student_user.get_full_name() or student_user.username
             temporary_password = student_user.raw_password or "(Existing account password preserved)"
         else:
+            _check_teacher_student_cap(None)
             # Scenario B: Create a new Student account using Optimus Orien's existing credential generation
             name_parts = student_name.split(' ', 1)
             first_name = name_parts[0]
@@ -561,53 +1255,27 @@ def independent_classroom_students(request, classroom_id):
             student_user.save()
 
         # Check if already enrolled in this classroom
-        existing_enr = classroom.enrollments.filter(student_user=student_user).first()
-        if existing_enr:
-            if existing_enr.status == 'active':
-                raise APIValidationError({'student': 'Student is already actively enrolled in this classroom.'})
-            existing_enr.status = 'active'
-            existing_enr.save()
-            enrollment = existing_enr
-        else:
-            # Check or create parent guardian account if info provided
-            guardian_user = None
-            if guardian_phone or guardian_email:
-                guardian_user = User.objects.filter(
-                    Q(email__iexact=guardian_email) | Q(username__iexact=f"parent_{guardian_phone}")
-                ).first()
-                if not guardian_user and guardian_name:
-                    p_names = guardian_name.split(' ', 1)
-                    p_first = p_names[0]
-                    p_last = p_names[1] if len(p_names) > 1 else 'Parent'
-                    p_uname = f"parent_{guardian_phone}" if guardian_phone else f"prnt_{get_random_string(6).lower()}"
-                    p_pwd = generate_temporary_password(12)
-                    guardian_user = User(
-                        username=p_uname,
-                        email=guardian_email,
-                        first_name=p_first,
-                        last_name=p_last,
-                        role='parent',
-                        is_independent=True,
-                        is_active=True
-                    )
-                    guardian_user.set_password(p_pwd)
-                    guardian_user.save()
+        enrollment, was_added = _activate_or_create_enrollment(
+            student_user, student_name, guardian_name, guardian_phone, guardian_email, monthly_fee
+        )
+        if not was_added:
+            raise APIValidationError({'student': 'Student is already actively enrolled in this classroom.'})
 
-            adm_no = f"IND-{classroom.code}-{student_user.id}"
-            enrollment = IndependentEnrollment.objects.create(
-                classroom=classroom,
-                student_user=student_user,
-                student_name=student_name,
-                admission_number=adm_no,
-                guardian_name=guardian_name,
-                guardian_phone=guardian_phone,
-                guardian_email=guardian_email,
-                guardian_user=guardian_user,
-                monthly_fee=monthly_fee,
-                status='active'
-            )
+        if existing_username:
+            return Response({
+                'ok': True,
+                'is_new_account': False,
+                'credentials_issued': False,
+                'updated_student_portal': True,
+                'enrollment_id': enrollment.id,
+                'student_user_id': student_user.id,
+                'student_name': student_name,
+                'username': student_user.username,
+                'admission_number': enrollment.admission_number,
+                'receipt': None,
+            }, status=status.HTTP_201_CREATED)
 
-        # Generate credentials receipt
+        # Generate credentials receipt ONLY for newly created student accounts
         receipt = _make_independent_credentials_receipt(
             teacher=user,
             classroom=classroom,
@@ -620,6 +1288,8 @@ def independent_classroom_students(request, classroom_id):
 
     return Response({
         'ok': True,
+        'is_new_account': True,
+        'credentials_issued': True,
         'enrollment_id': enrollment.id,
         'student_user_id': student_user.id,
         'student_name': student_name,
@@ -627,6 +1297,71 @@ def independent_classroom_students(request, classroom_id):
         'admission_number': enrollment.admission_number,
         'receipt': receipt
     }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def independent_importable_students(request, classroom_id):
+    """
+    Lists existing students taught by the classroom's teacher across all their classrooms
+    so the teacher can visually click to import/enrol them into another subject classroom.
+    """
+    user = request.user
+    classroom = IndependentClassroom.objects.filter(pk=classroom_id).first()
+    if not classroom:
+        raise Http404("Classroom not found.")
+
+    if classroom.teacher_id != user.id and not user.is_superuser:
+        raise PermissionDenied("Only the classroom teacher can view importable students.")
+
+    all_enrollments = (
+        IndependentEnrollment.objects.filter(classroom__teacher=classroom.teacher)
+        .select_related('student_user', 'classroom')
+        .order_by('student_name', '-enrolled_at')
+    )
+
+    students_map = {}
+    for e in all_enrollments:
+        su = e.student_user
+        if not su:
+            continue
+        entry = students_map.get(su.id)
+        if not entry:
+            entry = {
+                'student_user_id': su.id,
+                'student_name': e.student_name or su.get_full_name() or su.username,
+                'username': su.username,
+                'avatar_image': getattr(su, 'avatar_image', '') or '',
+                'avatar_color': getattr(su, 'avatar_color', '#06b6d4') or '#06b6d4',
+                'guardian_name': e.guardian_name or '',
+                'guardian_phone': e.guardian_phone or '',
+                'guardian_email': e.guardian_email or '',
+                'monthly_fee': str(e.monthly_fee),
+                'enrolled_classrooms': [],
+                'already_in_classroom': False,
+            }
+            students_map[su.id] = entry
+        else:
+            if not entry['guardian_name'] and e.guardian_name:
+                entry['guardian_name'] = e.guardian_name
+            if not entry['guardian_phone'] and e.guardian_phone:
+                entry['guardian_phone'] = e.guardian_phone
+            if not entry['guardian_email'] and e.guardian_email:
+                entry['guardian_email'] = e.guardian_email
+
+        if e.status == 'active':
+            if e.classroom_id == classroom.id:
+                entry['already_in_classroom'] = True
+            if e.classroom and not any(c['id'] == e.classroom_id for c in entry['enrolled_classrooms']):
+                entry['enrolled_classrooms'].append({
+                    'id': e.classroom_id,
+                    'name': e.classroom.name,
+                    'subject': e.classroom.subject,
+                    'grade': e.classroom.grade,
+                    'code': e.classroom.code,
+                })
+
+    return Response({'students': list(students_map.values())})
 
 
 @api_view(['GET'])
@@ -834,7 +1569,7 @@ def independent_credentials_pdf(request, enrollment_id):
         [Paragraph("LOGIN PORTAL URL", cred_label_style), Paragraph("SECURITY NOTICE", cred_label_style)],
         [
             Paragraph("https://optimusorien.com/login", value_style),
-            Paragraph("Keep credentials private. Change upon request.", value_style)
+            Paragraph("Keep credentials private. You can change it later in your profile.", value_style)
         ]
     ]
     cred_table = Table(cred_data, colWidths=[260, 260])
@@ -2440,7 +3175,7 @@ def independent_student_dashboard(request):
     enrollments = IndependentEnrollment.objects.filter(
         student_user=user,
         status='active'
-    ).select_related('classroom', 'classroom__teacher')
+    ).select_related('classroom', 'classroom__teacher', 'classroom__class_group')
 
     classroom_ids = [e.classroom_id for e in enrollments]
 
@@ -2450,6 +3185,8 @@ def independent_student_dashboard(request):
         c = e.classroom
         classrooms_data.append({
             'id': c.id,
+            'class_group_id': c.class_group_id,
+            'class_group_name': c.class_group.name if c.class_group else '',
             'name': c.name,
             'code': c.code,
             'grade': c.grade,

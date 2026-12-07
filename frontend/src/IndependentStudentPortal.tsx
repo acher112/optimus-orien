@@ -142,49 +142,6 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingBottom: 40 }}>
-      {/* Clean Visual Tab Switcher Strip */}
-      <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #e2e8f0', paddingBottom: 2, overflowX: 'auto' }}>
-        {[
-          { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-          { id: 'routine', label: 'Study Routine & Timer', icon: Timer },
-          { id: 'schedule', label: 'Schedule & Calendar', icon: Calendar },
-          { id: 'grades', label: 'Grades & Board', icon: Kanban },
-          { id: 'classes', label: 'Classes & Groups', icon: BookOpen },
-          { id: 'announcements', label: `Noticeboard (${dashboard?.announcements?.filter((a: any) => !a.viewed).length || 0})`, icon: Megaphone },
-          { id: 'resources', label: 'Resources', icon: FolderOpen },
-          { id: 'doubts', label: 'Doubt Board', icon: HelpCircle },
-          { id: 'stickers', label: 'Stickers', icon: Star },
-        ].map(t => {
-          const Icon = t.icon;
-          const active = activeTab === t.id;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setActiveTab(t.id as StudentTab)}
-              style={{
-                background: active ? '#ffffff' : 'transparent',
-                color: active ? '#4f46e5' : '#64748b',
-                border: '1px solid',
-                borderColor: active ? '#e2e8f0' : 'transparent',
-                borderBottomColor: active ? '#ffffff' : 'transparent',
-                borderRadius: '8px 8px 0 0',
-                padding: '9px 14px',
-                fontSize: 13,
-                fontWeight: active ? 800 : 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                marginBottom: -1,
-                whiteSpace: 'nowrap'
-              }}
-            >
-              <Icon size={15} /> {t.label}
-            </button>
-          );
-        })}
-      </div>
-
       {/* Scheduled Parent-Teacher Meetings Alert Banner */}
       {Array.isArray(dashboard?.parent_meetings) && dashboard.parent_meetings.length > 0 && (
         <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>

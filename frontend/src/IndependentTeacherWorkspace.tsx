@@ -5,9 +5,10 @@ import {
   Phone, Send, RefreshCw, X, Check, Copy, AlertCircle, FileText,
   SlidersHorizontal, ChevronRight, UserCheck, ShieldAlert, ArrowLeft,
   Wifi, WifiOff, Star, HelpCircle, Palette, ClipboardList, FolderOpen, Megaphone, Grid, FolderKanban,
-  Trash2, Globe, ExternalLink
+  Trash2, Globe, ExternalLink, Search
 } from 'lucide-react';
-import { request, type User } from './api';
+import { request, getPortalLoginUrl, type User } from './api';
+import { getEffectiveAvatar } from './avatarPresets';
 import GradingScalePage from './GradingScalePage';
 import {
   HomeworkSubmissionsModal,
@@ -40,9 +41,12 @@ interface Props {
 export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onNavigate }) => {
   // Main view state
   const [view, setView] = useState<
-    'classrooms' | 'classroom_detail' | 'homework_hub' | 'test_scheduler' |
+    'classrooms' | 'class_detail' | 'classroom_detail' | 'homework_hub' | 'test_scheduler' |
     'meetings' | 'resources' | 'announcements' | 'tutor_profile' | 'billing' | 'exam_criteria'
   >('classrooms');
+  const [classGroups, setClassGroups] = useState<any[]>([]);
+  const [selectedClassGroup, setSelectedClassGroup] = useState<any>(null);
+  const [classGroupDetail, setClassGroupDetail] = useState<any>(null);
   const [classrooms, setClassrooms] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedClassroom, setSelectedClassroom] = useState<any>(null);
@@ -55,6 +59,9 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
 
   // Modals
   const [showCreateClassModal, setShowCreateClassModal] = useState(false);
+  const [showCreateClassGroupModal, setShowCreateClassGroupModal] = useState(false);
+  const [addSubjectTargetGroup, setAddSubjectTargetGroup] = useState<any>(null);
+  const [classEnrolMode, setClassEnrolMode] = useState<'new' | 'import' | null>(null);
   const [showEnrolModal, setShowEnrolModal] = useState(false);
   const [credentialsSlip, setCredentialsSlip] = useState<any>(null);
   const [copied, setCopied] = useState(false);
@@ -134,21 +141,39 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
     }
   };
 
-  // Fetch Classrooms (and auto-open first classroom into visual dashboard if none selected)
+  // Fetch Classes & Subject Classrooms
   const fetchClassrooms = useCallback(async (autoOpenDetail = false) => {
     try {
       setLoading(true);
-      const res: any = await request('independent/classrooms/');
-      const list = res || [];
+      const [clsRes, grpRes]: any = await Promise.all([
+        request('independent/classrooms/'),
+        request('independent/class-groups/').catch(() => ({ class_groups: [] })),
+      ]);
+      const list = clsRes || [];
+      const groups = grpRes?.class_groups || [];
       setClassrooms(list);
+      setClassGroups(groups);
+      if (groups.length > 0) {
+        setSelectedClassGroup((prev: any) => prev || groups[0]);
+      }
       if (list.length > 0) {
         setSelectedClassroom((prev: any) => prev || list[0]);
-        if (autoOpenDetail) setView('classroom_detail');
+        if (autoOpenDetail && groups.length === 0) setView('classroom_detail');
       }
     } catch (err: any) {
       notify(err?.message || 'Failed to load independent classrooms.');
     } finally {
       setLoading(false);
+    }
+  }, [notify]);
+
+  const fetchClassGroupDetail = useCallback(async (groupId: number) => {
+    try {
+      const res: any = await request(`independent/class-groups/${groupId}/`);
+      setClassGroupDetail(res);
+      setSelectedClassGroup(res);
+    } catch (err: any) {
+      notify(err?.message || 'Failed to load class details.');
     }
   }, [notify]);
 
@@ -331,7 +356,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   const handleCopyCredentials = () => {
     if (!credentialsSlip) return;
     navigator.clipboard.writeText(
-      `Username: ${credentialsSlip.username}\nPassword: ${credentialsSlip.temporary_password}\nLogin: ${window.location.origin}/login`
+      `Username: ${credentialsSlip.username}\nPassword: ${credentialsSlip.temporary_password}\nLogin: ${getPortalLoginUrl(credentialsSlip.login_url || '/login')}`
     );
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
@@ -449,7 +474,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               <DollarSign size={16} /> Tuition & Billing
             </button>
             <button
-              onClick={() => setShowCreateClassModal(true)}
+              onClick={() => setShowCreateClassGroupModal(true)}
               style={{
                 background: '#10b981',
                 color: '#ffffff',
@@ -465,141 +490,416 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                 boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)'
               }}
             >
-              <Plus size={16} /> New Classroom
+              <Plus size={16} /> New Class
             </button>
           </div>
         </div>
 
-        {/* Teacher Pro Workspace Tool Switcher */}
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          {[
-            { id: 'classrooms', label: 'My Classrooms', icon: BookOpen },
-            { id: 'homework_hub', label: 'Homework Manager', icon: ClipboardList },
-            { id: 'test_scheduler', label: 'Test & Exam Scheduler', icon: Calendar },
-            { id: 'meetings', label: 'Parent Meetings', icon: Users },
-            { id: 'resources', label: 'Resource Library', icon: FolderOpen },
-            { id: 'announcements', label: 'Announcements', icon: Megaphone },
-            { id: 'exam_criteria', label: 'Set Exam Criteria', icon: SlidersHorizontal },
-          ].map(item => {
-            const Icon = item.icon;
-            const active = view === item.id;
-            return (
+        {/* Classes & Subjects Grid */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
+                My Classes ({classGroups.length})
+              </h2>
+              <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
+                Step 1: Create a Class (e.g. Class 6) → Step 2: Add Subjects (e.g. Biology, Math) → Step 3: Enrol students into subjects.
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
               <button
-                key={item.id}
-                onClick={() => setView(item.id as any)}
-                style={{
-                  background: active ? 'var(--brand-primary, #4f46e5)' : '#ffffff',
-                  color: active ? 'var(--brand-primary-contrast, #ffffff)' : 'var(--portal-text-color, #334155)',
-                  border: '1px solid',
-                  borderColor: active ? 'var(--brand-primary, #4f46e5)' : '#e2e8f0',
-                  borderRadius: 10,
-                  padding: '9px 15px',
-                  fontSize: 13,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 7,
-                  boxShadow: active ? '0 4px 12px var(--brand-primary-glow, rgba(79, 70, 229, 0.2))' : 'none',
-                }}
+                onClick={() => setShowCreateClassGroupModal(true)}
+                style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
               >
-                <Icon size={15} /> {item.label}
+                <Plus size={14} /> Create Class
               </button>
-            );
-          })}
-        </div>
-
-        {/* Classroom Grid */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
-              My Independent Classrooms ({classrooms.length})
-            </h2>
-            <button
-              onClick={() => fetchClassrooms()}
-              style={{ background: 'none', border: 'none', color: 'var(--brand-primary, #6366f1)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              <RefreshCw size={13} /> Refresh
-            </button>
+              <button
+                onClick={() => fetchClassrooms()}
+                style={{ background: 'none', border: 'none', color: 'var(--brand-primary, #6366f1)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <RefreshCw size={13} /> Refresh
+              </button>
+            </div>
           </div>
 
           {loading ? (
             <div style={{ padding: 40, textAlign: 'center', color: '#64748b', fontSize: 14 }}>
-              Loading classrooms…
+              Loading classes…
             </div>
-          ) : classrooms.length === 0 ? (
+          ) : classGroups.length === 0 && classrooms.length === 0 ? (
             <div style={{ background: '#ffffff', border: '1.5px dashed #cbd5e1', borderRadius: 16, padding: '48px 24px', textAlign: 'center' }}>
               <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--brand-primary-light, #e0e7ff)', color: 'var(--brand-primary, #4f46e5)', display: 'grid', placeItems: 'center', margin: '0 auto 16px' }}>
                 <BookOpen size={28} />
               </div>
               <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
-                No classrooms created yet
+                No classes created yet
               </h3>
-              <p style={{ margin: '0 auto 20px', fontSize: 13, color: '#64748b', maxWidth: 440, lineHeight: 1.6 }}>
-                Create your first independent classroom batch to start enrolling private students, recording attendance, and issuing credentials.
+              <p style={{ margin: '0 auto 20px', fontSize: 13, color: '#64748b', maxWidth: 460, lineHeight: 1.6 }}>
+                Start by creating a class (for example, <b>Class 6</b>), then add subjects inside it (like <b>Biology</b> and <b>Math</b>), and choose which students to enrol in each subject.
               </p>
               <button
-                onClick={() => setShowCreateClassModal(true)}
+                onClick={() => setShowCreateClassGroupModal(true)}
                 style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 10, padding: '10px 22px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
-                <Plus size={16} /> Create Classroom Now
+                <Plus size={16} /> Create First Class
               </button>
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
-              {classrooms.map(c => (
+            <>
+              {classGroups.length > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 20 }}>
+                  {classGroups.map((g: any) => (
+                    <div
+                      key={g.id}
+                      onClick={() => { setSelectedClassGroup(g); setView('class_detail'); fetchClassGroupDetail(g.id); }}
+                      style={{
+                        background: '#ffffff',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 16,
+                        padding: '20px 22px',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s ease',
+                        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        position: 'relative',
+                        overflow: 'hidden'
+                      }}
+                    >
+                      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: g.color || 'var(--brand-primary, #06b6d4)' }} />
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                          <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--brand-primary, #4f46e5)', background: 'var(--brand-primary-light, #eef2ff)', padding: '3px 9px', borderRadius: 6, textTransform: 'uppercase' }}>
+                            {g.subject_count || 0} Subject{g.subject_count === 1 ? '' : 's'}
+                          </span>
+                          <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
+                            {g.curriculum || g.academic_year || 'Active'}
+                          </span>
+                        </div>
+
+                        <h3 style={{ margin: '0 0 8px', fontSize: 19, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
+                          {g.name}
+                        </h3>
+
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
+                          {(g.subjects || []).length === 0 ? (
+                            <span style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>No subjects added yet</span>
+                          ) : (
+                            (g.subjects || []).map((s: any) => (
+                              <button
+                                key={s.id}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedClassGroup(g);
+                                  setSelectedClassroom(s);
+                                  setView('classroom_detail');
+                                  setClassTab('analytics');
+                                  fetchClassroomDetail(s.id);
+                                }}
+                                style={{
+                                  background: '#f0f9ff',
+                                  border: '1px solid #bae6fd',
+                                  color: '#0369a1',
+                                  borderRadius: 999,
+                                  padding: '3px 10px',
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  cursor: 'pointer'
+                                }}
+                                title={`Open ${s.subject} workspace`}
+                              >
+                                {s.subject} ({s.student_count || 0})
+                              </button>
+                            ))
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setAddSubjectTargetGroup(g);
+                            }}
+                            style={{
+                              background: '#ecfdf5',
+                              border: '1px dashed #6ee7b7',
+                              color: '#047857',
+                              borderRadius: 999,
+                              padding: '3px 10px',
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            + Add Subject
+                          </button>
+                        </div>
+                      </div>
+
+                      <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--portal-text-color, #334155)' }}>
+                          <Users size={16} style={{ color: 'var(--brand-primary, #6366f1)' }} />
+                          <span>{g.unique_student_count || 0} student{g.unique_student_count === 1 ? '' : 's'}</span>
+                        </div>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand-primary, #4f46e5)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                          Manage Class &amp; Subjects <ChevronRight size={15} />
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {classrooms.filter(c => !c.class_group_id).length > 0 && (
+                <div>
+                  <h3 style={{ margin: '8px 0 12px', fontSize: 15, fontWeight: 800, color: '#475569' }}>
+                    {classGroups.length > 0 ? 'Standalone Subject Classrooms' : `My Independent Classrooms (${classrooms.length})`}
+                  </h3>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
+                    {classrooms.filter(c => !c.class_group_id).map(c => (
+                      <div
+                        key={c.id}
+                        onClick={() => { setSelectedClassroom(c); setView('classroom_detail'); setClassTab('analytics'); fetchClassroomDetail(c.id); }}
+                        style={{
+                          background: '#ffffff',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: 16,
+                          padding: '20px 22px',
+                          cursor: 'pointer',
+                          transition: 'all 0.2s ease',
+                          boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          position: 'relative',
+                          overflow: 'hidden'
+                        }}
+                      >
+                        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: c.color || 'var(--brand-primary, #4f46e5)' }} />
+
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+                            <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--brand-primary, #4f46e5)', background: 'var(--brand-primary-light, #eef2ff)', padding: '3px 8px', borderRadius: 6, textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                              {c.code}
+                            </span>
+                            <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
+                              {c.curriculum || c.academic_year || 'Active'}
+                            </span>
+                          </div>
+
+                          <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
+                            {c.name}
+                          </h3>
+                          <div style={{ fontSize: 13, color: 'var(--portal-text-color, #475569)', opacity: 0.8, fontWeight: 600, marginBottom: 8 }}>
+                            {c.subject} · {c.grade || 'All Grades'}
+                          </div>
+
+                          {c.schedule && (
+                            <div style={{ fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
+                              <Clock size={13} /> {c.schedule}
+                            </div>
+                          )}
+                        </div>
+
+                        <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--portal-text-color, #334155)' }}>
+                            <Users size={16} style={{ color: 'var(--brand-primary, #6366f1)' }} />
+                            <span>{c.student_count} / {c.capacity} students</span>
+                          </div>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand-primary, #4f46e5)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                            Open <ChevronRight size={15} />
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Modal: Create Class Group */}
+        {showCreateClassGroupModal && (
+          <CreateClassGroupModal
+            onClose={() => setShowCreateClassGroupModal(false)}
+            onSuccess={(createdGroup) => {
+              setShowCreateClassGroupModal(false);
+              fetchClassrooms();
+              if (createdGroup) {
+                setSelectedClassGroup(createdGroup);
+                setView('class_detail');
+                fetchClassGroupDetail(createdGroup.id);
+              }
+            }}
+            notify={notify}
+          />
+        )}
+
+        {/* Modal: Add Subject to Class */}
+        {addSubjectTargetGroup && (
+          <AddSubjectToClassModal
+            classGroup={addSubjectTargetGroup}
+            onClose={() => setAddSubjectTargetGroup(null)}
+            onSuccess={() => {
+              const gid = addSubjectTargetGroup.id;
+              setAddSubjectTargetGroup(null);
+              fetchClassrooms();
+              if (selectedClassGroup?.id === gid) fetchClassGroupDetail(gid);
+            }}
+            notify={notify}
+          />
+        )}
+
+        {/* Modal: Create Classroom (standalone legacy fallback) */}
+        {showCreateClassModal && (
+          <CreateClassroomModal
+            onClose={() => setShowCreateClassModal(false)}
+            onSuccess={() => { setShowCreateClassModal(false); fetchClassrooms(true); }}
+            notify={notify}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // RENDER: CLASS GROUP DETAIL WORKSPACE (Class -> Subjects -> Student Subject Assignment)
+  // --------------------------------------------------------------------------
+  if (view === 'class_detail' && selectedClassGroup) {
+    const cg = classGroupDetail && classGroupDetail.id === selectedClassGroup.id ? classGroupDetail : selectedClassGroup;
+    const cgSubjects: any[] = cg.subjects || [];
+    const cgStudents: any[] = cg.students || [];
+
+    const handleToggleStudentSubject = async (student: any, subjClassroom: any, currentlyEnrolled: boolean) => {
+      try {
+        await request(`independent/class-groups/${cg.id}/enroll-student/`, {
+          method: 'POST',
+          body: JSON.stringify({
+            student_user_id: student.student_user_id,
+            classroom_ids: [subjClassroom.id],
+            action: currentlyEnrolled ? 'remove' : 'add'
+          })
+        });
+        notify(
+          currentlyEnrolled
+            ? `Removed ${student.student_name} from ${subjClassroom.subject}.`
+            : `${student.student_name} enrolled in ${subjClassroom.subject}! Existing student portal updated (no new credentials issued).`
+        );
+        fetchClassGroupDetail(cg.id);
+        fetchClassrooms();
+      } catch (err: any) {
+        notify(err?.message || 'Failed to update subject enrollment.');
+      }
+    };
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingBottom: 40 }}>
+        {/* Header Bar */}
+        <div style={{
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          borderRadius: 16,
+          padding: '16px 22px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 12
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <button
+              onClick={() => { setView('classrooms'); setClassGroupDetail(null); }}
+              style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 9, padding: '7px 12px', color: '#475569', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <ArrowLeft size={14} /> All Classes
+            </button>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#0f172a' }}>{cg.name}</h2>
+              <div style={{ fontSize: 12, color: '#64748b' }}>
+                {cg.curriculum || 'Independent'} · {cg.academic_year || '2026-2027'} · {cgSubjects.length} Subject{cgSubjects.length === 1 ? '' : 's'} · {cgStudents.length} Student{cgStudents.length === 1 ? '' : 's'}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              onClick={() => setAddSubjectTargetGroup(cg)}
+              style={{ background: '#10b981', color: '#ffffff', border: 'none', borderRadius: 8, padding: '8px 14px', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <Plus size={14} /> Add Subject
+            </button>
+            {cgSubjects.length > 0 && (
+              <>
+                <button
+                  onClick={() => setClassEnrolMode('import')}
+                  style={{ background: '#ffffff', border: '1px solid #cbd5e1', color: '#0f172a', borderRadius: 8, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <Users size={14} /> Assign Existing Students
+                </button>
+                <button
+                  onClick={() => setClassEnrolMode('new')}
+                  style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '8px 14px', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <Plus size={14} /> Enrol New Student
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Step 2: Subjects inside this Class */}
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Subjects in {cg.name} ({cgSubjects.length})</h3>
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Open any subject to take attendance, record marks, assign homework, or view analytics.</div>
+            </div>
+            <button
+              onClick={() => setAddSubjectTargetGroup(cg)}
+              style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#15803d', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            >
+              <Plus size={13} /> Add Subject
+            </button>
+          </div>
+
+          {cgSubjects.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 32, border: '1.5px dashed #cbd5e1', borderRadius: 12, color: '#64748b' }}>
+              No subjects added to <b>{cg.name}</b> yet. Click <b>"Add Subject"</b> to create subjects like Biology, Math, or Physics.
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 14 }}>
+              {cgSubjects.map((s: any) => (
                 <div
-                  key={c.id}
-                  onClick={() => { setSelectedClassroom(c); setView('classroom_detail'); setClassTab('analytics'); fetchClassroomDetail(c.id); }}
+                  key={s.id}
+                  onClick={() => {
+                    setSelectedClassroom(s);
+                    setView('classroom_detail');
+                    setClassTab('analytics');
+                    fetchClassroomDetail(s.id);
+                  }}
                   style={{
-                    background: '#ffffff',
                     border: '1px solid #e2e8f0',
-                    borderRadius: 16,
-                    padding: '20px 22px',
+                    borderRadius: 12,
+                    padding: 16,
                     cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)',
+                    background: '#f8fafc',
                     display: 'flex',
                     flexDirection: 'column',
-                    justifyContent: 'space-between',
+                    gap: 8,
                     position: 'relative',
                     overflow: 'hidden'
                   }}
                 >
-                  <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: c.color || 'var(--brand-primary, #4f46e5)' }} />
-
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--brand-primary, #4f46e5)', background: 'var(--brand-primary-light, #eef2ff)', padding: '3px 8px', borderRadius: 6, textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                        {c.code}
-                      </span>
-                      <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
-                        {c.curriculum || c.academic_year || 'Active'}
-                      </span>
-                    </div>
-
-                    <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
-                      {c.name}
-                    </h3>
-                    <div style={{ fontSize: 13, color: 'var(--portal-text-color, #475569)', opacity: 0.8, fontWeight: 600, marginBottom: 8 }}>
-                      {c.subject} · {c.grade || 'All Grades'}
-                    </div>
-
-                    {c.schedule && (
-                      <div style={{ fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
-                        <Clock size={13} /> {c.schedule}
-                      </div>
-                    )}
+                  <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: s.color || cg.color || '#06b6d4' }} />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{s.subject}</span>
+                    <span style={{ fontSize: 10.5, fontFamily: 'monospace', fontWeight: 700, color: '#475569', background: '#ffffff', border: '1px solid #e2e8f0', padding: '2px 6px', borderRadius: 5 }}>{s.code}</span>
                   </div>
-
-                  <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--portal-text-color, #334155)' }}>
-                      <Users size={16} style={{ color: 'var(--brand-primary, #6366f1)' }} />
-                      <span>{c.student_count} / {c.capacity} students</span>
-                    </div>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand-primary, #4f46e5)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      Open <ChevronRight size={15} />
-                    </span>
+                  {s.schedule && <div style={{ fontSize: 11.5, color: '#64748b' }}>{s.schedule}</div>}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, fontSize: 12, fontWeight: 700, color: 'var(--brand-primary, #0891b2)' }}>
+                    <span>{s.student_count || 0} / {s.capacity} enrolled</span>
+                    <span>Open &rarr;</span>
                   </div>
                 </div>
               ))}
@@ -607,12 +907,142 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           )}
         </div>
 
-        {/* Modal: Create Classroom */}
-        {showCreateClassModal && (
-          <CreateClassroomModal
-            onClose={() => setShowCreateClassModal(false)}
-            onSuccess={() => { setShowCreateClassModal(false); fetchClassrooms(true); }}
+        {/* Step 3: Students & Subject Assignment Matrix */}
+        {cgSubjects.length > 0 && (
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Students &amp; Subject Enrollments ({cgStudents.length})</h3>
+                <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                  Click any subject pill next to a student to enroll them in that subject—their existing student portal updates immediately with no new credentials.
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  onClick={() => setClassEnrolMode('import')}
+                  style={{ background: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <Users size={13} /> Assign Existing Students
+                </button>
+                <button
+                  onClick={() => setClassEnrolMode('new')}
+                  style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <Plus size={13} /> Enrol New Student
+                </button>
+              </div>
+            </div>
+
+            {cgStudents.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 30, color: '#64748b', fontSize: 13 }}>
+                No students enrolled in {cg.name} subjects yet. Click <b>"Enrol New Student"</b> or <b>"Assign Existing Students"</b> above.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {cgStudents.map((st: any) => {
+                  const enrolledIds: number[] = st.enrolled_classroom_ids || [];
+                  const avatarSrc = getEffectiveAvatar(st.avatar_image, undefined, st.student_name, 'student');
+                  return (
+                    <div
+                      key={st.student_user_id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: 12,
+                        padding: '12px 14px',
+                        borderRadius: 12,
+                        border: '1px solid #e2e8f0',
+                        background: '#f8fafc'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 220 }}>
+                        <img
+                          src={avatarSrc}
+                          alt={st.student_name}
+                          style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #cbd5e1', background: st.avatar_color || '#e2e8f0' }}
+                        />
+                        <div>
+                          <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>{st.student_name}</div>
+                          <div style={{ fontSize: 11.5, fontFamily: 'monospace', color: '#475569' }}>
+                            {st.username}{st.guardian_name ? ` · Guardian: ${st.guardian_name}` : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                        {cgSubjects.map((subj: any) => {
+                          const isEnrolled = enrolledIds.includes(subj.id);
+                          return (
+                            <button
+                              key={subj.id}
+                              type="button"
+                              onClick={() => handleToggleStudentSubject(st, subj, isEnrolled)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                                padding: '5px 11px',
+                                borderRadius: 999,
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                border: isEnrolled ? '1px solid #10b981' : '1px dashed #94a3b8',
+                                background: isEnrolled ? '#ecfdf5' : '#ffffff',
+                                color: isEnrolled ? '#047857' : '#475569'
+                              }}
+                              title={isEnrolled ? `Enrolled in ${subj.subject} (click to remove)` : `Click to enrol in ${subj.subject} (updates existing portal, no new credentials)`}
+                            >
+                              {isEnrolled ? <Check size={13} strokeWidth={3} /> : <Plus size={13} />}
+                              <span>{subj.subject}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Modals inside Class Detail */}
+        {addSubjectTargetGroup && (
+          <AddSubjectToClassModal
+            classGroup={addSubjectTargetGroup}
+            onClose={() => setAddSubjectTargetGroup(null)}
+            onSuccess={() => {
+              setAddSubjectTargetGroup(null);
+              fetchClassGroupDetail(cg.id);
+              fetchClassrooms();
+            }}
             notify={notify}
+          />
+        )}
+
+        {classEnrolMode && (
+          <ClassEnrolStudentModal
+            classGroup={cg}
+            subjects={cgSubjects}
+            allTeacherStudents={cg.all_teacher_students || []}
+            initialMode={classEnrolMode}
+            onClose={() => setClassEnrolMode(null)}
+            onSuccess={(receipt) => {
+              setClassEnrolMode(null);
+              if (receipt) setCredentialsSlip(receipt);
+              fetchClassGroupDetail(cg.id);
+              fetchClassrooms();
+            }}
+            notify={notify}
+          />
+        )}
+
+        {credentialsSlip && (
+          <CredentialsSlipDisplayModal
+            receipt={credentialsSlip}
+            onClose={() => setCredentialsSlip(null)}
           />
         )}
       </div>
@@ -630,44 +1060,8 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
             onClick={() => setView('classrooms')}
             style={{ background: 'none', border: 'none', color: '#475569', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
           >
-            <ArrowLeft size={16} /> Back to My Classrooms
+            <ArrowLeft size={16} /> Back to My Classes &amp; Subjects
           </button>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {[
-              { id: 'homework_hub', label: 'Homework Manager', icon: ClipboardList },
-              { id: 'test_scheduler', label: 'Test Scheduler', icon: Calendar },
-              { id: 'meetings', label: 'Parent Meetings', icon: Users },
-              { id: 'resources', label: 'Resource Library', icon: FolderOpen },
-              { id: 'announcements', label: 'Announcements', icon: Megaphone },
-              { id: 'exam_criteria', label: 'Set Exam Criteria', icon: SlidersHorizontal },
-            ].map(item => {
-              const Icon = item.icon;
-              const active = view === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setView(item.id as any)}
-                  style={{
-                    background: active ? 'var(--brand-primary, #4f46e5)' : '#ffffff',
-                    color: active ? 'var(--brand-primary-contrast, #ffffff)' : '#475569',
-                    border: '1px solid',
-                    borderColor: active ? 'var(--brand-primary, #4f46e5)' : '#e2e8f0',
-                    borderRadius: 9,
-                    padding: '7px 13px',
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  <Icon size={14} /> {item.label}
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {view === 'homework_hub' && <HomeworkHubView classrooms={classrooms} notify={notify} />}
@@ -791,6 +1185,29 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   // --------------------------------------------------------------------------
   // RENDER: CLASSROOM DETAIL WORKSPACE (Visual Analytics + Classroom Ops)
   // --------------------------------------------------------------------------
+  if (view === 'classroom_detail' && !selectedClassroom) {
+    return (
+      <div style={{ background: '#ffffff', border: '1.5px dashed #cbd5e1', borderRadius: 16, padding: '48px 24px', textAlign: 'center', marginTop: 12 }}>
+        <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 800, color: '#0f172a' }}>
+          {loading ? 'Loading subject workspace…' : 'No subject classrooms created yet'}
+        </h3>
+        {!loading && (
+          <>
+            <p style={{ margin: '0 auto 18px', fontSize: 13, color: '#64748b', maxWidth: 440 }}>
+              Create a Class (e.g. Class 6) and add a Subject (e.g. Physics, Biology, Math) first to open its workspace.
+            </p>
+            <button
+              onClick={() => setView('classrooms')}
+              style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 10, padding: '10px 20px', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}
+            >
+              Go to My Classes &amp; Subjects
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
+
   if (view === 'classroom_detail' && selectedClassroom) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingBottom: 40 }}>
@@ -808,11 +1225,25 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           boxShadow: '0 2px 6px rgba(15, 23, 42, 0.03)'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {selectedClassroom.class_group_id && (
+              <button
+                onClick={() => {
+                  const gid = selectedClassroom.class_group_id;
+                  const grp = classGroups.find(g => g.id === gid) || { id: gid, name: selectedClassroom.class_group_name || 'Class' };
+                  setSelectedClassGroup(grp);
+                  setView('class_detail');
+                  fetchClassGroupDetail(gid);
+                }}
+                style={{ background: '#ecfeff', border: '1px solid #a5f3fc', borderRadius: 9, padding: '7px 12px', color: '#0e7490', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                <ArrowLeft size={14} /> {selectedClassroom.class_group_name || 'Back to Class'}
+              </button>
+            )}
             <button
               onClick={() => { setView('classrooms'); setSelectedClassroom(null); }}
               style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 9, padding: '7px 12px', color: '#475569', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
-              <ArrowLeft size={14} /> All Classes ({classrooms.length})
+              <ArrowLeft size={14} /> All Classes ({classGroups.length || classrooms.length})
             </button>
 
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 10, padding: '4px 10px' }}>
@@ -862,7 +1293,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               <DollarSign size={14} /> Billing
             </button>
             <button
-              onClick={() => setShowCreateClassModal(true)}
+              onClick={() => setShowCreateClassGroupModal(true)}
               style={{ background: '#10b981', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 13px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
               <Plus size={14} /> New Class
@@ -874,78 +1305,6 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               <Plus size={14} /> Enrol Student
             </button>
           </div>
-        </div>
-
-        {/* Cross-Classroom Teacher Pro Hub Shortcuts */}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', marginRight: 4 }}>Workspace Tools:</span>
-          {[
-            { id: 'homework_hub', label: 'Homework Hub', icon: ClipboardList },
-            { id: 'test_scheduler', label: 'Test Scheduler', icon: Calendar },
-            { id: 'meetings', label: 'Parent Meetings', icon: Users },
-            { id: 'resources', label: 'Resource Library', icon: FolderOpen },
-            { id: 'announcements', label: 'Announcements', icon: Megaphone },
-            { id: 'exam_criteria', label: 'Set Exam Criteria', icon: SlidersHorizontal },
-          ].map(hub => {
-            const Icon = hub.icon;
-            return (
-              <button
-                key={hub.id}
-                onClick={() => setView(hub.id as any)}
-                style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 999, padding: '5px 12px', fontSize: 12, fontWeight: 700, color: '#334155', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              >
-                <Icon size={13} /> {hub.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Classroom Tabs Navigation (Screenshot-Matched Visual Tabs + Operations Tabs) */}
-        <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #e2e8f0', paddingBottom: 2, overflowX: 'auto' }}>
-          {[
-            { id: 'analytics', label: 'Overview & Analytics', icon: Sparkles },
-            { id: 'progress_grid', label: 'Class Progress Grid', icon: Grid },
-            { id: 'homework_insights', label: 'Homework Insights', icon: ClipboardList },
-            { id: 'gaps', label: 'Knowledge Gaps', icon: ShieldAlert },
-            { id: 'weekly', label: 'Weekly & Timeline', icon: Clock },
-            { id: 'students', label: 'Students', icon: Users },
-            { id: 'attendance', label: 'Attendance', icon: Calendar },
-            { id: 'assessments', label: 'Tests & Marks', icon: Award },
-            { id: 'homework', label: 'Homework List', icon: FileText },
-            { id: 'stickers', label: 'Behaviour & Notes', icon: Star },
-            { id: 'seating', label: 'Seating Plan', icon: Grid },
-            { id: 'groups', label: 'Groups & Projects', icon: FolderKanban },
-            { id: 'discussions', label: 'Doubt Board', icon: MessageSquare },
-            { id: 'worksheets', label: 'Worksheets', icon: BookOpen },
-          ].map(t => {
-            const Icon = t.icon;
-            const active = classTab === t.id;
-            return (
-              <button
-                key={t.id}
-                onClick={() => setClassTab(t.id as any)}
-                style={{
-                  background: active ? '#ffffff' : 'transparent',
-                  color: active ? 'var(--brand-primary, #4f46e5)' : '#64748b',
-                  border: '1px solid',
-                  borderColor: active ? '#e2e8f0' : 'transparent',
-                  borderBottomColor: active ? '#ffffff' : 'transparent',
-                  borderRadius: '8px 8px 0 0',
-                  padding: '9px 14px',
-                  fontSize: 12.5,
-                  fontWeight: active ? 800 : 600,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 7,
-                  marginBottom: -1,
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                <Icon size={14} /> {t.label}
-              </button>
-            );
-          })}
         </div>
 
         {/* Tab 1: Students Roster */}
@@ -1527,7 +1886,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
             onClose={() => setShowEnrolModal(false)}
             onSuccess={(receipt) => {
               setShowEnrolModal(false);
-              setCredentialsSlip(receipt);
+              if (receipt) setCredentialsSlip(receipt);
               fetchTabContent(selectedClassroom.id, 'students');
             }}
             notify={notify}
@@ -1596,6 +1955,23 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
             onSaved={() => {
               setActiveHomeworkId(null);
               fetchTabContent(selectedClassroom.id, 'homework');
+            }}
+            notify={notify}
+          />
+        )}
+
+        {/* Modal: Create Class Group (accessible from detail bar) */}
+        {showCreateClassGroupModal && (
+          <CreateClassGroupModal
+            onClose={() => setShowCreateClassGroupModal(false)}
+            onSuccess={(createdGroup) => {
+              setShowCreateClassGroupModal(false);
+              fetchClassrooms();
+              if (createdGroup) {
+                setSelectedClassGroup(createdGroup);
+                setView('class_detail');
+                fetchClassGroupDetail(createdGroup.id);
+              }
             }}
             notify={notify}
           />
@@ -2126,43 +2502,121 @@ const CreateClassroomModal: React.FC<{ onClose: () => void; onSuccess: () => voi
   );
 };
 
-const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSuccess: (receipt: any) => void; notify: (msg: string) => void }> = ({ classroom, onClose, onSuccess, notify }) => {
-  const [mode, setMode] = useState<'new' | 'link'>('new');
+const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSuccess: (receipt: any | null) => void; notify: (msg: string) => void }> = ({ classroom, onClose, onSuccess, notify }) => {
+  const [mode, setMode] = useState<'new' | 'import'>('new');
   const [studentName, setStudentName] = useState('');
   const [guardianName, setGuardianName] = useState('');
   const [guardianPhone, setGuardianPhone] = useState('');
   const [guardianEmail, setGuardianEmail] = useState('');
   const [monthlyFee, setMonthlyFee] = useState('0.00');
-  const [existingUsername, setExistingUsername] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Import Existing Students state
+  const [importableStudents, setImportableStudents] = useState<any[]>([]);
+  const [loadingImportable, setLoadingImportable] = useState(false);
+  const [importError, setImportError] = useState('');
+  const [importSearch, setImportSearch] = useState('');
+  const [selectedStudentIds, setSelectedStudentIds] = useState<number[]>([]);
+
+  useEffect(() => {
+    if (mode !== 'import') return;
+    let active = true;
+    const loadImportable = async () => {
+      setLoadingImportable(true);
+      setImportError('');
+      try {
+        const res: any = await request(`independent/classrooms/${classroom.id}/importable-students/`);
+        if (active) {
+          setImportableStudents(Array.isArray(res?.students) ? res.students : []);
+        }
+      } catch (err: any) {
+        if (active) setImportError(err?.message || 'Could not load existing students.');
+      } finally {
+        if (active) setLoadingImportable(false);
+      }
+    };
+    loadImportable();
+    return () => { active = false; };
+  }, [mode, classroom.id]);
+
+  const filteredImportable = importableStudents.filter(st => {
+    const q = importSearch.trim().toLowerCase();
+    if (!q) return true;
+    const clsText = (st.enrolled_classrooms || []).map((c: any) => `${c.name} ${c.subject} ${c.grade}`).join(' ').toLowerCase();
+    return (
+      String(st.student_name || '').toLowerCase().includes(q) ||
+      String(st.username || '').toLowerCase().includes(q) ||
+      String(st.guardian_name || '').toLowerCase().includes(q) ||
+      clsText.includes(q)
+    );
+  });
+
+  const availableImportable = filteredImportable.filter(st => !st.already_in_classroom);
+
+  const toggleStudentSelection = (studentUserId: number, alreadyIn: boolean) => {
+    if (alreadyIn) return;
+    setSelectedStudentIds(prev =>
+      prev.includes(studentUserId) ? prev.filter(id => id !== studentUserId) : [...prev, studentUserId]
+    );
+  };
+
+  const handleSelectAllAvailable = () => {
+    const availIds = availableImportable.map(s => s.student_user_id);
+    const allSelected = availIds.length > 0 && availIds.every(id => selectedStudentIds.includes(id));
+    if (allSelected) {
+      setSelectedStudentIds(prev => prev.filter(id => !availIds.includes(id)));
+    } else {
+      setSelectedStudentIds(Array.from(new Set([...selectedStudentIds, ...availIds])));
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode === 'new' && !studentName.trim()) {
-      notify('Student name is required.');
+    if (mode === 'new') {
+      if (!studentName.trim()) {
+        notify('Student name is required.');
+        return;
+      }
+      try {
+        setSubmitting(true);
+        const res: any = await request(`independent/classrooms/${classroom.id}/students/`, {
+          method: 'POST',
+          body: JSON.stringify({
+            student_name: studentName,
+            guardian_name: guardianName,
+            guardian_phone: guardianPhone,
+            guardian_email: guardianEmail,
+            monthly_fee: monthlyFee
+          })
+        });
+        notify('Student enrolled! Credentials generated.');
+        onSuccess(res.receipt);
+      } catch (err: any) {
+        notify(err?.message || 'Failed to enrol student.');
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
-    if (mode === 'link' && !existingUsername.trim()) {
-      notify('Existing student username is required.');
+
+    if (selectedStudentIds.length === 0) {
+      notify('Click one or more students from the list to enrol them.');
       return;
     }
+
     try {
       setSubmitting(true);
       const res: any = await request(`independent/classrooms/${classroom.id}/students/`, {
         method: 'POST',
         body: JSON.stringify({
-          student_name: studentName,
-          guardian_name: guardianName,
-          guardian_phone: guardianPhone,
-          guardian_email: guardianEmail,
-          monthly_fee: monthlyFee,
-          existing_username: mode === 'link' ? existingUsername : ''
+          student_user_ids: selectedStudentIds
         })
       });
-      notify('Student enrolled! Credentials generated.');
-      onSuccess(res.receipt);
+      const count = res?.enrolled_count || selectedStudentIds.length;
+      notify(`${count} student${count > 1 ? 's' : ''} enrolled in ${classroom.subject || classroom.name}! Existing student portal updated (no new credentials issued).`);
+      onSuccess(null);
     } catch (err: any) {
-      notify(err?.message || 'Failed to enrol student.');
+      notify(err?.message || 'Failed to import selected students.');
     } finally {
       setSubmitting(false);
     }
@@ -2170,10 +2624,10 @@ const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSucce
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 500, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: mode === 'import' ? 580 : 500, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>Enrol Student in {classroom.name}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
+          <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
         </div>
 
         {/* Toggle Mode */}
@@ -2181,20 +2635,20 @@ const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSucce
           <button
             type="button"
             onClick={() => setMode('new')}
-            style={{ flex: 1, background: mode === 'new' ? '#ffffff' : 'transparent', color: mode === 'new' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 6, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+            style={{ flex: 1, background: mode === 'new' ? '#ffffff' : 'transparent', color: mode === 'new' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer', boxShadow: mode === 'new' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none' }}
           >
             Create New Account
           </button>
           <button
             type="button"
-            onClick={() => setMode('link')}
-            style={{ flex: 1, background: mode === 'link' ? '#ffffff' : 'transparent', color: mode === 'link' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 6, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+            onClick={() => setMode('import')}
+            style={{ flex: 1, background: mode === 'import' ? '#ffffff' : 'transparent', color: mode === 'import' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer', boxShadow: mode === 'import' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none' }}
           >
-            Link Existing Student Account
+            Import Existing Students
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0, flex: 1 }}>
           {mode === 'new' ? (
             <>
               <div>
@@ -2223,16 +2677,141 @@ const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSucce
               </div>
             </>
           ) : (
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Existing Student Username *</label>
-              <input required type="text" value={existingUsername} onChange={e => setExistingUsername(e.target.value)} placeholder="e.g. OO-STU-1234" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
-              <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>Links student to this classroom without resetting their existing password.</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0, flex: 1 }}>
+              <div style={{ fontSize: 12, color: '#475569' }}>
+                Click any student from your other classrooms to enrol them in <strong>{classroom.name}</strong> using their existing account (no username or code needed).
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <div style={{ position: 'relative', flex: 1 }}>
+                  <Search size={14} color="#64748b" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }} />
+                  <input
+                    type="text"
+                    value={importSearch}
+                    onChange={e => setImportSearch(e.target.value)}
+                    placeholder="Filter by student name, class, or subject..."
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '7px 10px 7px 30px', fontSize: 12.5, boxSizing: 'border-box' }}
+                  />
+                </div>
+                {availableImportable.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleSelectAllAvailable}
+                    style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '7px 11px', fontSize: 12, fontWeight: 700, color: '#334155', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                  >
+                    {availableImportable.every(s => selectedStudentIds.includes(s.student_user_id)) ? 'Clear Selection' : `Select All (${availableImportable.length})`}
+                  </button>
+                )}
+              </div>
+
+              <div style={{ overflowY: 'auto', maxHeight: 310, display: 'flex', flexDirection: 'column', gap: 8, paddingRight: 4 }}>
+                {loadingImportable ? (
+                  <div style={{ textAlign: 'center', padding: 28, color: '#64748b', fontSize: 13 }}>Loading your existing students…</div>
+                ) : importError ? (
+                  <div style={{ textAlign: 'center', padding: 20, color: '#dc2626', fontSize: 13 }}>{importError}</div>
+                ) : filteredImportable.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 28, color: '#64748b', fontSize: 13 }}>
+                    {importableStudents.length === 0
+                      ? 'No students found in your other classrooms yet. Create a new student account first.'
+                      : 'No matching students found.'}
+                  </div>
+                ) : (
+                  filteredImportable.map(st => {
+                    const isAlready = Boolean(st.already_in_classroom);
+                    const isSelected = selectedStudentIds.includes(st.student_user_id);
+                    const avatarSrc = getEffectiveAvatar(st.avatar_image, undefined, st.student_name, 'student');
+                    return (
+                      <div
+                        key={st.student_user_id}
+                        onClick={() => toggleStudentSelection(st.student_user_id, isAlready)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          padding: '10px 12px',
+                          borderRadius: 10,
+                          border: isSelected ? '1.5px solid var(--brand-primary, #4f46e5)' : '1px solid #e2e8f0',
+                          background: isAlready ? '#f8fafc' : isSelected ? 'var(--brand-primary-light, #eef2ff)' : '#ffffff',
+                          opacity: isAlready ? 0.65 : 1,
+                          cursor: isAlready ? 'not-allowed' : 'pointer',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        <img
+                          src={avatarSrc}
+                          alt={st.student_name}
+                          style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #cbd5e1', flexShrink: 0, background: st.avatar_color || '#e2e8f0' }}
+                        />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{st.student_name}</span>
+                            <span style={{ fontSize: 11, fontFamily: 'monospace', color: '#475569', background: '#f1f5f9', padding: '1px 6px', borderRadius: 4 }}>{st.username}</span>
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                            {(st.enrolled_classrooms || []).map((c: any) => (
+                              <span key={c.id} style={{ fontSize: 10.5, fontWeight: 600, color: '#0369a1', background: '#e0f2fe', padding: '1px 7px', borderRadius: 999 }}>
+                                {c.name}{c.subject ? ` · ${c.subject}` : ''}
+                              </span>
+                            ))}
+                          </div>
+                          {(st.guardian_name || st.guardian_phone) && (
+                            <div style={{ fontSize: 11, color: '#64748b', marginTop: 3 }}>
+                              Guardian: {st.guardian_name || '—'}{st.guardian_phone ? ` (${st.guardian_phone})` : ''}
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ flexShrink: 0 }}>
+                          {isAlready ? (
+                            <span style={{ fontSize: 11, fontWeight: 700, color: '#059669', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '3px 8px', borderRadius: 999 }}>
+                              Already Enrolled
+                            </span>
+                          ) : (
+                            <div style={{
+                              width: 22,
+                              height: 22,
+                              borderRadius: 6,
+                              border: isSelected ? 'none' : '1.5px solid #94a3b8',
+                              background: isSelected ? 'var(--brand-primary, #4f46e5)' : '#ffffff',
+                              color: 'var(--brand-primary-contrast, #ffffff)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center'
+                            }}>
+                              {isSelected && <Check size={14} strokeWidth={3} />}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           )}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 12 }}>
             <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
-            <button type="submit" disabled={submitting} style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>{submitting ? 'Enrolling…' : 'Enrol & Issue Credentials'}</button>
+            <button
+              type="submit"
+              disabled={submitting || (mode === 'import' && selectedStudentIds.length === 0)}
+              style={{
+                background: 'var(--brand-primary, #4f46e5)',
+                color: 'var(--brand-primary-contrast, #ffffff)',
+                border: 'none',
+                borderRadius: 6,
+                padding: '8px 18px',
+                fontSize: 13,
+                fontWeight: 800,
+                cursor: submitting || (mode === 'import' && selectedStudentIds.length === 0) ? 'not-allowed' : 'pointer',
+                opacity: submitting || (mode === 'import' && selectedStudentIds.length === 0) ? 0.6 : 1
+              }}
+            >
+              {submitting
+                ? 'Saving…'
+                : mode === 'import'
+                ? `Update Student Portal (${selectedStudentIds.length})`
+                : 'Enrol & Issue Credentials'}
+            </button>
           </div>
         </form>
       </div>
@@ -2242,9 +2821,10 @@ const EnrolStudentModal: React.FC<{ classroom: any; onClose: () => void; onSucce
 
 const CredentialsSlipDisplayModal: React.FC<{ receipt: any; onClose: () => void }> = ({ receipt, onClose }) => {
   const [copied, setCopied] = useState(false);
+  const portalLoginUrl = getPortalLoginUrl(receipt.login_url || '/login');
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(`Username: ${receipt.username}\nPassword: ${receipt.temporary_password}\nLogin: ${window.location.origin}/login`);
+    navigator.clipboard.writeText(`Username: ${receipt.username}\nPassword: ${receipt.temporary_password}\nLogin: ${portalLoginUrl}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
@@ -2294,6 +2874,16 @@ const CredentialsSlipDisplayModal: React.FC<{ receipt: any; onClose: () => void 
               <div style={{ background: '#ffffff', padding: 8, borderRadius: 6, border: '1px solid #cbd5e1' }}>
                 <div style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>TEMPORARY PASSWORD</div>
                 <div style={{ fontSize: 14, fontFamily: 'monospace', fontWeight: 800, color: '#dc2626' }}>{receipt.temporary_password}</div>
+              </div>
+            </div>
+            <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 11.5 }}>
+              <div style={{ background: '#ffffff', padding: 8, borderRadius: 6, border: '1px solid #cbd5e1' }}>
+                <div style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>LOGIN PORTAL URL</div>
+                <div style={{ fontWeight: 700, color: '#0284c7', wordBreak: 'break-all' }}>{portalLoginUrl}</div>
+              </div>
+              <div style={{ background: '#ffffff', padding: 8, borderRadius: 6, border: '1px solid #cbd5e1' }}>
+                <div style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>SECURITY NOTICE</div>
+                <div style={{ color: '#334155', fontWeight: 600 }}>Keep credentials private. You can change it later in your profile.</div>
               </div>
             </div>
           </div>
@@ -2668,6 +3258,439 @@ const CreateInvoiceModal: React.FC<{ classrooms: any[]; onClose: () => void; onS
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
             <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
             <button type="submit" style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Issue Invoice</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const CreateClassGroupModal: React.FC<{ onClose: () => void; onSuccess: (createdGroup: any) => void; notify: (msg: string) => void }> = ({ onClose, onSuccess, notify }) => {
+  const [name, setName] = useState('');
+  const [curriculum, setCurriculum] = useState('IGCSE / Cambridge');
+  const [academicYear, setAcademicYear] = useState('2026-2027');
+  const [color, setColor] = useState('#06b6d4');
+  const [subjectsInput, setSubjectsInput] = useState('Biology, Mathematics');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      notify('Class name is required (e.g. Class 6).');
+      return;
+    }
+    const subjects = subjectsInput
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+
+    try {
+      setSubmitting(true);
+      const res: any = await request('independent/class-groups/', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: name.trim(),
+          grade: name.trim(),
+          curriculum,
+          academic_year: academicYear,
+          color,
+          subjects
+        })
+      });
+      notify(`Class "${name.trim()}" created! Now select or add subjects and enrol students.`);
+      onSuccess(res);
+    } catch (err: any) {
+      notify(err?.message || 'Failed to create class.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 500, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>Step 1: Create a Class</h3>
+          <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
+        </div>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Class Name *</label>
+            <input required type="text" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Class 6" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Initial Subjects (comma separated, optional)</label>
+            <input type="text" value={subjectsInput} onChange={e => setSubjectsInput(e.target.value)} placeholder="e.g. Biology, Math, Physics" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            <div style={{ fontSize: 11, color: '#64748b', marginTop: 3 }}>You can add or manage subjects anytime inside the class.</div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 70px', gap: 10 }}>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Curriculum</label>
+              <input type="text" value={curriculum} onChange={e => setCurriculum(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Session / Year</label>
+              <input type="text" value={academicYear} onChange={e => setAcademicYear(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Color</label>
+              <input type="color" value={color} onChange={e => setColor(e.target.value)} style={{ width: '100%', height: 36, border: '1px solid #cbd5e1', borderRadius: 6, padding: 2, cursor: 'pointer' }} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+            <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" disabled={submitting} style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>{submitting ? 'Creating…' : 'Create Class'}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const AddSubjectToClassModal: React.FC<{ classGroup: any; onClose: () => void; onSuccess: () => void; notify: (msg: string) => void }> = ({ classGroup, onClose, onSuccess, notify }) => {
+  const [subject, setSubject] = useState('');
+  const [schedule, setSchedule] = useState('Mon/Wed 16:00–17:30');
+  const [capacity, setCapacity] = useState(35);
+  const [color, setColor] = useState(classGroup.color || '#06b6d4');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subject.trim()) {
+      notify('Subject name is required.');
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await request(`independent/class-groups/${classGroup.id}/subjects/`, {
+        method: 'POST',
+        body: JSON.stringify({
+          subject: subject.trim(),
+          schedule: schedule.trim(),
+          capacity,
+          color
+        })
+      });
+      notify(`Subject "${subject.trim()}" added to ${classGroup.name}!`);
+      onSuccess();
+    } catch (err: any) {
+      notify(err?.message || 'Failed to add subject.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>Add Subject to {classGroup.name}</h3>
+          <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
+        </div>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Subject Name *</label>
+            <input required type="text" value={subject} onChange={e => setSubject(e.target.value)} placeholder="e.g. Biology, Mathematics, Physics" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Schedule</label>
+            <input type="text" value={schedule} onChange={e => setSchedule(e.target.value)} placeholder="e.g. Mon/Wed 16:00–17:30" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px', gap: 10 }}>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Capacity</label>
+              <input type="number" min="1" max="200" value={capacity} onChange={e => setCapacity(Number(e.target.value))} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+            </div>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Color</label>
+              <input type="color" value={color} onChange={e => setColor(e.target.value)} style={{ width: '100%', height: 36, border: '1px solid #cbd5e1', borderRadius: 6, padding: 2, cursor: 'pointer' }} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+            <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" disabled={submitting} style={{ background: '#10b981', color: '#ffffff', border: 'none', borderRadius: 6, padding: '8px 18px', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>{submitting ? 'Adding…' : 'Add Subject'}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const ClassEnrolStudentModal: React.FC<{
+  classGroup: any;
+  subjects: any[];
+  allTeacherStudents: any[];
+  initialMode: 'new' | 'import';
+  onClose: () => void;
+  onSuccess: (receipt: any | null) => void;
+  notify: (msg: string) => void;
+}> = ({ classGroup, subjects, allTeacherStudents, initialMode, onClose, onSuccess, notify }) => {
+  const [mode, setMode] = useState<'new' | 'import'>(initialMode);
+  const [selectedSubjectIds, setSelectedSubjectIds] = useState<number[]>(subjects.length > 0 ? [subjects[0].id] : []);
+  const [studentName, setStudentName] = useState('');
+  const [guardianName, setGuardianName] = useState('');
+  const [guardianPhone, setGuardianPhone] = useState('');
+  const [guardianEmail, setGuardianEmail] = useState('');
+  const [monthlyFee, setMonthlyFee] = useState('0.00');
+  const [selectedStudentIds, setSelectedStudentIds] = useState<number[]>([]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const toggleSubject = (cid: number) => {
+    setSelectedSubjectIds(prev => (prev.includes(cid) ? prev.filter(id => id !== cid) : [...prev, cid]));
+  };
+
+  const toggleStudent = (sid: number) => {
+    setSelectedStudentIds(prev => (prev.includes(sid) ? prev.filter(id => id !== sid) : [...prev, sid]));
+  };
+
+  const filteredStudents = allTeacherStudents.filter(st => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(st.student_name || '').toLowerCase().includes(q) ||
+      String(st.username || '').toLowerCase().includes(q) ||
+      String(st.guardian_name || '').toLowerCase().includes(q)
+    );
+  });
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedSubjectIds.length === 0) {
+      notify('Please select at least one subject.');
+      return;
+    }
+
+    if (mode === 'new') {
+      if (!studentName.trim()) {
+        notify('Student name is required.');
+        return;
+      }
+      try {
+        setSubmitting(true);
+        const res: any = await request(`independent/class-groups/${classGroup.id}/enroll-student/`, {
+          method: 'POST',
+          body: JSON.stringify({
+            student_name: studentName.trim(),
+            guardian_name: guardianName.trim(),
+            guardian_phone: guardianPhone.trim(),
+            guardian_email: guardianEmail.trim(),
+            monthly_fee: monthlyFee,
+            classroom_ids: selectedSubjectIds
+          })
+        });
+        notify('Student account created and enrolled in selected subjects!');
+        onSuccess(res?.receipt || null);
+      } catch (err: any) {
+        notify(err?.message || 'Failed to enrol student.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (selectedStudentIds.length === 0) {
+      notify('Click one or more existing students from the list.');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      await request(`independent/class-groups/${classGroup.id}/enroll-student/`, {
+        method: 'POST',
+        body: JSON.stringify({
+          student_user_ids: selectedStudentIds,
+          classroom_ids: selectedSubjectIds
+        })
+      });
+      notify(`Updated ${selectedStudentIds.length} existing student portal${selectedStudentIds.length > 1 ? 's' : ''} (no new credentials issued).`);
+      onSuccess(null);
+    } catch (err: any) {
+      notify(err?.message || 'Failed to assign existing students.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 600, maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>Enrol Students in {classGroup.name}</h3>
+          <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, background: '#f1f5f9', padding: 4, borderRadius: 8, marginBottom: 14 }}>
+          <button
+            type="button"
+            onClick={() => setMode('new')}
+            style={{ flex: 1, background: mode === 'new' ? '#ffffff' : 'transparent', color: mode === 'new' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+          >
+            Create New Student Account
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('import')}
+            style={{ flex: 1, background: mode === 'import' ? '#ffffff' : 'transparent', color: mode === 'import' ? '#0f172a' : '#64748b', border: 'none', borderRadius: 6, padding: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+          >
+            Update Existing Students (No New Credentials)
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0, flex: 1 }}>
+          {/* Subject Checkboxes */}
+          <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#334155', marginBottom: 8, textTransform: 'uppercase' }}>
+              Select Subjects in {classGroup.name} *
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {subjects.map((s: any) => {
+                const checked = selectedSubjectIds.includes(s.id);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => toggleSubject(s.id)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '6px 12px',
+                      borderRadius: 999,
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      border: checked ? '1.5px solid var(--brand-primary, #4f46e5)' : '1px solid #cbd5e1',
+                      background: checked ? 'var(--brand-primary-light, #eef2ff)' : '#ffffff',
+                      color: checked ? '#0f172a' : '#475569'
+                    }}
+                  >
+                    {checked && <Check size={13} strokeWidth={3} />}
+                    <span>{s.subject}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {mode === 'new' ? (
+            <>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Student Full Name *</label>
+                <input required type="text" value={studentName} onChange={e => setStudentName(e.target.value)} placeholder="e.g. Ayesha Malik" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Parent / Guardian Name</label>
+                  <input type="text" value={guardianName} onChange={e => setGuardianName(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Parent Mobile / WhatsApp</label>
+                  <input type="text" value={guardianPhone} onChange={e => setGuardianPhone(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Parent Email</label>
+                  <input type="email" value={guardianEmail} onChange={e => setGuardianEmail(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>Monthly Tuition Fee</label>
+                  <input type="number" step="0.01" value={monthlyFee} onChange={e => setMonthlyFee(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 10px', fontSize: 13 }} />
+                </div>
+              </div>
+            </>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, flex: 1 }}>
+              <div style={{ position: 'relative' }}>
+                <Search size={14} color="#64748b" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }} />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={e => setSearchTerm(e.target.value)}
+                  placeholder="Search students by name or guardian..."
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '7px 10px 7px 30px', fontSize: 12.5, boxSizing: 'border-box' }}
+                />
+              </div>
+              <div style={{ overflowY: 'auto', maxHeight: 260, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {filteredStudents.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 24, color: '#64748b', fontSize: 13 }}>No existing students found yet.</div>
+                ) : (
+                  filteredStudents.map((st: any) => {
+                    const isSelected = selectedStudentIds.includes(st.student_user_id);
+                    const avatarSrc = getEffectiveAvatar(st.avatar_image, undefined, st.student_name, 'student');
+                    const enrolledNames = subjects
+                      .filter((s: any) => (st.enrolled_classroom_ids || []).includes(s.id))
+                      .map((s: any) => s.subject);
+                    return (
+                      <div
+                        key={st.student_user_id}
+                        onClick={() => toggleStudent(st.student_user_id)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          padding: '9px 12px',
+                          borderRadius: 10,
+                          border: isSelected ? '1.5px solid var(--brand-primary, #4f46e5)' : '1px solid #e2e8f0',
+                          background: isSelected ? 'var(--brand-primary-light, #eef2ff)' : '#ffffff',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <img
+                          src={avatarSrc}
+                          alt={st.student_name}
+                          style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', border: '1px solid #cbd5e1', background: st.avatar_color || '#e2e8f0' }}
+                        />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{st.student_name}</div>
+                          <div style={{ fontSize: 11, color: '#64748b' }}>
+                            {st.username}{enrolledNames.length > 0 ? ` · Currently in: ${enrolledNames.join(', ')}` : ''}
+                          </div>
+                        </div>
+                        <div style={{
+                          width: 22,
+                          height: 22,
+                          borderRadius: 6,
+                          border: isSelected ? 'none' : '1.5px solid #94a3b8',
+                          background: isSelected ? 'var(--brand-primary, #4f46e5)' : '#ffffff',
+                          color: '#ffffff',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}>
+                          {isSelected && <Check size={14} strokeWidth={3} />}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+            <button type="button" onClick={onClose} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '8px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
+            <button
+              type="submit"
+              disabled={submitting || selectedSubjectIds.length === 0 || (mode === 'import' && selectedStudentIds.length === 0)}
+              style={{
+                background: 'var(--brand-primary, #4f46e5)',
+                color: 'var(--brand-primary-contrast, #ffffff)',
+                border: 'none',
+                borderRadius: 6,
+                padding: '8px 18px',
+                fontSize: 13,
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              {submitting
+                ? 'Saving…'
+                : mode === 'new'
+                ? 'Create Account & Issue Credentials'
+                : `Update Student Portal (${selectedStudentIds.length})`}
+            </button>
           </div>
         </form>
       </div>

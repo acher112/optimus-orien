@@ -3,7 +3,7 @@ import {
   X, Copy, Check, Eye, EyeOff, RefreshCw, KeyRound, Mail, UserRound,
   ShieldCheck, Printer, Search, Building2, School, GraduationCap, AlertCircle
 } from 'lucide-react';
-import { request } from './api';
+import { request, getPortalLoginUrl } from './api';
 import { Avatar } from './components/Avatar';
 
 export interface UserCredentialsData {
@@ -88,7 +88,7 @@ export const UserCredentialsModal: React.FC<Props> = ({
 
   const copyAll = () => {
     if (!data) return;
-    const origin = window.location.origin;
+    const loginUrl = getPortalLoginUrl(data.login_url || '/login');
     const slip = [
       '==========================================',
       '      OPTIMUS ORIEN PORTAL CREDENTIALS    ',
@@ -102,7 +102,7 @@ export const UserCredentialsModal: React.FC<Props> = ({
       `Email      : ${data.email}`,
       `Username   : ${data.username}`,
       `Password   : ${data.password}`,
-      `Login URL  : ${origin}${data.login_url || '/app'}`,
+      `Login URL  : ${loginUrl}`,
       '=========================================='
     ].filter(Boolean).join('\n');
 
@@ -740,7 +740,7 @@ export const UserCredentialsModal: React.FC<Props> = ({
                   <ShieldCheck size={14} style={{ color: '#0284c7' }} /> Login Portal:
                 </div>
                 Users can log in using either their <strong>Email</strong> or <strong>Username</strong> with the password above at{' '}
-                <span style={{ color: '#0284c7', textDecoration: 'underline' }}>{window.location.origin}{data.login_url || '/app'}</span>.
+                <span style={{ color: '#0284c7', textDecoration: 'underline' }}>{getPortalLoginUrl(data.login_url || '/login')}</span>. You can change it later in your profile.
               </div>
             </div>
           )}

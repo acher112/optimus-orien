@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg4" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="100%" stop-color="#bae6fd"/>
+    </radialGradient>
+    <radialGradient id="skin4" cx="44%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#e6b08a"/>
+      <stop offset="75%" stop-color="#cb8a60"/>
+      <stop offset="100%" stop-color="#ab6c43"/>
+    </radialGradient>
+    <linearGradient id="suit4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <filter id="sh4" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg4)"/>
+  <g filter="url(#sh4)">
+    <!-- Suit, Shirt & Burgundy Tie -->
+    <path d="M98 512 C104 382, 164 340, 256 340 C348 340, 408 382, 414 512 Z" fill="url(#suit4)"/>
+    <path d="M210 340 L256 460 L302 340 Z" fill="#ffffff"/>
+    <path d="M245 348 L267 348 L272 435 L256 456 L240 435 Z" fill="#9f1239"/>
+    <!-- Neck -->
+    <rect x="224" y="292" width="64" height="62" rx="24" fill="url(#skin4)"/>
+    <!-- Ears -->
+    <ellipse cx="158" cy="232" rx="18" ry="26" fill="#c7875d"/>
+    <ellipse cx="354" cy="232" rx="18" ry="26" fill="#c7875d"/>
+    <!-- Head -->
+    <path d="M164 214 C164 134, 348 134, 348 214 C348 286, 306 328, 256 328 C206 328, 164 286, 164 214 Z" fill="url(#skin4)"/>
+    <!-- Silver-streaked Hair -->
+    <path d="M158 206 C152 128, 198 96, 256 96 C314 96, 360 128, 354 206 C340 166, 304 146, 256 146 C208 146, 172 166, 158 206 Z" fill="#374151"/>
+    <path d="M174 152 Q216 124 256 126" fill="none" stroke="#9ca3af" stroke-width="8" stroke-linecap="round"/>
+    <!-- Eyes -->
+    <ellipse cx="216" cy="222" rx="15" ry="16" fill="#ffffff"/>
+    <ellipse cx="296" cy="222" rx="15" ry="16" fill="#ffffff"/>
+    <circle cx="218" cy="223" r="9.5" fill="#1e1816"/>
+    <circle cx="298" cy="223" r="9.5" fill="#1e1816"/>
+    <circle cx="222" cy="219" r="3" fill="#ffffff"/>
+    <circle cx="302" cy="219" r="3" fill="#ffffff"/>
+    <!-- Glasses -->
+    <rect x="190" y="202" width="54" height="40" rx="10" fill="none" stroke="#1e293b" stroke-width="4.5"/>
+    <rect x="268" y="202" width="54" height="40" rx="10" fill="none" stroke="#1e293b" stroke-width="4.5"/>
+    <line x1="244" y1="221" x2="268" y2="221" stroke="#1e293b" stroke-width="4.5"/>
+    <!-- Eyebrows -->
+    <path d="M196 192 Q216 184 236 191" fill="none" stroke="#374151" stroke-width="6" stroke-linecap="round"/>
+    <path d="M276 191 Q296 184 316 192" fill="none" stroke="#374151" stroke-width="6" stroke-linecap="round"/>
+    <!-- Nose & Smile -->
+    <path d="M249 248 Q256 258 264 248" fill="none" stroke="#9b5f38" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M230 278 Q256 295 282 278" fill="none" stroke="#7c2d12" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -143,7 +143,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '20px', marginBottom: '22px' }}>
               <div>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(6, 182, 212, 0.1)', border: '1px solid rgba(6, 182, 212, 0.3)', color: '#0891b2', padding: '4px 12px', borderRadius: '100px', fontSize: '0.8rem', fontWeight: 700, marginBottom: '10px' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(128, 255, 255, 0.22)', border: '1px solid #80FFFF', color: '#0f172a', padding: '4px 12px', borderRadius: '100px', fontSize: '0.8rem', fontWeight: 700, marginBottom: '10px' }}>
                   <Award size={15} />
                   <span>PUBLIC CAMPUS LEADERBOARD</span>
                 </div>
@@ -160,8 +160,8 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                   onClick={() => navigate('/tutors')}
                   style={{
                     background: '#ffffff',
-                    color: '#0e7490',
-                    border: '1.5px solid #06b6d4',
+                    color: '#0f172a',
+                    border: '1.5px solid #80FFFF',
                     padding: '10px 18px',
                     borderRadius: '10px',
                     fontWeight: 700,
@@ -178,8 +178,8 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                 <button
                   onClick={() => navigate('/schools')}
                   style={{
-                    background: 'var(--brand-primary, #06b6d4)',
-                    color: '#ffffff',
+                    background: '#80FFFF',
+                    color: '#0f172a',
                     border: 'none',
                     padding: '10px 20px',
                     borderRadius: '10px',
@@ -189,7 +189,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '8px',
-                    boxShadow: '0 4px 14px rgba(6, 182, 212, 0.35)'
+                    boxShadow: '0 4px 14px rgba(128, 255, 255, 0.45)'
                   }}
                 >
                   <span>Explore Full Leaderboard</span>
@@ -238,8 +238,8 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
               <button
                 type="submit"
                 style={{
-                  background: 'var(--brand-primary, #06b6d4)',
-                  color: '#ffffff',
+                  background: '#80FFFF',
+                  color: '#0f172a',
                   border: 'none',
                   padding: '0 20px',
                   height: '34px',
@@ -279,7 +279,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
               <a
                 href="/schools/methodology"
                 onClick={(e) => { e.preventDefault(); navigate('/schools/methodology'); }}
-                style={{ marginLeft: 'auto', color: 'var(--brand-primary, #06b6d4)', textDecoration: 'underline', fontSize: '0.84rem', fontWeight: 600 }}
+                style={{ marginLeft: 'auto', color: '#0891b2', textDecoration: 'underline', fontSize: '0.84rem', fontWeight: 600 }}
               >
                 How We Compute Rankings
               </a>

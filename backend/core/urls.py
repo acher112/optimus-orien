@@ -461,9 +461,14 @@ urlpatterns = [
 
     # Independent Classroom Ecosystem (Teacher, Student & Parent)
     path('independent/register/', independent_views.independent_teacher_register),
+    path('independent/class-groups/', independent_views.independent_class_groups_list_create),
+    path('independent/class-groups/<int:group_id>/', independent_views.independent_class_group_detail),
+    path('independent/class-groups/<int:group_id>/subjects/', independent_views.independent_class_group_add_subject),
+    path('independent/class-groups/<int:group_id>/enroll-student/', independent_views.independent_class_group_enroll_student),
     path('independent/classrooms/', independent_views.independent_classrooms_list_create),
     path('independent/classrooms/<int:pk>/', independent_views.independent_classroom_detail),
     path('independent/classrooms/<int:classroom_id>/students/', independent_views.independent_classroom_students),
+    path('independent/classrooms/<int:classroom_id>/importable-students/', independent_views.independent_importable_students),
     path('independent/enrollments/<int:enrollment_id>/credentials/', independent_views.independent_enrollment_credentials),
     path('independent/enrollments/<int:enrollment_id>/reset-credentials/', independent_views.independent_enrollment_reset_credentials),
     path('independent/enrollments/<int:enrollment_id>/credentials-pdf/', independent_views.independent_credentials_pdf),

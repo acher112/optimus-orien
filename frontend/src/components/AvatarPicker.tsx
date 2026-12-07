@@ -367,10 +367,10 @@ export const AvatarPicker: React.FC<AvatarPickerProps> = ({
               }}
             >
               {[
-                { id: 'all', label: 'All 3D Avatars (12)' },
-                { id: 'student', label: 'Students', icon: GraduationCap },
-                { id: 'teacher', label: 'Faculty & Teachers', icon: BookOpen },
-                { id: 'principal', label: 'Institutional Leadership', icon: Building2 },
+                { id: 'all', label: `All Avatars (${AVATAR_PRESETS.length})` },
+                { id: 'student', label: `Students (${AVATAR_PRESETS.filter(p => p.category === 'student').length})`, icon: GraduationCap },
+                { id: 'teacher', label: `Faculty & Teachers (${AVATAR_PRESETS.filter(p => p.category === 'teacher').length})`, icon: BookOpen },
+                { id: 'principal', label: `Institutional Leadership (${AVATAR_PRESETS.filter(p => p.category === 'principal').length})`, icon: Building2 },
               ].map((tab) => {
                 const isActive = activeCategory === tab.id;
                 return (

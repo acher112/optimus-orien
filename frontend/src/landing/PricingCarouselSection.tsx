@@ -127,7 +127,7 @@ export default function PricingCarouselSection({
       zIndex,
       opacity,
       pointerEvents,
-      '--accent': 'var(--brand-primary, #06b6d4)',
+      '--accent': '#80FFFF',
     } as React.CSSProperties;
   };
 

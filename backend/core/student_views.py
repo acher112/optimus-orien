@@ -506,6 +506,122 @@ def student_results(request):
     return Response(profile)
 
 
+def _independent_student_profile_response(user):
+    """Builds the 360-degree profile payload for an independent student account."""
+    from core.models import IndependentEnrollment, IndependentAttendance, IndependentGrade
+
+    enrollments = list(
+        IndependentEnrollment.objects.filter(student_user=user, status='active')
+        .select_related('classroom', 'classroom__teacher')
+        .order_by('-enrolled_at')
+    )
+    if not enrollments:
+        enrollments = list(
+            IndependentEnrollment.objects.filter(student_user=user)
+            .select_related('classroom', 'classroom__teacher')
+            .order_by('-enrolled_at')
+        )
+
+    primary = enrollments[0] if enrollments else None
+    teacher = primary.classroom.teacher if primary and primary.classroom else None
+    teacher_name = (teacher.get_full_name() or teacher.username) if teacher else 'Independent Tutor'
+    class_names = [e.classroom.name for e in enrollments if e.classroom]
+    class_display = ', '.join(dict.fromkeys(class_names)) if class_names else 'Independent Classroom'
+    ay_name = primary.classroom.academic_year if (primary and primary.classroom and primary.classroom.academic_year) else 'Current Academic Year'
+
+    att_records = IndependentAttendance.objects.filter(student_user=user)
+    held_days = att_records.count()
+    present_cnt = att_records.filter(status='present').count()
+    late_cnt = att_records.filter(status='late').count()
+    absent_cnt = att_records.filter(status='absent').count()
+    leave_cnt = att_records.filter(status__in=['leave', 'excused']).count()
+    denominator = max(held_days - leave_cnt, 0)
+    attended = present_cnt + late_cnt
+    att_rate = round((attended / denominator * 100), 1) if denominator > 0 else 0.0
+
+    grades = list(
+        IndependentGrade.objects.filter(student_user=user, assessment__published=True)
+        .select_related('assessment', 'assessment__classroom')
+        .order_by('-assessment__date')[:12]
+    )
+    recent_grades = []
+    pcts = []
+    for g in grades:
+        max_m = g.assessment.max_marks or 100
+        pct = round((float(g.score) / float(max_m) * 100), 1) if (max_m and g.score is not None) else None
+        if pct is not None:
+            pcts.append(pct)
+        recent_grades.append({
+            'assessment_title': g.assessment.title,
+            'subject_name': g.assessment.subject or (g.assessment.classroom.subject if g.assessment.classroom else 'General'),
+            'marks': float(g.score) if g.score is not None else None,
+            'max_marks': float(max_m),
+            'percentage': pct,
+            'date': g.assessment.date.isoformat() if g.assessment.date else None,
+        })
+
+    overall_pct = round(sum(pcts) / len(pcts), 1) if pcts else None
+    quiz_perf = get_student_quiz_performance(student=None, user=user)
+    full_name = user.get_full_name() or (primary.student_name if primary else user.username)
+
+    return Response({
+        'id': user.id,
+        'is_independent': True,
+        'full_name': full_name,
+        'first_name': user.first_name or (full_name.split(' ')[0] if full_name else ''),
+        'last_name': user.last_name or '',
+        'admission_number': primary.admission_number if primary else f"IND-{user.id}",
+        'father_name': primary.guardian_name if primary else '',
+        'mother_name': '',
+        'guardian_phone': primary.guardian_phone if primary else '',
+        'email': user.email or '',
+        'gender': getattr(user, 'gender', '') or '',
+        'avatar_image': getattr(user, 'avatar_image', '') or '',
+        'date_of_birth': None,
+        'enrolled_on': primary.enrolled_at.date().isoformat() if primary and primary.enrolled_at else None,
+        'school_id': None,
+        'school_name': f"{teacher_name}'s Independent Academy" if teacher else 'Independent Classroom',
+        'school_code': primary.classroom.code if primary and primary.classroom else 'IND',
+        'city': '',
+        'class_id': primary.classroom_id if primary else None,
+        'class_name': class_display,
+        'section': primary.classroom.grade if primary and primary.classroom else '',
+        'class_teacher_name': teacher_name,
+        'academic_year': ay_name,
+        'active': user.is_active,
+        'guardians': [],
+        'username': user.username,
+        'has_account': True,
+        'must_change_password': getattr(user, 'must_change_password', False),
+        'attendance_summary': {
+            'rate': att_rate,
+            'attended_days': attended,
+            'held_days': held_days,
+            'present_count': present_cnt,
+            'late_count': late_cnt,
+            'absent_count': absent_cnt,
+            'leave_count': leave_cnt,
+            'formula': f"{attended} of {denominator} days attended ({att_rate}%)"
+        },
+        'academic_summary': {
+            'overall_percentage': overall_pct,
+            'class_average': None,
+            'difference': None,
+            'difference_text': None,
+            'status': 'published' if overall_pct is not None else 'pending',
+            'subjects': [],
+            'boys_class_average': None,
+            'girls_class_average': None,
+        },
+        'recent_grades': recent_grades,
+        'quiz_summary': quiz_perf['summary'],
+        'quiz_performance': quiz_perf['attempts'],
+        'performance_trajectory': [],
+        'grade_history': [],
+        'transfer_record': None,
+    })
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def student_profile(request):
@@ -515,6 +631,10 @@ def student_profile(request):
     recent assessment grades, and full attendance overview.
     """
     student_id = request.query_params.get('student_id')
+    if request.user.role == 'student' and not Student.objects.filter(user=request.user).exists():
+        from core.models import IndependentEnrollment
+        if getattr(request.user, 'is_independent', False) or IndependentEnrollment.objects.filter(student_user=request.user).exists():
+            return _independent_student_profile_response(request.user)
     student = _resolve_student_for_user(request, student_id)
 
     active_enr = student.enrollments.filter(end_date__isnull=True).select_related('school_class__academic_year', 'school_class__school').first()

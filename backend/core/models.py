@@ -4142,12 +4142,44 @@ class IndependentTeacherProfile(models.Model):
         return f"TutorProfile: {self.user.get_full_name() or self.user.username}"
 
 
+class IndependentClassGroup(models.Model):
+    """
+    Top-level Class / Grade Cohort (e.g., 'Class 6') created by an independent
+    teacher, containing one or more subject classrooms (IndependentClassroom).
+    """
+    teacher = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_class_groups')
+    name = models.CharField(max_length=120)
+    grade = models.CharField(max_length=60, blank=True, default='')
+    curriculum = models.CharField(max_length=120, blank=True, default='')
+    academic_year = models.CharField(max_length=60, blank=True, default='2026-2027')
+    color = models.CharField(max_length=20, default='#06b6d4')
+    archived = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['teacher', 'archived'], name='ind_cg_teach_arch_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.teacher.username})"
+
+
 class IndependentClassroom(models.Model):
     """
-    Classroom created and managed directly by an independent teacher or tutor.
+    Classroom / Subject batch created and managed directly by an independent teacher or tutor.
     Operates without requiring an institutional school subscription.
     """
     teacher = models.ForeignKey(User, on_delete=models.CASCADE, related_name='independent_classrooms')
+    class_group = models.ForeignKey(
+        IndependentClassGroup,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='subjects'
+    )
     name = models.CharField(max_length=120)
     code = models.CharField(max_length=32, unique=True, db_index=True)
     grade = models.CharField(max_length=60, blank=True, default='')

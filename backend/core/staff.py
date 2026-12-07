@@ -481,7 +481,8 @@ def staff_list(request):
         try:
             from django.core.mail import send_mail
             from django.conf import settings
-            base_fe = getattr(settings, 'FRONTEND_URL', 'https://optimus-orien.vercel.app').rstrip('/')
+            _raw_fe = getattr(settings, 'FRONTEND_URL', '') or 'https://optimusorien.com'
+            base_fe = ('https://optimusorien.com' if 'optimus-orien.vercel.app' in _raw_fe else _raw_fe).rstrip('/')
             if temporary_pwd:
                 subject = f"Your Login Credentials for {school.name} - Optimus Orien"
                 message = (
@@ -632,7 +633,8 @@ def staff_detail(request, pk):
                 try:
                     from django.core.mail import send_mail
                     from django.conf import settings
-                    base_fe = getattr(settings, 'FRONTEND_URL', 'https://optimus-orien.vercel.app').rstrip('/')
+                    _raw_fe = getattr(settings, 'FRONTEND_URL', '') or 'https://optimusorien.com'
+                    base_fe = ('https://optimusorien.com' if 'optimus-orien.vercel.app' in _raw_fe else _raw_fe).rstrip('/')
                     subject = f"Your Password Has Been Updated - {s.school.name}"
                     message = (
                         f"Hello {s.full_name},\n\n"

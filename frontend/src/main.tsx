@@ -10,7 +10,7 @@ import {
   Sparkles, Sun, Moon, Trash2, TrendingUp, Upload, UploadCloud, UserCheck, UserRound, Users,
   Wallet, X, AlertCircle, Clock, FileSpreadsheet, KeyRound, PhoneCall, AlertTriangle,
   CreditCard, Lock, Crown, Globe, Home, Palette, Share2, Trophy, Eye,
-  FolderOpen, Grid, HelpCircle, Star, Timer
+  FolderOpen, Grid, HelpCircle, Star, Timer, FileText, FolderKanban, DollarSign
 } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, Line, ComposedChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts';
 import {
@@ -2718,25 +2718,58 @@ function App() {
             <>
               <div className="nav-label">STUDIO WORKSPACE</div>
               <nav>
-                <div className="nav-sublabel">CLASSROOM &amp; TEACHING</div>
+                <div className="nav-sublabel">CLASSROOM &amp; SUBJECTS</div>
                 {[
+                  { key: 'classrooms', viewName: 'classrooms', tabName: 'analytics', label: 'My Classes & Subjects', icon: BookOpen },
                   { key: 'analytics', viewName: 'classroom_detail', tabName: 'analytics', label: 'Overview & Analytics', icon: Sparkles },
                   { key: 'progress_grid', viewName: 'classroom_detail', tabName: 'progress_grid', label: 'Class Progress Grid', icon: Grid },
-                  { key: 'classrooms', viewName: 'classrooms', tabName: 'analytics', label: 'My Classrooms', icon: BookOpen },
-                  { key: 'homework_hub', viewName: 'homework_hub', tabName: 'analytics', label: 'Homework Manager', icon: ClipboardList },
+                  { key: 'homework_insights', viewName: 'classroom_detail', tabName: 'homework_insights', label: 'Homework Insights', icon: ClipboardList },
+                  { key: 'gaps', viewName: 'classroom_detail', tabName: 'gaps', label: 'Knowledge Gaps', icon: ShieldAlert },
+                  { key: 'weekly', viewName: 'classroom_detail', tabName: 'weekly', label: 'Weekly & Timeline', icon: Clock },
+                  { key: 'students', viewName: 'classroom_detail', tabName: 'students', label: 'Students', icon: Users },
+                  { key: 'attendance', viewName: 'classroom_detail', tabName: 'attendance', label: 'Attendance', icon: ClipboardCheck },
+                  { key: 'assessments', viewName: 'classroom_detail', tabName: 'assessments', label: 'Tests & Marks', icon: Award },
+                  { key: 'homework', viewName: 'classroom_detail', tabName: 'homework', label: 'Homework List', icon: FileText },
+                  { key: 'stickers', viewName: 'classroom_detail', tabName: 'stickers', label: 'Behaviour & Notes', icon: Star },
+                  { key: 'seating', viewName: 'classroom_detail', tabName: 'seating', label: 'Seating Plan', icon: Grid },
+                  { key: 'groups', viewName: 'classroom_detail', tabName: 'groups', label: 'Groups & Projects', icon: FolderKanban },
+                  { key: 'discussions', viewName: 'classroom_detail', tabName: 'discussions', label: 'Doubt Board', icon: MessageSquare },
+                  { key: 'worksheets', viewName: 'classroom_detail', tabName: 'worksheets', label: 'Worksheets', icon: BookOpen },
+                ].map(item => {
+                  const Icon = item.icon;
+                  const active = page === 'Overview' && (
+                    item.viewName === 'classroom_detail'
+                      ? indTeacherSection.view === 'classroom_detail' && indTeacherSection.classTab === item.tabName
+                      : item.viewName === 'classrooms'
+                      ? indTeacherSection.view === 'classrooms' || indTeacherSection.view === 'class_detail'
+                      : indTeacherSection.view === item.viewName
+                  );
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => goIndTeacherSection(item.viewName, item.tabName)}
+                      className={'nav-item ' + (active ? 'selected' : '')}
+                    >
+                      <span className="nav-icon-badge"><Icon size={16} strokeWidth={1.9} /></span>
+                      <span className="nav-item-title">{item.label}</span>
+                    </button>
+                  );
+                })}
+
+                <div className="nav-sublabel" style={{ marginTop: 14 }}>WORKSPACE TOOLS</div>
+                {[
+                  { key: 'homework_hub', viewName: 'homework_hub', tabName: 'analytics', label: 'Homework Hub', icon: ClipboardList },
                   { key: 'test_scheduler', viewName: 'test_scheduler', tabName: 'analytics', label: 'Test Scheduler', icon: CalendarDays },
                   { key: 'meetings', viewName: 'meetings', tabName: 'analytics', label: 'Parent Meetings', icon: Users },
                   { key: 'resources', viewName: 'resources', tabName: 'analytics', label: 'Resource Library', icon: FolderOpen },
                   { key: 'announcements', viewName: 'announcements', tabName: 'analytics', label: 'Announcements', icon: Megaphone },
                   { key: 'exam_criteria', viewName: 'exam_criteria', tabName: 'analytics', label: 'Set Exam Criteria', icon: SlidersHorizontal },
                   { key: 'tutor_profile', viewName: 'tutor_profile', tabName: 'analytics', label: 'Tutor Profile & Fees', icon: Award },
+                  { key: 'billing', viewName: 'billing', tabName: 'analytics', label: 'Tuition & Billing', icon: DollarSign },
                 ].map(item => {
                   const Icon = item.icon;
-                  const active = page === 'Overview' && (
-                    item.viewName === 'classroom_detail'
-                      ? indTeacherSection.view === 'classroom_detail' && indTeacherSection.classTab === item.tabName
-                      : indTeacherSection.view === item.viewName
-                  );
+                  const active = page === 'Overview' && indTeacherSection.view === item.viewName;
                   return (
                     <button
                       key={item.key}

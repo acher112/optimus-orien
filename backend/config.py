@@ -51,11 +51,11 @@ REST_FRAMEWORK={'DEFAULT_AUTHENTICATION_CLASSES':['rest_framework.authentication
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5242880  # 5MB max upload
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5242880  # 5MB max file
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 1000
-_DEFAULT_ORIGINS='http://localhost:5173,https://optimus-orien.vercel.app,https://optimus-orien-api.onrender.com'
+_DEFAULT_ORIGINS='http://localhost:5173,https://optimusorien.com,https://www.optimusorien.com,https://optimus-orien.vercel.app,https://optimus-orien-api.onrender.com'
 CORS_ALLOWED_ORIGINS=[o.strip() for o in os.getenv('CORS_ALLOWED_ORIGINS',_DEFAULT_ORIGINS).split(',') if o.strip()]
 CORS_ALLOW_CREDENTIALS=True
 CSRF_TRUSTED_ORIGINS=[o.strip() for o in os.getenv('CSRF_TRUSTED_ORIGINS',_DEFAULT_ORIGINS).split(',') if o.strip()]
-for _origin in ('https://optimus-orien.vercel.app','https://optimus-orien-api.onrender.com'):
+for _origin in ('https://optimusorien.com','https://www.optimusorien.com','https://optimus-orien.vercel.app','https://optimus-orien-api.onrender.com'):
  if _origin not in CSRF_TRUSTED_ORIGINS:CSRF_TRUSTED_ORIGINS.append(_origin)
  if _origin not in CORS_ALLOWED_ORIGINS:CORS_ALLOWED_ORIGINS.append(_origin)
 SESSION_COOKIE_HTTPONLY=True
@@ -94,6 +94,7 @@ PADDLE_VERIFY_WEBHOOK_WITH_API = os.getenv('PADDLE_VERIFY_WEBHOOK_WITH_API', 'tr
 PADDLE_PRODUCT_ID_STANDARD = os.getenv('PADDLE_PRODUCT_ID_STANDARD', '')
 PADDLE_PRODUCT_ID_PREMIUM = os.getenv('PADDLE_PRODUCT_ID_PREMIUM', '')
 FRONTEND_BASE_URL = os.getenv('FRONTEND_BASE_URL', 'http://localhost:5173')
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'https://optimusorien.com')
 
 LOGGING={'version':1,'disable_existing_loggers':False,'handlers':{'console':{'class':'logging.StreamHandler'}},'loggers':{'django.request':{'handlers':['console'],'level':'WARNING','propagate':False},'core':{'handlers':['console'],'level':'INFO','propagate':False}}}
 

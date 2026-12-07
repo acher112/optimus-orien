@@ -12,7 +12,7 @@ export const StudentProfile: React.FC<Props> = ({ user, notify }) => {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showPwdCard, setShowPwdCard] = useState(false);
+  const [showPwdCard, setShowPwdCard] = useState(true);
 
   // Password Change state
   const [oldPassword, setOldPassword] = useState('');
@@ -93,7 +93,7 @@ export const StudentProfile: React.FC<Props> = ({ user, notify }) => {
     name: profile.full_name || `Student-ID-${profile.id}`,
     role: 'student',
     registryId: `REGISTRY ID: STUDENT-${profile.admission_number || profile.id}`,
-    email: `${profile.username || `student-id-${profile.id}`}@${profile.school_name ? profile.school_name.toLowerCase().replace(/[^a-z0-9]/g, '') : 'edu'}.us`,
+    email: profile.email || `${profile.username || `student-id-${profile.id}`}@${profile.school_name ? profile.school_name.toLowerCase().replace(/[^a-z0-9]/g, '') : 'edu'}.us`,
     phone: profile.guardian_phone || '—',
     idNumber: profile.admission_number ? `ID-${profile.admission_number}` : `ID-${profile.id}`,
     location: profile.school_name ? `${profile.school_name}${profile.city ? `, ${profile.city}` : ''}` : '—',

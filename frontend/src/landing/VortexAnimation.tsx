@@ -49,7 +49,7 @@ export default function VortexAnimation() {
       const count = isMobile ? 360 : 1200;
 
       const clusterConfigs = [
-        { cx: width * 0.5, cy: height * 0.5, scale: 1.25, fraction: 1.0, color: '#06b6d4', alpha: 0.75 }, // Center Big Circle (Always Cyan)
+        { cx: width * 0.5, cy: height * 0.5, scale: 1.25, fraction: 1.0, color: '#80FFFF', alpha: 0.9 }, // Center Big Circle (#80FFFF)
       ];
 
       clusters = clusterConfigs.map((cfg) => {

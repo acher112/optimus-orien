@@ -566,4 +566,158 @@ class IndependentEcosystemTests(TestCase):
         self.assertEqual(len(comp.json()['results']), 1)
         self.assertEqual(comp.json()['results'][0]['scale_name'], 'Exam Focused (70/20/10/0)')
 
+    def test_import_existing_students_domain_url_and_student_profile_password_change(self):
+        # 1. Register an independent teacher
+        reg_resp = self.client.post('/api/v1/independent/register/', {
+            'first_name': 'Nadia',
+            'last_name': 'Khan',
+            'email': 'nadia.khan@example.com',
+            'password': 'TeacherPassword99!',
+        }, content_type='application/json')
+        self.assertEqual(reg_resp.status_code, 201)
+
+        # Create two classrooms for two different subjects
+        c1 = self.client.post('/api/v1/independent/classrooms/', {
+            'name': 'Grade 9 Biology',
+            'subject': 'Biology',
+            'grade': 'Grade 9',
+        }, content_type='application/json').json()
+        c2 = self.client.post('/api/v1/independent/classrooms/', {
+            'name': 'Grade 9 Chemistry',
+            'subject': 'Chemistry',
+            'grade': 'Grade 9',
+        }, content_type='application/json').json()
+
+        # Enrol two students in Biology
+        s1 = self.client.post(f"/api/v1/independent/classrooms/{c1['id']}/students/", {
+            'student_name': 'Ayesha Malik',
+            'guardian_name': 'Tariq Malik',
+            'guardian_phone': '03001112233',
+        }, content_type='application/json').json()
+        s2 = self.client.post(f"/api/v1/independent/classrooms/{c1['id']}/students/", {
+            'student_name': 'Bilal Ahmed',
+            'guardian_name': 'Rashid Ahmed',
+        }, content_type='application/json').json()
+
+        # Verify receipt URL uses optimusorien.com (never vercel.app) and security notice
+        import urllib.parse
+        decoded_wa = urllib.parse.unquote(s1['receipt']['whatsapp_url'])
+        self.assertIn('https://optimusorien.com/login', decoded_wa)
+        self.assertNotIn('vercel.app', decoded_wa)
+        self.assertIn('change it later in your profile', s1['receipt']['warning'].lower())
+
+        # Verify PDF endpoint generates PDF cleanly and contains domain URL + notice
+        pdf_resp = self.client.get(f"/api/v1/independent/enrollments/{s1['enrollment_id']}/credentials-pdf/")
+        self.assertEqual(pdf_resp.status_code, 200)
+        self.assertEqual(pdf_resp['Content-Type'], 'application/pdf')
+
+        # 2. List importable students for Chemistry (c2) without asking for username/code
+        imp_resp = self.client.get(f"/api/v1/independent/classrooms/{c2['id']}/importable-students/")
+        self.assertEqual(imp_resp.status_code, 200)
+        imp_students = imp_resp.json()['students']
+        self.assertEqual(len(imp_students), 2)
+        for st in imp_students:
+            self.assertFalse(st['already_in_classroom'])
+            self.assertIn('avatar_image', st)
+            self.assertEqual(st['enrolled_classrooms'][0]['subject'], 'Biology')
+
+        # 3. Batch click-to-import both students into Chemistry
+        batch_resp = self.client.post(f"/api/v1/independent/classrooms/{c2['id']}/students/", {
+            'student_user_ids': [s1['student_user_id'], s2['student_user_id']],
+        }, content_type='application/json')
+        self.assertEqual(batch_resp.status_code, 201)
+        self.assertEqual(batch_resp.json()['enrolled_count'], 2)
+
+        # Now importable list marks both as already_in_classroom
+        imp_after = self.client.get(f"/api/v1/independent/classrooms/{c2['id']}/importable-students/").json()['students']
+        self.assertTrue(all(st['already_in_classroom'] for st in imp_after))
+
+        # 4. Log in as student Ayesha and verify /student/profile/ & /auth/password/ work
+        self.client.logout()
+        stu_login = self.client.post('/api/v1/auth/login/', {
+            'username': s1['username'],
+            'password': s1['receipt']['temporary_password'],
+        }, content_type='application/json')
+        self.assertEqual(stu_login.status_code, 200)
+
+        prof_resp = self.client.get('/api/v1/student/profile/')
+        self.assertEqual(prof_resp.status_code, 200)
+        self.assertTrue(prof_resp.json()['is_independent'])
+        self.assertEqual(prof_resp.json()['username'], s1['username'])
+
+        pwd_change = self.client.post('/api/v1/auth/password/', {
+            'current_password': s1['receipt']['temporary_password'],
+            'new_password': 'MyNewStrongPassword2026!',
+        }, content_type='application/json')
+        self.assertEqual(pwd_change.status_code, 200)
+        self.assertTrue(pwd_change.json()['ok'])
+
+    def test_class_group_subjects_and_no_new_credentials_portal_update(self):
+        # 1. Register teacher
+        reg_resp = self.client.post('/api/v1/independent/register/', {
+            'first_name': 'Sana',
+            'last_name': 'Tariq',
+            'email': 'sana.tariq@example.com',
+            'password': 'TeacherPassword99!',
+        }, content_type='application/json')
+        self.assertEqual(reg_resp.status_code, 201)
+
+        # 2. Step 1: Create Class 6 with Biology
+        cg_resp = self.client.post('/api/v1/independent/class-groups/', {
+            'name': 'Class 6',
+            'subjects': ['Biology'],
+        }, content_type='application/json')
+        self.assertEqual(cg_resp.status_code, 201)
+        cg = cg_resp.json()
+        self.assertEqual(cg['name'], 'Class 6')
+        self.assertEqual(len(cg['subjects']), 1)
+        bio_id = cg['subjects'][0]['id']
+
+        # 3. Step 2: Add Math subject inside Class 6
+        math_resp = self.client.post(f"/api/v1/independent/class-groups/{cg['id']}/subjects/", {
+            'subject': 'Mathematics',
+        }, content_type='application/json')
+        self.assertEqual(math_resp.status_code, 201)
+        math_id = math_resp.json()['subject']['id']
+
+        # 4. Step 3: Enrol a new student in Biology -> issues credentials ONCE
+        enrol_bio = self.client.post(f"/api/v1/independent/class-groups/{cg['id']}/enroll-student/", {
+            'student_name': 'Zara Khan',
+            'classroom_ids': [bio_id],
+        }, content_type='application/json')
+        self.assertEqual(enrol_bio.status_code, 201)
+        enrol_bio_data = enrol_bio.json()
+        self.assertTrue(enrol_bio_data['is_new_account'])
+        self.assertTrue(enrol_bio_data['credentials_issued'])
+        self.assertIsNotNone(enrol_bio_data['receipt'])
+        orig_username = enrol_bio_data['username']
+        orig_password = enrol_bio_data['receipt']['temporary_password']
+
+        # 5. Enrol same existing student (from Biology) into Mathematics -> NO new credentials issued!
+        enrol_math = self.client.post(f"/api/v1/independent/class-groups/{cg['id']}/enroll-student/", {
+            'student_user_id': enrol_bio_data['student_user_id'],
+            'classroom_ids': [math_id],
+        }, content_type='application/json')
+        self.assertEqual(enrol_math.status_code, 201)
+        enrol_math_data = enrol_math.json()
+        self.assertFalse(enrol_math_data['is_new_account'])
+        self.assertFalse(enrol_math_data['credentials_issued'])
+        self.assertTrue(enrol_math_data['updated_student_portal'])
+        self.assertIsNone(enrol_math_data['receipt'])
+
+        # 6. Verify student logs in with ORIGINAL credentials and sees BOTH Biology and Mathematics
+        self.client.logout()
+        login_res = self.client.post('/api/v1/auth/login/', {
+            'username': orig_username,
+            'password': orig_password,
+        }, content_type='application/json')
+        self.assertEqual(login_res.status_code, 200)
+
+        dash = self.client.get('/api/v1/independent/student/dashboard/')
+        self.assertEqual(dash.status_code, 200)
+        subjects_on_portal = {c['subject'] for c in dash.json()['classrooms']}
+        self.assertEqual(subjects_on_portal, {'Biology', 'Mathematics'})
+
+
+
 

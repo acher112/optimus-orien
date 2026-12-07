@@ -1,5 +1,6 @@
 import React from 'react';
 import { Printer, X, Copy, Check, KeyRound } from 'lucide-react';
+import { getPortalLoginUrl } from './api';
 
 export interface CredentialsReceiptData {
   school_name: string;
@@ -29,7 +30,7 @@ export const CredentialsReceiptModal: React.FC<Props> = ({ receipt, onClose }) =
   const [copied, setCopied] = React.useState(false);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(`Username: ${receipt.username}\nPassword: ${receipt.temporary_password}\nLogin: ${window.location.origin}${receipt.login_url || '/app'}`);
+    navigator.clipboard.writeText(`Username: ${receipt.username}\nPassword: ${receipt.temporary_password}\nLogin: ${getPortalLoginUrl(receipt.login_url || '/login')}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
@@ -218,8 +219,8 @@ export const CredentialsReceiptModal: React.FC<Props> = ({ receipt, onClose }) =
           </div>
 
           {/* Simple Note & Date */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#64748b', paddingTop: 2 }}>
-            <span>Official login password. Keep safe. Contact school administration if reset is needed.</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#64748b', paddingTop: 2, gap: 10 }}>
+            <span>Keep credentials private. You can change it later in your profile.</span>
             <span>Date: <b>{receipt.issued_date || new Date().toISOString().split('T')[0]}</b></span>
           </div>
         </div>

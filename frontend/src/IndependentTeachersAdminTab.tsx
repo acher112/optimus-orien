@@ -4,7 +4,7 @@ import {
   Clock, Copy, Crown, DollarSign, Eye, GraduationCap, Key, Mail, Pencil,
   Phone, RefreshCw, Search, ShieldCheck, Trash2, UserCheck, Users, X
 } from 'lucide-react';
-import { request } from './api';
+import { request, getPortalLoginUrl } from './api';
 
 export interface IndependentTeachersAdminTabProps {
   teachers: any[];
@@ -1405,7 +1405,7 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard.writeText(`Username: ${resetReceipt.username}\nPassword: ${resetReceipt.temporary_password}\nLogin: ${window.location.origin}/login`);
+                  navigator.clipboard.writeText(`Username: ${resetReceipt.username}\nPassword: ${resetReceipt.temporary_password}\nLogin: ${getPortalLoginUrl(resetReceipt.login_url || '/login')}`);
                   setCopiedReceipt(true);
                 }}
                 style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}
