@@ -134,7 +134,7 @@ export const BehaviourObservationsTab: React.FC<{
           No observations recorded yet for this filter.
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
+        <div className="ind-grid-cards">
           {records.map(r => {
             const b = typeBadge(r.type);
             return (
@@ -170,8 +170,8 @@ export const BehaviourObservationsTab: React.FC<{
       )}
 
       {showAddModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 480, padding: 24, maxHeight: '90vh', overflowY: 'auto' }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 480 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>Record Student Observation</h3>
             <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
@@ -180,7 +180,7 @@ export const BehaviourObservationsTab: React.FC<{
                   {students.map(s => <option key={s.student_user_id} value={s.student_user_id}>{s.name}</option>)}
                 </select>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="ind-grid-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Observation Type</label>
                   <select value={obsType} onChange={e => setObsType(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}>
@@ -348,7 +348,7 @@ export const SeatingArrangementTab: React.FC<{
       </div>
 
       {/* Saved plans selector + layout config */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginBottom: 16, background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+      <div className="ind-grid-kpi" style={{ marginBottom: 16, background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
         <div>
           <label style={{ fontSize: 11, fontWeight: 800, color: '#64748b', display: 'block', marginBottom: 3 }}>Saved Arrangements ({plans.length})</label>
           <select value={activePlanId || ''} onChange={e => { const p = plans.find(x => String(x.id) === e.target.value); if (p) selectPlan(p); }} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '6px 8px', fontSize: 12.5 }}>
@@ -572,7 +572,7 @@ export const GroupProjectManagerTab: React.FC<{
           No student groups created yet. Click <b>New Group</b> to get started.
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 16 }}>
+        <div className="ind-grid-cards">
           {groups.map(g => (
             <div key={g.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -634,8 +634,8 @@ export const GroupProjectManagerTab: React.FC<{
       )}
 
       {showGroupModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24 }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 460 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>Create Student Group</h3>
             <form onSubmit={handleCreateGroup} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <input required type="text" value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="Group Name (e.g. Alpha Robotics)" style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
@@ -674,8 +674,8 @@ export const GroupProjectManagerTab: React.FC<{
       )}
 
       {showProjectModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24 }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 460 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>Assign Group Project</h3>
             <form onSubmit={handleCreateProject} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <select required value={projGroupId} onChange={e => setProjGroupId(e.target.value)} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}>
@@ -694,8 +694,8 @@ export const GroupProjectManagerTab: React.FC<{
       )}
 
       {editingProj && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 440, padding: 24 }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 440 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>Project Progress: {editingProj.title}</h3>
             <form onSubmit={handleSaveProjectProgress} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
@@ -719,8 +719,8 @@ export const GroupProjectManagerTab: React.FC<{
       )}
 
       {editingContribGroup && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 520, padding: 24 }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 520 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>Individual Contributions: {editingContribGroup.name}</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 320, overflowY: 'auto' }}>
               {editingContribGroup.members?.map((m: any) => {

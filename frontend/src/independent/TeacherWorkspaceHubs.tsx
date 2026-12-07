@@ -299,7 +299,7 @@ export const HomeworkHubView: React.FC<{
       </div>
 
       {data?.summary && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14 }}>
+        <div className="ind-grid-kpi">
           <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16 }}>
             <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Total Assignments</div>
             <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)', marginTop: 4 }}>{data.summary.total_assignments}</div>
@@ -329,7 +329,7 @@ export const HomeworkHubView: React.FC<{
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {data.assignments.map((a: any) => (
             <div key={a.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
-              <div style={{ flex: 1, minWidth: 240 }}>
+              <div className="ind-flex-main">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
                   <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--brand-primary, #4f46e5)', background: 'var(--brand-primary-light, #eef2ff)', padding: '2px 8px', borderRadius: 6 }}>
                     {a.classroom_name}
@@ -370,8 +370,8 @@ export const HomeworkHubView: React.FC<{
       )}
 
       {showCreateModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 520, padding: 24, maxHeight: '90vh', overflowY: 'auto' }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 520 }}>
             <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 800 }}>Create Class Assignment</h3>
             <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
@@ -388,7 +388,7 @@ export const HomeworkHubView: React.FC<{
                 <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Instructions &amp; Notes</label>
                 <textarea rows={3} value={instructions} onChange={e => setInstructions(e.target.value)} placeholder="Step-by-step instructions for students…" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="ind-grid-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Submission Deadline *</label>
                   <input required type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
@@ -416,7 +416,7 @@ export const HomeworkHubView: React.FC<{
                 />
                 {attachmentName && <div style={{ fontSize: 11.5, color: '#10b981', marginTop: 4 }}>Attached: {attachmentName}</div>}
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
+              <div className="ind-modal-footer">
                 <button type="button" onClick={() => setShowCreateModal(false)} style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
                 <button type="submit" style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Publish Assignment</button>
               </div>
@@ -533,7 +533,7 @@ export const TestSchedulerView: React.FC<{
         </button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+      <div className="ind-grid-kpi">
         <div style={{ background: '#eef2ff', borderRadius: 14, padding: 16 }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: '#4338ca', textTransform: 'uppercase' }}>Upcoming Tests</div>
           <div style={{ fontSize: 24, fontWeight: 900, color: '#1e1b4b', marginTop: 4 }}>{(data?.upcoming || []).length}</div>
@@ -571,7 +571,7 @@ export const TestSchedulerView: React.FC<{
           No {tab === 'upcoming' ? 'upcoming' : 'completed'} tests scheduled.
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 14 }}>
+        <div className="ind-grid-cards">
           {rows.map((t: any) => (
             <div key={t.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -599,8 +599,8 @@ export const TestSchedulerView: React.FC<{
       )}
 
       {showModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 520, padding: 24, maxHeight: '90vh', overflowY: 'auto' }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 520 }}>
             <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 800 }}>Schedule Test / Examination</h3>
             <form onSubmit={handleSchedule} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
@@ -609,7 +609,7 @@ export const TestSchedulerView: React.FC<{
                   {classrooms.map(c => <option key={c.id} value={c.id}>{c.name} ({c.subject})</option>)}
                 </select>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
+              <div className="ind-grid-2-1">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Title *</label>
                   <input required type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Monthly Unit Test" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
@@ -623,7 +623,7 @@ export const TestSchedulerView: React.FC<{
                   </select>
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="ind-grid-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Subject</label>
                   <input type="text" value={subject} onChange={e => setSubject(e.target.value)} placeholder="Defaults to class subject" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
@@ -637,7 +637,7 @@ export const TestSchedulerView: React.FC<{
                 <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Syllabus Coverage</label>
                 <textarea rows={2} value={syllabusCoverage} onChange={e => setSyllabusCoverage(e.target.value)} placeholder="Topics, exercises, and pages covered…" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+              <div className="ind-grid-3">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Date *</label>
                   <input required type="date" value={date} onChange={e => setDate(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
@@ -874,7 +874,7 @@ export const ParentMeetingManagerView: React.FC<{
         </button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 14 }}>
+      <div className="ind-grid-kpi">
         <div style={{ background: '#eef2ff', borderRadius: 14, padding: 16 }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: '#4338ca', textTransform: 'uppercase' }}>Total Slots Published</div>
           <div style={{ fontSize: 24, fontWeight: 900, color: '#1e1b4b', marginTop: 4 }}>{slots.length}</div>
@@ -954,15 +954,15 @@ export const ParentMeetingManagerView: React.FC<{
       )}
 
       {showCreateModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 480, padding: 24 }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 480 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>Create Parent Meeting Schedule</h3>
             <form onSubmit={handleCreateSlots} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
                 <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Meeting Title *</label>
                 <input required type="text" value={title} onChange={e => setTitle(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="ind-grid-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Target Classroom</label>
                   <select value={classroomId} onChange={e => { setClassroomId(e.target.value); setStudentUserId(''); }} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}>
@@ -1015,7 +1015,7 @@ export const ParentMeetingManagerView: React.FC<{
                   </div>
                 </div>
               )}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+              <div className="ind-grid-3">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>First Slot Start</label>
                   <input required type="time" value={startTime} onChange={e => setStartTime(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
@@ -1029,7 +1029,7 @@ export const ParentMeetingManagerView: React.FC<{
                   <input type="number" min="1" max="12" value={slotCount} onChange={e => setSlotCount(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10 }}>
+              <div className="ind-grid-1-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Mode</label>
                   <select value={meetingMode} onChange={e => setMeetingMode(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}>
@@ -1043,7 +1043,7 @@ export const ParentMeetingManagerView: React.FC<{
                   <input type="text" value={locationOrLink} onChange={e => setLocationOrLink(e.target.value)} placeholder="Zoom / Google Meet link or Room" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
                 </div>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
+              <div className="ind-modal-footer">
                 <button type="button" onClick={() => setShowCreateModal(false)} style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 14px', fontSize: 13, fontWeight: 600 }}>Cancel</button>
                 <button type="submit" disabled={timeClashes.length > 0} style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '8px 18px', fontSize: 13, fontWeight: 800 }}>Publish Slots</button>
               </div>
@@ -1053,11 +1053,11 @@ export const ParentMeetingManagerView: React.FC<{
       )}
 
       {editingSlot && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 500, padding: 24 }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 500 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>Meeting Record: {editingSlot.date} ({editingSlot.start_time})</h3>
             <form onSubmit={handleUpdateMeeting} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="ind-grid-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Slot Status</label>
                   <select value={editingSlot.status} onChange={e => setEditingSlot({ ...editingSlot, status: e.target.value })} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}>
@@ -1224,7 +1224,7 @@ export const ResourceLibraryView: React.FC<{
           No resources found. Upload worksheets, presentations, or notes to build your reusable library.
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 14 }}>
+        <div className="ind-grid-cards-sm">
           {items.map(r => (
             <div key={r.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1281,8 +1281,8 @@ export const ResourceLibraryView: React.FC<{
       )}
 
       {showFolderModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 420, padding: 24 }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 420 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>Create Resource Folder</h3>
             <form onSubmit={handleCreateFolder} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <input required type="text" value={folderName} onChange={e => setFolderName(e.target.value)} placeholder="Folder name (e.g. Algebra Worksheets)" style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
@@ -1291,7 +1291,7 @@ export const ResourceLibraryView: React.FC<{
                 {classrooms.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
               <input type="text" value={folderYear} onChange={e => setFolderYear(e.target.value)} placeholder="Academic Year (e.g. 2025-2026)" style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <div className="ind-modal-footer">
                 <button type="button" onClick={() => setShowFolderModal(false)} style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 14px' }}>Cancel</button>
                 <button type="submit" style={{ background: 'var(--brand-primary, #4f46e5)', color: '#fff', border: 'none', borderRadius: 8, padding: '8px 16px', fontWeight: 800 }}>Create</button>
               </div>
@@ -1301,12 +1301,12 @@ export const ResourceLibraryView: React.FC<{
       )}
 
       {showUploadModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 480, padding: 24, maxHeight: '90vh', overflowY: 'auto' }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 480 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>Upload Teaching Resource</h3>
             <form onSubmit={handleUploadResource} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <input required type="text" value={resTitle} onChange={e => setResTitle(e.target.value)} placeholder="Resource title *" style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="ind-grid-2">
                 <select value={resType} onChange={e => setResType(e.target.value)} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}>
                   <option value="worksheet">Worksheet</option>
                   <option value="presentation">Presentation</option>
@@ -1316,7 +1316,7 @@ export const ResourceLibraryView: React.FC<{
                 </select>
                 <input type="text" value={resYear} onChange={e => setResYear(e.target.value)} placeholder="Academic Year" style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="ind-grid-2">
                 <select value={resClassId} onChange={e => setResClassId(e.target.value)} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}>
                   <option value="">Personal (No class)</option>
                   {classrooms.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -1487,13 +1487,13 @@ export const AnnouncementsNoticeboardView: React.FC<{
       )}
 
       {showModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 480, padding: 24 }}>
+        <div className="ind-modal-overlay">
+          <div className="ind-modal-card" style={{ maxWidth: 480 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>Publish Class Announcement</h3>
             <form onSubmit={handlePublish} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <input required type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Announcement title *" style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
               <textarea required rows={4} value={content} onChange={e => setContent(e.target.value)} placeholder="Message for students…" style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="ind-grid-2">
                 <select value={classroomId} onChange={e => setClassroomId(e.target.value)} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}>
                   <option value="">All My Classes</option>
                   {classrooms.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}

@@ -123,10 +123,10 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
   }, [activityWall, groupWallByTopic]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* IMAGE 11: "HOW IS MY CLASSROOM DOING?" AT-A-GLANCE EDITORIAL CARD */}
-      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '22px 26px', boxShadow: '0 2px 8px rgba(15,23,42,0.03)' }}>
-        <div style={{ fontSize: 22, fontWeight: 700, color: '#0f172a', lineHeight: 1.4 }}>
+      <div className="ind-card" style={{ borderRadius: 16, boxShadow: '0 2px 8px rgba(15,23,42,0.03)' }}>
+        <div style={{ fontSize: 20, fontWeight: 700, color: '#0f172a', lineHeight: 1.4 }}>
           How is my{' '}
           <span style={{ color: '#0d9488', borderBottom: '2px solid #0d9488', paddingBottom: 2, fontWeight: 800 }}>
             {classroom?.name} ({classroom?.subject})
@@ -140,7 +140,7 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
           <div style={{ flex: 1, height: 1, background: '#cbd5e1' }} />
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 20, alignItems: 'center' }}>
+        <div className="ind-grid-fit-sm" style={{ gap: 18, alignItems: 'center' }}>
           {/* Stacked Bar: Behaviour / Attendance / Homework */}
           <div>
             <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0d9488', marginBottom: 4 }}>Classroom Health</div>
@@ -269,7 +269,7 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
             {classroom?.subject} · Code: <b style={{ color: 'var(--brand-primary, #4f46e5)' }}>{classroom?.code}</b>
           </span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+        <div className="ind-grid-kpi" style={{ gap: 0 }}>
           {[
             { label: 'TOTAL STUDENTS', val: totalStudents, color: '#84cc16', icon: Users, tab: 'students' },
             { label: 'HOMEWORK RATE', val: `${hwRate}%`, color: '#94a3b8', icon: Clock, tab: 'homework_insights' },
@@ -328,7 +328,7 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
             Enrol students in this classroom to see their live activity cards here.
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(215px, 1fr))', gap: 12 }}>
+          <div className="ind-grid-cards-sm" style={{ gap: 12 }}>
             {sortedWall.map((st: any) => {
               const progressPct = Math.min(100, Math.round((st.tasks_completed / Math.max(1, st.total_tasks)) * 100));
               return (
@@ -474,10 +474,10 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
         </div>
 
         {/* Bottom: Student Growth Trajectory with Historical | Forecast -> Divider */}
-        <div style={{ background: '#ffffff', borderRadius: 16, padding: 20, boxShadow: '0 6px 18px rgba(37, 99, 235, 0.06)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
-            <div style={{ flex: 1, minWidth: 280 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+        <div className="ind-card" style={{ borderRadius: 16, border: 'none', boxShadow: '0 6px 18px rgba(37, 99, 235, 0.06)' }}>
+          <div className="ind-growth-row" style={{ alignItems: 'flex-start' }}>
+            <div className="ind-flex-main">
+              <div className="ind-flex-between" style={{ marginBottom: 4, gap: 8 }}>
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Student Growth Trajectory</h3>
                 {forecastSplitLabel && (
                   <span style={{ fontSize: 11, fontWeight: 700, color: '#1d4ed8' }}>Historical &nbsp;|&nbsp; Forecast →</span>
@@ -506,7 +506,7 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
               </div>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 210 }}>
+            <div className="ind-growth-side">
               <div style={{ border: '1px solid #d1fae5', background: '#f0fdf4', borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 800, color: '#059669' }}>
                   <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
@@ -527,8 +527,8 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
       </div>
 
       {/* IMAGES 2 & 6: ENGAGEMENT ANALYTICS & TOP MATERIALS BY INTERACTION */}
-      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+      <div className="ind-card" style={{ borderRadius: 16 }}>
+        <div className="ind-flex-between" style={{ marginBottom: 14 }}>
           <div>
             <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Engagement &amp; Materials Analytics</h3>
             <div style={{ fontSize: 12, color: '#64748b' }}>Live classroom resource usage, homework activity, noticeboard views &amp; discussions</div>
@@ -538,9 +538,9 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+        <div className="ind-grid-fit-sm" style={{ gap: 14 }}>
           {/* Top Materials Donut (Image 6) */}
-          <div style={{ border: '1px solid #f1f5f9', borderRadius: 12, padding: 14, display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ border: '1px solid #f1f5f9', borderRadius: 12, padding: 14, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <div style={{ width: 110, height: 110, position: 'relative', flexShrink: 0 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -602,7 +602,7 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
       </div>
 
       {/* IMAGE 5: PASTEL KPI CARDS + TOPIC PERFORMANCE OVERVIEW TABLE + STRENGTHS & IMPROVEMENTS */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 14 }}>
+      <div className="ind-grid-kpi">
         {[
           { title: 'Total Students', val: totalStudents, sub: 'Active enrolled', bg: '#eff6ff', border: '#bfdbfe', trend: '+Active', trendColor: '#2563eb', tab: 'students' },
           { title: 'Class Average', val: classAvg !== null && classAvg !== undefined ? `${classAvg}%` : '—', sub: 'Published marks', bg: '#f0fdf4', border: '#bbf7d0', trend: (classAvg ?? 0) >= 75 ? '↗ Strong' : '→ Steady', trendColor: '#16a34a', tab: 'progress_grid' },
@@ -627,8 +627,8 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
       </div>
 
       {/* Image 5: Topic Performance Overview Table with Soft Colored Pill Badges */}
-      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+      <div className="ind-card" style={{ borderRadius: 16 }}>
+        <div className="ind-flex-between" style={{ marginBottom: 12 }}>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Topic &amp; Assessment Performance Overview</h3>
           <button onClick={() => onOpenTab('progress_grid')} style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
             View All →
@@ -637,7 +637,7 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
         {topicOverview.length === 0 ? (
           <div style={{ padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 12.5 }}>Create &amp; grade assessments to see the topic performance breakdown.</div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="ind-table-scroll">
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: 12 }}>
@@ -682,7 +682,7 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
       </div>
 
       {/* KEY STRENGTHS vs AREAS FOR IMPROVEMENT (Image 5 Bottom) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+      <div className="ind-grid-fit">
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 18 }}>
           <h4 style={{ margin: '0 0 12px', fontSize: 14.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
             <TrendingUp size={16} color="#10b981" /> Key Strengths
@@ -1129,8 +1129,8 @@ export const ClassProgressMatrixView: React.FC<{
 
       {/* SPLASHLEARN POPOVER DETAIL MODAL WHEN CLICKING ANY CELL (Image 4 with Stars) */}
       {selectedCell && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#ffffff', borderRadius: 16, width: '100%', maxWidth: 430, padding: 20, boxShadow: '0 20px 50px rgba(15, 23, 42, 0.25)' }}>
+        <div className="ind-modal-overlay" style={{ background: 'rgba(15, 23, 42, 0.45)' }}>
+          <div className="ind-modal-card" style={{ maxWidth: 430 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -1147,12 +1147,12 @@ export const ClassProgressMatrixView: React.FC<{
             </div>
 
             <div style={{ borderTop: '1px solid #f1f5f9', borderBottom: '1px solid #f1f5f9', padding: '12px 0', marginBottom: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px 80px', fontSize: 11, fontWeight: 700, color: '#64748b', marginBottom: 8 }}>
+              <div className="ind-grid-matrix-cell" style={{ fontSize: 11, fontWeight: 700, color: '#64748b', marginBottom: 8 }}>
                 <span>Assessment</span>
                 <span>Accuracy</span>
                 <span>Stars</span>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px 80px', alignItems: 'center', fontSize: 13 }}>
+              <div className="ind-grid-matrix-cell" style={{ fontSize: 13 }}>
                 <span style={{ fontWeight: 700, color: '#0f172a' }}>{selectedCell.col.title}</span>
                 <span style={{ fontWeight: 700, color: '#334155' }}>
                   {selectedCell.cell?.score || '0'}/{selectedCell.col.max_marks}
@@ -1260,7 +1260,7 @@ export const HomeworkInsightsView: React.FC<{
       </div>
 
       {/* 4 KPI Progress Cards (Image 3) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
+      <div className="ind-grid-kpi">
         {[
           { label: 'Submission Rate', val: `${displaySubRate}%`, pct: displaySubRate, bar: '#34d399', iconBg: '#ede9fe', iconColor: '#6d28d9' },
           { label: 'Avg Completion', val: `${displayCompRate}%`, pct: displayCompRate, bar: '#34d399', iconBg: '#ede9fe', iconColor: '#6d28d9' },
@@ -1289,7 +1289,7 @@ export const HomeworkInsightsView: React.FC<{
       </div>
 
       {/* 3 Pill Tabs: Insights | Students | Problems (Image 3) */}
-      <div style={{ display: 'inline-flex', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 999, padding: 4, alignSelf: 'flex-start', gap: 4 }}>
+      <div className="ind-pill-tabs">
         {[
           { id: 'insights', label: 'Insights' },
           { id: 'students', label: `Students (${homeworks.length})` },
@@ -1307,8 +1307,8 @@ export const HomeworkInsightsView: React.FC<{
 
       {subTab === 'insights' ? (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: 16 }}>
-            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 18 }}>
+          <div className="ind-grid-fit">
+            <div className="ind-card">
               <h4 style={{ margin: '0 0 10px', fontSize: 14.5, fontWeight: 800, color: '#0f172a' }}>Micro-skill Performance</h4>
               <div style={{ height: 240 }}>
                 <ResponsiveContainer width="100%" height="100%">
@@ -1323,8 +1323,8 @@ export const HomeworkInsightsView: React.FC<{
               </div>
             </div>
 
-            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 18 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div className="ind-card">
+              <div className="ind-flex-between" style={{ marginBottom: 10 }}>
                 <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: '#0f172a' }}>Performance Trends</h4>
                 <div style={{ display: 'flex', gap: 12, fontSize: 11.5, fontWeight: 700 }}>
                   <span style={{ color: '#5b21b6' }}>● Submission Rate</span>
@@ -1350,7 +1350,7 @@ export const HomeworkInsightsView: React.FC<{
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 16 }}>
+          <div className="ind-grid-fit-sm">
             <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 18 }}>
               <h4 style={{ margin: '0 0 10px', fontSize: 14.5, fontWeight: 800, color: '#0f172a' }}>Score Distribution</h4>
               <div style={{ height: 185 }}>
@@ -1501,10 +1501,10 @@ export const KnowledgeGapsAndTopicsView: React.FC<{
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
+      <div className="ind-grid-fit">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {topics.length === 0 ? (
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 30, textAlign: 'center', color: '#64748b' }}>
+            <div className="ind-card" style={{ padding: 30, textAlign: 'center', color: '#64748b' }}>
               Create &amp; grade assessments to see chapter/topic mastery breakdown.
             </div>
           ) : topics.map((t: any, idx: number) => {
@@ -1524,14 +1524,14 @@ export const KnowledgeGapsAndTopicsView: React.FC<{
                   alignItems: 'center',
                 }}
               >
-                <div style={{ flex: 1 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ border: '1.5px solid #7c3aed', color: '#7c3aed', borderRadius: 6, width: 24, height: 24, display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 800 }}>
+                    <span style={{ border: '1.5px solid #7c3aed', color: '#7c3aed', borderRadius: 6, width: 24, height: 24, display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 800, flexShrink: 0 }}>
                       {idx + 1}
                     </span>
-                    <strong style={{ fontSize: 14.5, color: '#0f172a' }}>{t.topic || t.title}</strong>
+                    <strong style={{ fontSize: 14.5, color: '#0f172a', wordBreak: 'break-word' }}>{t.topic || t.title}</strong>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, fontSize: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 10, fontSize: 12 }}>
                     <div style={{ width: 90, height: 6, background: '#f1f5f9', borderRadius: 999, overflow: 'hidden' }}>
                       <div style={{ width: `${t.participation_rate}%`, height: '100%', background: '#7c3aed' }} />
                     </div>
@@ -1539,23 +1539,23 @@ export const KnowledgeGapsAndTopicsView: React.FC<{
                     <span style={{ color: t.needs_help > 0 ? '#dc2626' : '#64748b' }}>Needs Help <b>{t.needs_help}</b></span>
                   </div>
                 </div>
-                <ChevronRight size={18} color="#94a3b8" />
+                <ChevronRight size={18} color="#94a3b8" style={{ flexShrink: 0 }} />
               </div>
             );
           })}
         </div>
 
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 20 }}>
+        <div className="ind-card" style={{ borderRadius: 16 }}>
           {!activeTopic ? (
             <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>Select a topic on the left.</div>
           ) : (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <div className="ind-flex-between" style={{ marginBottom: 16 }}>
                 <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>{activeTopic.topic || activeTopic.title}</h3>
                 <span style={{ fontSize: 12, fontWeight: 700, background: '#f1f5f9', padding: '4px 10px', borderRadius: 8 }}>⇄ {classroom?.subject}</span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div className="ind-grid-2" style={{ gap: 14 }}>
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', marginBottom: 6 }}>Participation Rate</div>
                   <div style={{ height: 150 }}>
@@ -1747,7 +1747,7 @@ export const WeeklyAndTimelineView: React.FC<{
           <span style={{ background: '#1e1b4b', color: '#a5b4fc', fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 999 }}>● Live Analytics</span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, marginBottom: 18 }}>
+        <div className="ind-grid-kpi-compact" style={{ marginBottom: 18 }}>
           {[
             { val: analytics?.class_average !== null ? `${analytics.class_average}%` : '—', label: 'Class Avg', color: '#818cf8' },
             { val: trajectory.length, label: 'Assessments', color: '#38bdf8' },
