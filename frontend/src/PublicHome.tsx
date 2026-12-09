@@ -38,9 +38,58 @@ interface LandingApiResponse {
   settings: Record<string, string>;
 }
 
+const LANDING_THEME_STORAGE_KEY = 'optimus_landing_theme_v1';
+
+function readCachedLandingTheme(): Record<string, string> | null {
+  try {
+    const raw = localStorage.getItem(LANDING_THEME_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.landing_primary_color) {
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeCachedLandingTheme(settings: Record<string, string>) {
+  try {
+    const payload = {
+      landing_primary_color: settings.landing_primary_color || '#80FFFF',
+      landing_secondary_color: settings.landing_secondary_color || '#0891b2',
+      landing_bg_color: settings.landing_bg_color || '#ffffff',
+      landing_text_color: settings.landing_text_color || '#1a1a2e',
+    };
+    localStorage.setItem(LANDING_THEME_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = (hex || '').trim().replace('#', '');
+  let r = 128;
+  let g = 255;
+  let b = 255;
+  if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+    r = parseInt(clean.slice(0, 2), 16);
+    g = parseInt(clean.slice(2, 4), 16);
+    b = parseInt(clean.slice(4, 6), 16);
+  } else if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+    r = parseInt(clean[0] + clean[0], 16);
+    g = parseInt(clean[1] + clean[1], 16);
+    b = parseInt(clean[2] + clean[2], 16);
+  }
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export default function PublicHome({ authenticated }: PublicHomeProps) {
   const locale = 'en';
 
+  const [cachedTheme, setCachedTheme] = useState<Record<string, string> | null>(() => readCachedLandingTheme());
+  const [landingReady, setLandingReady] = useState<boolean>(() => Boolean(readCachedLandingTheme()));
   const [landingData, setLandingData] = useState<LandingApiResponse | null>(null);
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,16 +103,41 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
 
     localStorage.setItem('optimus_landing_locale', 'en');
 
-    // Fetch dynamic content from platform API
-    request<LandingApiResponse>('public/landing/?locale=en')
+    let cancelled = false;
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled) setLandingReady(true);
+    }, 2500);
+
+    // Fetch dynamic content from platform API without HTTP caching so admin theme changes apply everywhere
+    request<LandingApiResponse>('public/landing/?locale=en', {
+      cache: 'no-store',
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache',
+      },
+    })
       .then((data) => {
+        if (cancelled) return;
         if (data) {
           setLandingData(data);
+          if (data.settings) {
+            writeCachedLandingTheme(data.settings);
+            setCachedTheme(data.settings);
+          }
         }
       })
       .catch((err) => {
         console.warn('Could not fetch landing CMS content, using fallbacks:', err);
+      })
+      .finally(() => {
+        window.clearTimeout(fallbackTimer);
+        if (!cancelled) setLandingReady(true);
       });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(fallbackTimer);
+    };
   }, []);
 
   const toggleLocale = () => {};
@@ -81,7 +155,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
   const features = landingData?.core_features || [];
   const faqs = landingData?.faqs || [];
   const plans = landingData?.plans || [];
-  const settings = landingData?.settings || {};
+  const settings = landingData?.settings || cachedTheme || {};
 
   const primaryColor = settings.landing_primary_color || '#80FFFF';
   const secondaryColor = settings.landing_secondary_color || '#0891b2';
@@ -95,9 +169,28 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
     '--brand-blue': primaryColor,
     '--brand-purple-dark': secondaryColor,
     '--brand-purple-deep': secondaryColor,
+    '--brand-purple-subtle': hexToRgba(primaryColor, 0.16),
+    '--brand-primary-tint': hexToRgba(primaryColor, 0.22),
+    '--brand-primary-shadow': hexToRgba(primaryColor, 0.45),
+    '--brand-primary-shadow-sm': hexToRgba(primaryColor, 0.35),
+    '--brand-primary-shadow-strong': hexToRgba(primaryColor, 0.55),
+    '--shadow-active-purple': `0 10px 20px ${hexToRgba(primaryColor, 0.35)}`,
     '--bg-color': bgColor,
     '--text-primary': textColor,
   } as React.CSSProperties;
+
+  if (!landingReady) {
+    return (
+      <div
+        className="landing-root"
+        dir="ltr"
+        style={{
+          minHeight: '100vh',
+          backgroundColor: '#ffffff',
+        }}
+      />
+    );
+  }
 
   return (
     <div className="landing-root" dir="ltr" style={landingThemeVars}>
@@ -163,7 +256,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '20px', marginBottom: '22px' }}>
               <div>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(128, 255, 255, 0.22)', border: `1px solid ${primaryColor}`, color: '#0f172a', padding: '4px 12px', borderRadius: '100px', fontSize: '0.8rem', fontWeight: 700, marginBottom: '10px' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: hexToRgba(primaryColor, 0.22), border: `1px solid ${primaryColor}`, color: '#0f172a', padding: '4px 12px', borderRadius: '100px', fontSize: '0.8rem', fontWeight: 700, marginBottom: '10px' }}>
                   <Award size={15} />
                   <span>PUBLIC CAMPUS LEADERBOARD</span>
                 </div>
@@ -209,7 +302,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '8px',
-                    boxShadow: '0 4px 14px rgba(128, 255, 255, 0.45)'
+                    boxShadow: `0 4px 14px ${hexToRgba(primaryColor, 0.45)}`
                   }}
                 >
                   <span>Explore Full Leaderboard</span>
@@ -299,7 +392,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
               <a
                 href="/schools/methodology"
                 onClick={(e) => { e.preventDefault(); navigate('/schools/methodology'); }}
-                style={{ marginLeft: 'auto', color: '#0891b2', textDecoration: 'underline', fontSize: '0.84rem', fontWeight: 600 }}
+                style={{ marginLeft: 'auto', color: secondaryColor, textDecoration: 'underline', fontSize: '0.84rem', fontWeight: 600 }}
               >
                 How We Compute Rankings
               </a>

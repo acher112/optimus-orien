@@ -120,7 +120,7 @@ export default function FooterSection({
                 </a>
               </li>
               <li>
-                <a href="/schools" onClick={(e) => handleLinkClick('/schools', e)} style={{ color: '#0891b2', fontWeight: 700 }}>
+                <a href="/schools" onClick={(e) => handleLinkClick('/schools', e)} style={{ color: 'var(--brand-purple-dark, #0891b2)', fontWeight: 700 }}>
                   Find a School (Leaderboard)
                 </a>
               </li>

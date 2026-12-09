@@ -31,6 +31,15 @@ def _check_platform_admin(request):
     )
 
 
+def _no_cache_response(data, status_code=status.HTTP_200_OK):
+    """Return a DRF Response with strict no-store headers so theme updates propagate immediately across devices."""
+    resp = Response(data, status=status_code)
+    resp['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    resp['Pragma'] = 'no-cache'
+    resp['Expires'] = '0'
+    return resp
+
+
 # =============================================================================
 # PUBLIC ENDPOINTS
 # =============================================================================
@@ -49,7 +58,7 @@ def public_landing_view(request):
 
     locale = request.GET.get('locale', 'en')
     data = get_public_landing_data(locale=locale)
-    return Response(data, status=status.HTTP_200_OK)
+    return _no_cache_response(data, status.HTTP_200_OK)
 
 
 @api_view(['POST'])
@@ -204,7 +213,7 @@ def admin_landing_settings_view(request):
         settings_map = dict(LANDING_COLOR_DEFAULTS)
         for st in LandingSiteSetting.objects.all():
             settings_map[st.key] = st.value
-        return Response({'settings': settings_map, 'defaults': LANDING_COLOR_DEFAULTS})
+        return _no_cache_response({'settings': settings_map, 'defaults': LANDING_COLOR_DEFAULTS})
 
     data = request.data or {}
     if data.get('reset'):
@@ -230,4 +239,4 @@ def admin_landing_settings_view(request):
     settings_map = dict(LANDING_COLOR_DEFAULTS)
     for st in LandingSiteSetting.objects.all():
         settings_map[st.key] = st.value
-    return Response({'message': 'Landing page settings updated.', 'settings': settings_map})
+    return _no_cache_response({'message': 'Landing page settings updated.', 'settings': settings_map})

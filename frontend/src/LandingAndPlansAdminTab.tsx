@@ -28,6 +28,16 @@ const DEFAULT_COLORS: LandingColors = {
   landing_text_color: '#1a1a2e',
 };
 
+const LANDING_THEME_STORAGE_KEY = 'optimus_landing_theme_v1';
+
+function cacheLandingTheme(theme: LandingColors) {
+  try {
+    localStorage.setItem(LANDING_THEME_STORAGE_KEY, JSON.stringify(theme));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const LandingAndPlansAdminTab: React.FC<{
   notify: (msg: string) => void;
 }> = ({ notify }) => {
@@ -44,16 +54,21 @@ export const LandingAndPlansAdminTab: React.FC<{
     setLoadingPlans(true);
     try {
       const [settingsRes, plansRes] = await Promise.all([
-        request<{ settings: Record<string, string> }>('platform-admin/landing/settings/'),
+        request<{ settings: Record<string, string> }>('platform-admin/landing/settings/', {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', Pragma: 'no-cache' },
+        }),
         request<{ results: PlanRow[] }>('platform-admin/billing/plans/'),
       ]);
       if (settingsRes?.settings) {
-        setColors({
+        const nextColors = {
           landing_primary_color: settingsRes.settings.landing_primary_color || DEFAULT_COLORS.landing_primary_color,
           landing_secondary_color: settingsRes.settings.landing_secondary_color || DEFAULT_COLORS.landing_secondary_color,
           landing_bg_color: settingsRes.settings.landing_bg_color || DEFAULT_COLORS.landing_bg_color,
           landing_text_color: settingsRes.settings.landing_text_color || DEFAULT_COLORS.landing_text_color,
-        });
+        };
+        setColors(nextColors);
+        cacheLandingTheme(nextColors);
       }
       if (plansRes?.results) {
         setPlans(plansRes.results);
@@ -81,12 +96,16 @@ export const LandingAndPlansAdminTab: React.FC<{
         },
       );
       if (res?.settings) {
-        setColors({
+        const nextColors = {
           landing_primary_color: res.settings.landing_primary_color || colors.landing_primary_color,
           landing_secondary_color: res.settings.landing_secondary_color || colors.landing_secondary_color,
           landing_bg_color: res.settings.landing_bg_color || colors.landing_bg_color,
           landing_text_color: res.settings.landing_text_color || colors.landing_text_color,
-        });
+        };
+        setColors(nextColors);
+        cacheLandingTheme(nextColors);
+      } else {
+        cacheLandingTheme(colors);
       }
       notify(res?.message || 'Landing page colors updated.');
     } catch (err: any) {
@@ -107,6 +126,7 @@ export const LandingAndPlansAdminTab: React.FC<{
         },
       );
       setColors(DEFAULT_COLORS);
+      cacheLandingTheme(DEFAULT_COLORS);
       notify(res?.message || 'Landing page colors reset to defaults.');
     } catch (err: any) {
       notify(err?.message || 'Failed to reset landing colors.');

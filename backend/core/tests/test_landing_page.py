@@ -323,11 +323,13 @@ class LandingPageCmsTests(TestCase):
             content_type='application/json',
         )
         self.assertEqual(res_colors.status_code, 200)
+        self.assertIn('no-store', res_colors.headers.get('Cache-Control', ''))
         self.assertEqual(res_colors.json()['settings']['landing_primary_color'], '#12AB34')
 
-        # Public landing reflects updated colors
+        # Public landing reflects updated colors without HTTP caching
         res_pub = self.client.get('/api/v1/public/landing/?locale=en')
         self.assertEqual(res_pub.status_code, 200)
+        self.assertIn('no-store', res_pub.headers.get('Cache-Control', ''))
         self.assertEqual(res_pub.json()['settings']['landing_primary_color'], '#12AB34')
         self.assertEqual(res_pub.json()['settings']['landing_bg_color'], '#F8FAFC')
 
