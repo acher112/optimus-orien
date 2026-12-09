@@ -30,6 +30,9 @@ import {
   HomeworkInsightsView,
   KnowledgeGapsAndTopicsView,
   WeeklyAndTimelineView,
+  TeacherClassPerformanceView,
+  AllEnrolledStudentsView,
+  AssignStickersTab,
 } from './independent/TeacherVisualAnalytics';
 
 interface Props {
@@ -42,7 +45,8 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   // Main view state
   const [view, setView] = useState<
     'classrooms' | 'class_detail' | 'classroom_detail' | 'homework_hub' | 'test_scheduler' |
-    'meetings' | 'resources' | 'announcements' | 'tutor_profile' | 'billing' | 'exam_criteria'
+    'meetings' | 'resources' | 'announcements' | 'tutor_profile' | 'billing' | 'exam_criteria' |
+    'performance' | 'all_students'
   >('classrooms');
   const [classGroups, setClassGroups] = useState<any[]>([]);
   const [selectedClassGroup, setSelectedClassGroup] = useState<any>(null);
@@ -53,7 +57,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   const [classTab, setClassTab] = useState<
     'analytics' | 'progress_grid' | 'homework_insights' | 'gaps' | 'weekly' |
     'students' | 'attendance' | 'assessments' | 'homework' |
-    'discussions' | 'stickers' | 'seating' | 'groups' | 'worksheets'
+    'discussions' | 'stickers' | 'assign_stickers' | 'seating' | 'groups' | 'worksheets'
   >('analytics');
   const [activeHomeworkId, setActiveHomeworkId] = useState<number | null>(null);
 
@@ -266,8 +270,15 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
         const res: any = await request(`independent/classrooms/${clsId}/discussions/`);
         setDiscussionPosts(res || []);
       } else if (tab === 'stickers') {
-        const res: any = await request(`independent/classrooms/${clsId}/behaviours/`);
-        setBehaviourList(res || []);
+        const [behRes, stRes]: any = await Promise.all([
+          request(`independent/classrooms/${clsId}/behaviours/`),
+          request(`independent/classrooms/${clsId}/students/`),
+        ]);
+        setBehaviourList(behRes || []);
+        setStudentsList(stRes || []);
+      } else if (tab === 'assign_stickers') {
+        const stRes: any = await request(`independent/classrooms/${clsId}/students/`);
+        setStudentsList(stRes || []);
       } else if (tab === 'worksheets') {
         const res: any = await request(`independent/classrooms/${clsId}/remedial-worksheets/`);
         setWorksheetsList(res || []);
@@ -1051,9 +1062,9 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   }
 
   // --------------------------------------------------------------------------
-  // RENDER: TEACHER PRO WORKSPACE HUBS (HOMEWORK / TESTS / MEETINGS / RESOURCES / NOTICES / EXAM CRITERIA)
+  // RENDER: TEACHER PRO WORKSPACE HUBS (HOMEWORK / TESTS / MEETINGS / RESOURCES / NOTICES / EXAM CRITERIA / PERFORMANCE / ALL STUDENTS)
   // --------------------------------------------------------------------------
-  if (['homework_hub', 'test_scheduler', 'meetings', 'resources', 'announcements', 'exam_criteria'].includes(view)) {
+  if (['homework_hub', 'test_scheduler', 'meetings', 'resources', 'announcements', 'exam_criteria', 'performance', 'all_students'].includes(view)) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingBottom: 40 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -1077,6 +1088,28 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
         )}
         {view === 'resources' && <ResourceLibraryView classrooms={classrooms} notify={notify} />}
         {view === 'announcements' && <AnnouncementsNoticeboardView classrooms={classrooms} notify={notify} />}
+        {view === 'performance' && (
+          <TeacherClassPerformanceView
+            notify={notify}
+            onOpenClassroom={(classroomId) => {
+              const found = classrooms.find(c => c.id === classroomId);
+              if (found) setSelectedClassroom(found);
+              setView('classroom_detail');
+              setClassTab('analytics');
+            }}
+          />
+        )}
+        {view === 'all_students' && (
+          <AllEnrolledStudentsView
+            notify={notify}
+            onOpenClassroomStudents={(classroomId) => {
+              const found = classrooms.find(c => c.id === classroomId);
+              if (found) setSelectedClassroom(found);
+              setView('classroom_detail');
+              setClassTab('students');
+            }}
+          />
+        )}
         {view === 'exam_criteria' && (
           <GradingScalePage
             user={user}
@@ -2085,6 +2118,15 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
         {/* Tab 7: Behaviour & Private Observation Records */}
         {classTab === 'stickers' && (
           <BehaviourObservationsTab
+            classroom={selectedClassroom}
+            students={studentsList}
+            notify={notify}
+          />
+        )}
+
+        {/* Tab 7a: Assign Stickers (Separate from Behaviour) */}
+        {classTab === 'assign_stickers' && (
+          <AssignStickersTab
             classroom={selectedClassroom}
             students={studentsList}
             notify={notify}

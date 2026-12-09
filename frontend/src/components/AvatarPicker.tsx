@@ -6,6 +6,7 @@ import {
 import {
   AVATAR_PRESETS,
   AvatarPreset,
+  fetchMergedAvatarPresets,
   getEffectiveAvatar,
   getDefaultAvatarForRole,
 } from '../avatarPresets';
@@ -32,7 +33,16 @@ export const AvatarPicker: React.FC<AvatarPickerProps> = ({
   const [modalOpen, setModalOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState<'all' | 'student' | 'teacher' | 'principal'>('all');
   const [isUploading, setIsUploading] = useState(false);
+  const [presets, setPresets] = useState<AvatarPreset[]>(AVATAR_PRESETS);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    fetchMergedAvatarPresets(modalOpen).then((merged) => {
+      if (active) setPresets(merged);
+    });
+    return () => { active = false; };
+  }, [modalOpen]);
 
   const effectiveAvatar = getEffectiveAvatar(value, gender, name, role);
   const defaultAvatar = getDefaultAvatarForRole(gender, name, role);
@@ -103,9 +113,9 @@ export const AvatarPicker: React.FC<AvatarPickerProps> = ({
   };
 
   const filteredPresets = React.useMemo(() => {
-    if (activeCategory === 'all') return AVATAR_PRESETS;
-    return AVATAR_PRESETS.filter((p) => p.category === activeCategory);
-  }, [activeCategory]);
+    if (activeCategory === 'all') return presets;
+    return presets.filter((p) => p.category === activeCategory);
+  }, [activeCategory, presets]);
 
   return (
     <div className="optimus-avatar-picker-container" style={{ width: '100%' }}>
@@ -367,10 +377,10 @@ export const AvatarPicker: React.FC<AvatarPickerProps> = ({
               }}
             >
               {[
-                { id: 'all', label: `All Avatars (${AVATAR_PRESETS.length})` },
-                { id: 'student', label: `Students (${AVATAR_PRESETS.filter(p => p.category === 'student').length})`, icon: GraduationCap },
-                { id: 'teacher', label: `Faculty & Teachers (${AVATAR_PRESETS.filter(p => p.category === 'teacher').length})`, icon: BookOpen },
-                { id: 'principal', label: `Institutional Leadership (${AVATAR_PRESETS.filter(p => p.category === 'principal').length})`, icon: Building2 },
+                { id: 'all', label: `All Avatars (${presets.length})` },
+                { id: 'student', label: `Students (${presets.filter(p => p.category === 'student').length})`, icon: GraduationCap },
+                { id: 'teacher', label: `Faculty & Teachers (${presets.filter(p => p.category === 'teacher').length})`, icon: BookOpen },
+                { id: 'principal', label: `Institutional Leadership (${presets.filter(p => p.category === 'principal').length})`, icon: Building2 },
               ].map((tab) => {
                 const isActive = activeCategory === tab.id;
                 return (

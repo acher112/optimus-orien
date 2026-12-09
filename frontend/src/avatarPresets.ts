@@ -469,3 +469,41 @@ export function getEffectiveAvatar(
 
   return getDefaultAvatarForRole(gender, name, role);
 }
+
+let _cachedMergedPresets: AvatarPreset[] | null = null;
+let _inflightPresetsPromise: Promise<AvatarPreset[]> | null = null;
+
+/**
+ * Fetches server-discovered avatars from `/api/avatars/presets/` and merges them
+ * with the built-in `AVATAR_PRESETS` so newly added avatars appear immediately
+ * for both old and new accounts.
+ */
+export async function fetchMergedAvatarPresets(forceRefresh = false): Promise<AvatarPreset[]> {
+  if (_cachedMergedPresets && !forceRefresh) {
+    return _cachedMergedPresets;
+  }
+  if (_inflightPresetsPromise && !forceRefresh) {
+    return _inflightPresetsPromise;
+  }
+  _inflightPresetsPromise = (async () => {
+    try {
+      const base = (import.meta as any)?.env?.VITE_API_URL || '/api';
+      const resp = await fetch(`${base.replace(/\/+$/, '')}/avatars/presets/`, {
+        cache: 'no-store',
+        credentials: 'include',
+      });
+      if (!resp.ok) return AVATAR_PRESETS;
+      const data = await resp.json();
+      const serverList: AvatarPreset[] = Array.isArray(data?.presets) ? data.presets : [];
+      const seen = new Set(AVATAR_PRESETS.map((p) => p.dataUri));
+      const extras = serverList.filter((p) => p?.dataUri && !seen.has(p.dataUri));
+      _cachedMergedPresets = [...AVATAR_PRESETS, ...extras];
+      return _cachedMergedPresets;
+    } catch {
+      return AVATAR_PRESETS;
+    } finally {
+      _inflightPresetsPromise = null;
+    }
+  })();
+  return _inflightPresetsPromise;
+}

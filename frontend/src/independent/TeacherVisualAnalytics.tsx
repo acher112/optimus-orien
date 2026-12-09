@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ResponsiveContainer, BarChart, Bar, LineChart, Line, AreaChart, Area,
   PieChart, Pie, Cell, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis,
@@ -7,7 +7,7 @@ import {
 import {
   Users, AlertTriangle, Sparkles, TrendingUp, Download, CheckCircle2,
   Clock, Star, Award, BookOpen, X, ArrowUpRight, ArrowDownRight,
-  ChevronDown, ChevronRight, ChevronUp, FileText
+  ChevronDown, ChevronRight, ChevronUp, FileText, Search
 } from 'lucide-react';
 import { request } from '../api';
 import { Avatar } from '../components/Avatar';
@@ -1811,3 +1811,473 @@ export const WeeklyAndTimelineView: React.FC<{
     </div>
   );
 };
+
+// ============================================================================
+// 6. TEACHER CLASS PERFORMANCE VIEW (Cross-Class Charts & Breakdown)
+// ============================================================================
+export const TeacherClassPerformanceView: React.FC<{
+  notify: (msg: string) => void;
+  onOpenClassroom?: (classroomId: number) => void;
+}> = ({ notify, onOpenClassroom }) => {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    request('independent/teacher/performance/')
+      .then((res: any) => { if (active) setData(res); })
+      .catch((err: any) => { notify(err?.message || 'Failed to load performance overview.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [notify]);
+
+  if (loading) {
+    return (
+      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 36, textAlign: 'center', color: '#64748b' }}>
+        Loading class performance analytics…
+      </div>
+    );
+  }
+
+  const classes: any[] = data?.classes || [];
+  const trend: any[] = data?.assessment_trend || [];
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 18, padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#0f172a' }}>Class Performance Overview</h2>
+          <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748b' }}>
+            Compare class averages, pass rates, attendance, and assessment score trends across your classes.
+          </p>
+        </div>
+        <span style={{ fontSize: 12, fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '6px 12px', borderRadius: 999 }}>
+          Passing Criteria: {data?.passing_threshold ?? 40}%
+        </span>
+      </div>
+
+      {/* KPI Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+        {[
+          { label: 'Overall Class Average', val: `${data?.overall_avg ?? 0}%`, color: '#4f46e5', bg: '#eef2ff' },
+          { label: 'Overall Pass Rate', val: `${data?.pass_rate ?? 0}%`, color: '#047857', bg: '#ecfdf5' },
+          { label: 'Total Enrolled Students', val: data?.total_students ?? 0, color: '#0369a1', bg: '#e0f2fe' },
+          { label: 'Graded Assessments', val: data?.total_assessments ?? 0, color: '#b45309', bg: '#fffbeb' },
+        ].map((kpi, i) => (
+          <div key={i} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 16 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#64748b' }}>{kpi.label}</div>
+            <div style={{ fontSize: 26, fontWeight: 900, color: kpi.color, marginTop: 6 }}>{kpi.val}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Charts */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 18 }}>
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 18, padding: 20 }}>
+          <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 900, color: '#0f172a' }}>Class Average vs Attendance (%)</h3>
+          {classes.length === 0 ? (
+            <div style={{ padding: 28, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>No class data yet.</div>
+          ) : (
+            <div style={{ width: '100%', height: 250 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={classes.map(c => ({ name: c.subject || c.classroom_name, 'Avg %': c.average_pct, 'Attendance %': c.attendance_rate }))}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#475569' }} />
+                  <Tooltip />
+                  <Bar dataKey="Avg %" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="Attendance %" fill="#10b981" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 18, padding: 20 }}>
+          <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 900, color: '#0f172a' }}>Assessment Score Trend</h3>
+          {trend.length === 0 ? (
+            <div style={{ padding: 28, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>Grade assessments to see performance trends.</div>
+          ) : (
+            <div style={{ width: '100%', height: 250 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={trend}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="title" tick={{ fontSize: 11, fill: '#475569' }} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#475569' }} />
+                  <Tooltip />
+                  <Area type="monotone" dataKey="average_pct" name="Average %" stroke="#2563eb" fill="#dbeafe" strokeWidth={2.5} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Per-Class Table */}
+      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 18, padding: 20 }}>
+        <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 900, color: '#0f172a' }}>Class Breakdown</h3>
+        {classes.length === 0 ? (
+          <div style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>Create a classroom to track performance.</div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', borderBottom: '2px solid #f1f5f9', color: '#64748b', fontSize: 11.5 }}>
+                  <th style={{ padding: '8px 10px' }}>Class &amp; Subject</th>
+                  <th style={{ padding: '8px 10px' }}>Students</th>
+                  <th style={{ padding: '8px 10px' }}>Avg Score</th>
+                  <th style={{ padding: '8px 10px' }}>Pass Rate</th>
+                  <th style={{ padding: '8px 10px' }}>Attendance</th>
+                  <th style={{ padding: '8px 10px' }}>Behaviour (+ / !)</th>
+                  <th style={{ padding: '8px 10px' }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {classes.map((c: any) => (
+                  <tr key={c.classroom_id} style={{ borderBottom: '1px solid #f8fafc' }}>
+                    <td style={{ padding: '10px', fontWeight: 800, color: '#0f172a' }}>
+                      {c.classroom_name} <span style={{ fontWeight: 500, color: '#64748b' }}>· {c.subject}</span>
+                    </td>
+                    <td style={{ padding: '10px', color: '#334155' }}>{c.student_count}</td>
+                    <td style={{ padding: '10px', fontWeight: 800, color: '#4f46e5' }}>{c.average_pct}%</td>
+                    <td style={{ padding: '10px', fontWeight: 700, color: '#047857' }}>{c.pass_rate}%</td>
+                    <td style={{ padding: '10px', color: '#334155' }}>{c.attendance_rate}%</td>
+                    <td style={{ padding: '10px', color: '#475569' }}>+{c.positive_behaviours} / !{c.attention_behaviours}</td>
+                    <td style={{ padding: '10px', textAlign: 'right' }}>
+                      {onOpenClassroom && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenClassroom(c.classroom_id)}
+                          style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '5px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer', color: '#0f172a' }}
+                        >
+                          Open Class
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 7. ALL ENROLLED STUDENTS DIRECTORY (Across All Teacher Classes)
+// ============================================================================
+export const AllEnrolledStudentsView: React.FC<{
+  notify: (msg: string) => void;
+  onOpenClassroomStudents?: (classroomId: number) => void;
+}> = ({ notify, onOpenClassroomStudents }) => {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [classroomFilter, setClassroomFilter] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    const params = new URLSearchParams();
+    if (classroomFilter) params.set('classroom_id', classroomFilter);
+    if (search.trim()) params.set('q', search.trim());
+    request(`independent/teacher/enrolled-students/?${params.toString()}`)
+      .then((res: any) => { if (active) setData(res); })
+      .catch((err: any) => { notify(err?.message || 'Failed to load enrolled students.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [classroomFilter, search, notify]);
+
+  const students: any[] = data?.students || [];
+  const classrooms: any[] = data?.classrooms || [];
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 18, padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#0f172a' }}>All Enrolled Students</h2>
+          <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748b' }}>
+            Filter and view every student enrolled across all of your classes.
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <span style={{ background: '#eef2ff', color: '#4338ca', fontWeight: 800, fontSize: 12.5, padding: '6px 12px', borderRadius: 999 }}>
+            {data?.unique_students ?? 0} Unique Students
+          </span>
+          <span style={{ background: '#f0fdf4', color: '#15803d', fontWeight: 800, fontSize: 12.5, padding: '6px 12px', borderRadius: 999 }}>
+            {data?.total_enrollments ?? 0} Class Enrollments
+          </span>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ position: 'relative', flex: '1 1 240px' }}>
+          <Search size={15} color="#94a3b8" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)' }} />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search student name, username, admission #, or subject..."
+            style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 9, padding: '8px 12px 8px 34px', fontSize: 13 }}
+          />
+        </div>
+        <select
+          value={classroomFilter}
+          onChange={(e) => setClassroomFilter(e.target.value)}
+          style={{ border: '1px solid #cbd5e1', borderRadius: 9, padding: '8px 12px', fontSize: 13, minWidth: 210 }}
+        >
+          <option value="">All Classes ({classrooms.length})</option>
+          {classrooms.map((c: any) => (
+            <option key={c.id} value={String(c.id)}>{c.name} ({c.subject})</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Students Table */}
+      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 18, padding: 18 }}>
+        {loading ? (
+          <div style={{ padding: 28, textAlign: 'center', color: '#64748b' }}>Loading enrolled students…</div>
+        ) : students.length === 0 ? (
+          <div style={{ padding: 32, textAlign: 'center', color: '#64748b' }}>No enrolled students match your filter.</div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', borderBottom: '2px solid #f1f5f9', color: '#64748b', fontSize: 11.5 }}>
+                  <th style={{ padding: '8px 10px' }}>Student Name</th>
+                  <th style={{ padding: '8px 10px' }}>Username / ID</th>
+                  <th style={{ padding: '8px 10px' }}>Class &amp; Subject</th>
+                  <th style={{ padding: '8px 10px' }}>Grade</th>
+                  <th style={{ padding: '8px 10px' }}>Enrolled</th>
+                  <th style={{ padding: '8px 10px' }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {students.map((s: any) => (
+                  <tr key={s.enrollment_id} style={{ borderBottom: '1px solid #f8fafc' }}>
+                    <td style={{ padding: '10px', fontWeight: 800, color: '#0f172a' }}>{s.student_name}</td>
+                    <td style={{ padding: '10px', color: '#475569' }}>
+                      {s.username || s.admission_number || '—'}
+                    </td>
+                    <td style={{ padding: '10px' }}>
+                      <span style={{ fontWeight: 700, color: '#4f46e5', background: '#eef2ff', padding: '3px 9px', borderRadius: 999, fontSize: 11.5 }}>
+                        {s.classroom_name} · {s.subject}
+                      </span>
+                    </td>
+                    <td style={{ padding: '10px', color: '#475569' }}>{s.grade_level || '—'}</td>
+                    <td style={{ padding: '10px', color: '#64748b' }}>
+                      {s.enrolled_at ? new Date(s.enrolled_at).toLocaleDateString() : '—'}
+                    </td>
+                    <td style={{ padding: '10px', textAlign: 'right' }}>
+                      {onOpenClassroomStudents && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenClassroomStudents(s.classroom_id)}
+                          style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '5px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer', color: '#0f172a' }}
+                        >
+                          Manage
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 8. DEDICATED STICKER ASSIGNMENT TAB (Separate from Behaviour & Notes)
+// ============================================================================
+const STICKER_PRESETS = [
+  { label: 'Star Performer', icon: 'star' },
+  { label: 'Academic Excellence', icon: 'award' },
+  { label: 'Consistency & Grit', icon: 'flame' },
+  { label: 'Creative Problem Solving', icon: 'sparkles' },
+  { label: 'Curiosity & Initiative', icon: 'lightbulb' },
+  { label: 'Collaborative Spirit', icon: 'users' },
+];
+
+export const AssignStickersTab: React.FC<{
+  classroom: any;
+  students: any[];
+  notify: (msg: string) => void;
+}> = ({ classroom, students, notify }) => {
+  const [studentId, setStudentId] = useState<string>(students[0]?.student_user_id ? String(students[0].student_user_id) : '');
+  const [category, setCategory] = useState(STICKER_PRESETS[0].label);
+  const [badgeIcon, setBadgeIcon] = useState(STICKER_PRESETS[0].icon);
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [stickers, setStickers] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadStickers = async () => {
+    if (!classroom?.id) return;
+    setLoading(true);
+    try {
+      const res: any = await request(`independent/classrooms/${classroom.id}/behaviours/`);
+      setStickers((res || []).filter((r: any) => !r.is_private && r.type !== 'warning' && r.type !== 'needs_attention'));
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadStickers();
+  }, [classroom?.id]);
+
+  useEffect(() => {
+    if (!studentId && students.length > 0 && students[0]?.student_user_id) {
+      setStudentId(String(students[0].student_user_id));
+    }
+  }, [students, studentId]);
+
+  const handleAssign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!studentId) {
+      notify('Please select an enrolled student.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await request(`independent/classrooms/${classroom.id}/behaviours/`, {
+        method: 'POST',
+        body: JSON.stringify({
+          student_user_id: Number(studentId),
+          category,
+          type: 'positive',
+          badge_icon: badgeIcon,
+          note,
+          is_private: false,
+        }),
+      });
+      notify('Sticker assigned! Student can now see it in Grades and Rewards.');
+      setNote('');
+      loadStickers();
+    } catch (err: any) {
+      notify(err?.message || 'Failed to assign sticker.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div style={{ background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)', border: '1px solid #fde68a', borderRadius: 18, padding: 20 }}>
+        <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 900, color: '#78350f', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Star size={19} color="#d97706" fill="#f59e0b" /> Assign Stickers to Students
+        </h3>
+        <p style={{ margin: '0 0 16px', fontSize: 12.5, color: '#92400e' }}>
+          Assigned stickers appear immediately in the student&apos;s Grades &amp; Rewards sections.
+        </p>
+
+        <form onSubmit={handleAssign} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, alignItems: 'end' }}>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#78350f', display: 'block', marginBottom: 4 }}>Student *</label>
+            <select
+              value={studentId}
+              onChange={(e) => setStudentId(e.target.value)}
+              style={{ width: '100%', border: '1px solid #fcd34d', borderRadius: 9, padding: '9px 10px', fontSize: 13, background: '#ffffff' }}
+            >
+              {students.length === 0 && <option value="">No enrolled students</option>}
+              {students.map((s: any) => (
+                <option key={s.student_user_id || s.id} value={s.student_user_id}>
+                  {s.name || s.student_name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#78350f', display: 'block', marginBottom: 4 }}>Sticker Badge *</label>
+            <select
+              value={category}
+              onChange={(e) => {
+                const val = e.target.value;
+                setCategory(val);
+                const found = STICKER_PRESETS.find(p => p.label === val);
+                if (found) setBadgeIcon(found.icon);
+              }}
+              style={{ width: '100%', border: '1px solid #fcd34d', borderRadius: 9, padding: '9px 10px', fontSize: 13, background: '#ffffff' }}
+            >
+              {STICKER_PRESETS.map(p => (
+                <option key={p.label} value={p.label}>{p.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#78350f', display: 'block', marginBottom: 4 }}>Praise Note</label>
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="e.g. Great effort on today's work!"
+              style={{ width: '100%', border: '1px solid #fcd34d', borderRadius: 9, padding: '9px 10px', fontSize: 13, background: '#ffffff' }}
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={saving || students.length === 0}
+            style={{
+              background: '#d97706',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: 9,
+              padding: '10px 18px',
+              fontSize: 13,
+              fontWeight: 800,
+              cursor: saving ? 'not-allowed' : 'pointer',
+            }}
+          >
+            {saving ? 'Assigning…' : 'Assign Sticker'}
+          </button>
+        </form>
+      </div>
+
+      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 18, padding: 20 }}>
+        <h4 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 900, color: '#0f172a' }}>
+          Awarded Stickers in {classroom?.name} ({stickers.length})
+        </h4>
+        {loading ? (
+          <div style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>Loading stickers…</div>
+        ) : stickers.length === 0 ? (
+          <div style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>No stickers awarded in this class yet.</div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
+            {stickers.map((s: any) => (
+              <div key={s.id} style={{ border: '1px solid #fde68a', background: '#fffbeb', borderRadius: 12, padding: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, color: '#92400e', fontSize: 13 }}>
+                    <Star size={15} color="#d97706" fill="#f59e0b" /> {s.category}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await request(`independent/behaviours/${s.id}/`, { method: 'DELETE' });
+                      loadStickers();
+                    }}
+                    style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: 11.5, fontWeight: 700 }}
+                  >
+                    Remove
+                  </button>
+                </div>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{s.student_name}</div>
+                {s.note && <div style={{ fontSize: 12, color: '#78350f', marginTop: 4 }}>&ldquo;{s.note}&rdquo;</div>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+

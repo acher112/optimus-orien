@@ -2,6 +2,7 @@ import io
 import re
 import urllib.parse
 from decimal import Decimal
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 
 from django.db import transaction
@@ -134,6 +135,17 @@ def _compute_independent_student_composite(criteria, exam_pct, hw_pct, cw_pct, a
         return None
     score = sum(val * w for val, w in parts) / total_w
     return round(score, 1)
+
+
+def _session_hours_from_schedule(schedule):
+    """Hours in one class sitting, parsed from a schedule like 'Mon/Wed 16:00-17:30'."""
+    matches = re.findall(r'(\d{1,2}):(\d{2})', schedule or '')
+    if len(matches) >= 2:
+        start = int(matches[0][0]) * 60 + int(matches[0][1])
+        end = int(matches[1][0]) * 60 + int(matches[1][1])
+        if end > start:
+            return round((end - start) / 60.0, 2)
+    return 1.0
 
 
 def _time_to_minutes(t_str):
@@ -3392,6 +3404,7 @@ def independent_student_dashboard(request):
         'classroom_id': g.assessment.classroom_id,
         'classroom_name': g.assessment.classroom.name,
         'subject': g.assessment.subject or g.assessment.classroom.subject,
+        'assessment_type': g.assessment.assessment_type,
         'score': str(g.score) if g.score is not None else 'Absent',
         'max_marks': str(g.assessment.max_marks),
         'pct': round(float(g.score / g.assessment.max_marks * 100), 1) if (g.score is not None and g.assessment.max_marks > 0) else None,
@@ -3449,10 +3462,12 @@ def independent_student_dashboard(request):
     att_present = IndependentAttendance.objects.filter(classroom_id__in=classroom_ids, student_user=user, status__in=['present', 'late']).count()
     att_rate = round(att_present / att_total * 100, 1) if att_total > 0 else 0.0
 
-    # Badges & Stickers (exclude private teacher-only observations!)
+    # Badges & Stickers (exclude private teacher-only observations and negative alerts)
     stickers = IndependentBehaviourRecord.objects.filter(
         student_user=user,
-        is_private=False
+        is_private=False,
+    ).exclude(
+        type__in=['warning', 'needs_attention']
     ).select_related('classroom').order_by('-created_at')[:15]
 
     stickers_data = [{
@@ -3636,6 +3651,132 @@ def independent_student_dashboard(request):
         'created_at': n.created_at.isoformat(),
     } for n in notifications_qs[:20]]
 
+    # Class attendance hours, anonymous academic comparison, and behaviour comparison.
+    # Classmate rows are numbered only — names of other students are never returned.
+    member_rows = list(
+        IndependentEnrollment.objects.filter(classroom_id__in=classroom_ids, status='active').only(
+            'classroom_id', 'student_user_id'
+        )
+    )
+    members_by_class = defaultdict(list)
+    for row in member_rows:
+        members_by_class[row.classroom_id].append(row.student_user_id)
+
+    att_by_class_date = defaultdict(lambda: defaultdict(dict))
+    for rec in IndependentAttendance.objects.filter(classroom_id__in=classroom_ids).only(
+        'classroom_id', 'student_user_id', 'date', 'status'
+    ):
+        att_by_class_date[rec.classroom_id][rec.date][rec.student_user_id] = rec.status
+
+    pcts_by_class_student = defaultdict(lambda: defaultdict(list))
+    for g in IndependentGrade.objects.filter(
+        assessment__classroom_id__in=classroom_ids,
+        assessment__published=True,
+        score__isnull=False,
+    ).select_related('assessment'):
+        if g.assessment.max_marks and g.assessment.max_marks > 0:
+            pcts_by_class_student[g.assessment.classroom_id][g.student_user_id].append(
+                float(g.score) / float(g.assessment.max_marks) * 100
+            )
+
+    positive_types = {'positive', 'participation', 'punctuality', 'homework_discipline'}
+    beh_by_class_student = defaultdict(lambda: defaultdict(lambda: {'positive': 0, 'attention': 0}))
+    my_behaviour = []
+    for b in IndependentBehaviourRecord.objects.filter(
+        classroom_id__in=classroom_ids, is_private=False
+    ).select_related('classroom').order_by('-created_at'):
+        bucket = 'positive' if b.type in positive_types else 'attention'
+        beh_by_class_student[b.classroom_id][b.student_user_id][bucket] += 1
+        if b.student_user_id == user.id:
+            my_behaviour.append({
+                'id': b.id,
+                'classroom_id': b.classroom_id,
+                'classroom_name': b.classroom.name,
+                'subject': b.classroom.subject,
+                'category': b.category,
+                'type': b.type,
+                'badge_icon': b.badge_icon,
+                'note': b.note,
+                'created_at': b.created_at.isoformat(),
+            })
+
+    class_attendance = []
+    academic_compare = []
+    behaviour_compare = []
+    for e in enrollments:
+        c = e.classroom
+        member_ids = members_by_class.get(c.id, [])
+        member_set = set(member_ids)
+        session_hours = _session_hours_from_schedule(c.schedule)
+        complete_sessions = 0
+        attended_sessions = 0
+        for _dt, statuses in att_by_class_date.get(c.id, {}).items():
+            if member_set and member_set.issubset(statuses.keys()):
+                complete_sessions += 1
+                if statuses.get(user.id) in ('present', 'late'):
+                    attended_sessions += 1
+        class_attendance.append({
+            'classroom_id': c.id,
+            'classroom_name': c.name,
+            'subject': c.subject,
+            'fully_marked': complete_sessions > 0,
+            'complete_sessions': complete_sessions,
+            'class_size': len(member_set),
+            'session_hours': session_hours,
+            'total_hours': round(complete_sessions * session_hours, 2),
+            'attended_sessions': attended_sessions,
+            'attended_hours': round(attended_sessions * session_hours, 2),
+        })
+
+        per_student = pcts_by_class_student.get(c.id, {})
+        raw_rows = []
+        scored = []
+        for sid in member_ids:
+            vals = per_student.get(sid) or []
+            avg = round(sum(vals) / len(vals), 1) if vals else None
+            if avg is not None:
+                scored.append(avg)
+            raw_rows.append({'pct': avg, 'is_you': sid == user.id})
+        classmates = []
+        for idx, row in enumerate(sorted(raw_rows, key=lambda r: (r['pct'] is None, -(r['pct'] or 0))), start=1):
+            classmates.append({'number': idx, 'pct': row['pct'], 'is_you': row['is_you']})
+        academic_compare.append({
+            'classroom_id': c.id,
+            'classroom_name': c.name,
+            'subject': c.subject,
+            'my_pct': next((r['pct'] for r in raw_rows if r['is_you']), None),
+            'class_average': round(sum(scored) / len(scored), 1) if scored else None,
+            'classmates': classmates,
+        })
+
+        beh_raw = []
+        for sid in member_ids:
+            counts = beh_by_class_student.get(c.id, {}).get(sid) or {'positive': 0, 'attention': 0}
+            beh_raw.append({
+                'positive': counts['positive'],
+                'attention': counts['attention'],
+                'is_you': sid == user.id,
+            })
+        beh_classmates = []
+        for idx, row in enumerate(sorted(beh_raw, key=lambda r: -(r['positive'] - r['attention'])), start=1):
+            beh_classmates.append({
+                'number': idx,
+                'positive': row['positive'],
+                'attention': row['attention'],
+                'is_you': row['is_you'],
+            })
+        mine = next((r for r in beh_raw if r['is_you']), {'positive': 0, 'attention': 0})
+        class_positive = [r['positive'] for r in beh_raw]
+        behaviour_compare.append({
+            'classroom_id': c.id,
+            'classroom_name': c.name,
+            'subject': c.subject,
+            'my_positive': mine['positive'],
+            'my_attention': mine['attention'],
+            'class_positive_avg': round(sum(class_positive) / len(class_positive), 1) if class_positive else 0,
+            'classmates': beh_classmates,
+        })
+
     return Response({
         'student_name': user.get_full_name() or user.username,
         'username': user.username,
@@ -3648,6 +3789,10 @@ def independent_student_dashboard(request):
         'all_homework': all_hw_data,
         'recent_grades': grades_data,
         'attendance_rate': att_rate,
+        'class_attendance': class_attendance,
+        'academic_compare': academic_compare,
+        'behaviour_compare': behaviour_compare,
+        'my_behaviour': my_behaviour,
         'stickers': stickers_data,
         'study_buddies': buddies_data,
         'upcoming_tests': tests_data,
@@ -5347,6 +5492,184 @@ def independent_exam_criteria_composite(request):
         })
 
     return Response({'results': results})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def independent_teacher_all_enrolled_students(request):
+    """
+    Return all enrolled students across every classroom owned by the teacher.
+    Supports optional ?classroom_id= and ?q= filters.
+    """
+    user = request.user
+    classrooms = list(
+        IndependentClassroom.objects.filter(teacher=user).order_by('name')
+    )
+    classroom_ids = [c.id for c in classrooms]
+    if not classroom_ids:
+        return Response({'classrooms': [], 'students': [], 'total_enrollments': 0, 'unique_students': 0})
+
+    enrollments_qs = IndependentEnrollment.objects.filter(
+        classroom_id__in=classroom_ids,
+        status='active',
+    ).select_related('classroom', 'student_user').order_by('student_name', 'classroom__name')
+
+    cls_filter = request.query_params.get('classroom_id')
+    if cls_filter and str(cls_filter).isdigit():
+        enrollments_qs = enrollments_qs.filter(classroom_id=int(cls_filter))
+
+    q = (request.query_params.get('q') or '').strip()
+    if q:
+        enrollments_qs = enrollments_qs.filter(
+            Q(student_name__icontains=q)
+            | Q(admission_number__icontains=q)
+            | Q(student_user__username__icontains=q)
+            | Q(student_user__email__icontains=q)
+            | Q(classroom__name__icontains=q)
+            | Q(classroom__subject__icontains=q)
+        )
+
+    students_data = []
+    unique_ids = set()
+    for e in enrollments_qs:
+        unique_ids.add(e.student_user_id or f'name:{e.student_name}')
+        students_data.append({
+            'enrollment_id': e.id,
+            'student_user_id': e.student_user_id,
+            'student_name': e.student_name,
+            'username': e.student_user.username if e.student_user else '',
+            'email': e.student_user.email if e.student_user else '',
+            'admission_number': e.admission_number,
+            'parent_phone': e.parent_phone,
+            'classroom_id': e.classroom_id,
+            'classroom_name': e.classroom.name,
+            'subject': e.classroom.subject,
+            'grade_level': e.classroom.grade_level,
+            'enrolled_at': e.enrolled_at.isoformat() if e.enrolled_at else None,
+            'status': e.status,
+        })
+
+    return Response({
+        'classrooms': [{
+            'id': c.id,
+            'name': c.name,
+            'subject': c.subject,
+            'grade_level': c.grade_level,
+        } for c in classrooms],
+        'students': students_data,
+        'total_enrollments': len(students_data),
+        'unique_students': len(unique_ids),
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def independent_teacher_performance_overview(request):
+    """
+    Aggregated class performance metrics and chart series across all classrooms
+    owned by the independent teacher.
+    """
+    user = request.user
+    classrooms = list(
+        IndependentClassroom.objects.filter(teacher=user).order_by('name')
+    )
+    if not classrooms:
+        return Response({
+            'overall_avg': 0,
+            'total_students': 0,
+            'total_assessments': 0,
+            'pass_rate': 0,
+            'classes': [],
+            'assessment_trend': [],
+        })
+
+    classroom_ids = [c.id for c in classrooms]
+    active_criteria = _get_active_independent_criteria(user)
+    passing_pct = float(active_criteria.get('passing_percentage', 40) or 40)
+
+    enroll_counts = defaultdict(int)
+    for enr in IndependentEnrollment.objects.filter(classroom_id__in=classroom_ids, status='active').only('classroom_id'):
+        enroll_counts[enr.classroom_id] += 1
+
+    att_totals = defaultdict(int)
+    att_presents = defaultdict(int)
+    for rec in IndependentAttendance.objects.filter(classroom_id__in=classroom_ids).only('classroom_id', 'status'):
+        att_totals[rec.classroom_id] += 1
+        if rec.status in ('present', 'late'):
+            att_presents[rec.classroom_id] += 1
+
+    grades_by_class = defaultdict(list)
+    grades_by_assessment = defaultdict(list)
+    for g in IndependentGrade.objects.filter(
+        assessment__classroom_id__in=classroom_ids,
+        score__isnull=False,
+    ).select_related('assessment'):
+        if g.assessment.max_marks and g.assessment.max_marks > 0:
+            pct = float(g.score) / float(g.assessment.max_marks) * 100
+            grades_by_class[g.assessment.classroom_id].append(pct)
+            grades_by_assessment[g.assessment_id].append(pct)
+
+    beh_counts = defaultdict(lambda: {'positive': 0, 'attention': 0})
+    positive_types = {'positive', 'participation', 'punctuality', 'homework_discipline'}
+    for b in IndependentBehaviourRecord.objects.filter(classroom_id__in=classroom_ids).only('classroom_id', 'type'):
+        if b.type in positive_types:
+            beh_counts[b.classroom_id]['positive'] += 1
+        else:
+            beh_counts[b.classroom_id]['attention'] += 1
+
+    classes_data = []
+    all_pcts = []
+    for c in classrooms:
+        pcts = grades_by_class.get(c.id, [])
+        all_pcts.extend(pcts)
+        avg_pct = round(sum(pcts) / len(pcts), 1) if pcts else 0.0
+        pass_cnt = sum(1 for p in pcts if p >= passing_pct)
+        pass_rate = round(pass_cnt / len(pcts) * 100, 1) if pcts else 0.0
+        att_tot = att_totals.get(c.id, 0)
+        att_rate = round(att_presents.get(c.id, 0) / att_tot * 100, 1) if att_tot > 0 else 0.0
+        classes_data.append({
+            'classroom_id': c.id,
+            'classroom_name': c.name,
+            'subject': c.subject,
+            'grade_level': c.grade_level,
+            'student_count': enroll_counts.get(c.id, 0),
+            'average_pct': avg_pct,
+            'pass_rate': pass_rate,
+            'attendance_rate': att_rate,
+            'graded_count': len(pcts),
+            'positive_behaviours': beh_counts[c.id]['positive'],
+            'attention_behaviours': beh_counts[c.id]['attention'],
+        })
+
+    recent_assessments = IndependentAssessment.objects.filter(
+        classroom_id__in=classroom_ids
+    ).select_related('classroom').order_by('date', 'id')[:12]
+    assessment_trend = []
+    for a in recent_assessments:
+        pcts = grades_by_assessment.get(a.id, [])
+        if pcts:
+            assessment_trend.append({
+                'id': a.id,
+                'title': a.title,
+                'classroom_name': a.classroom.name,
+                'subject': a.subject or a.classroom.subject,
+                'date': a.date.isoformat() if a.date else '',
+                'average_pct': round(sum(pcts) / len(pcts), 1),
+            })
+
+    overall_avg = round(sum(all_pcts) / len(all_pcts), 1) if all_pcts else 0.0
+    overall_pass = round(sum(1 for p in all_pcts if p >= passing_pct) / len(all_pcts) * 100, 1) if all_pcts else 0.0
+
+    return Response({
+        'overall_avg': overall_avg,
+        'pass_rate': overall_pass,
+        'passing_threshold': passing_pct,
+        'total_students': sum(enroll_counts.values()),
+        'total_assessments': len(assessment_trend),
+        'classes': classes_data,
+        'assessment_trend': assessment_trend,
+    })
+
 
 
 

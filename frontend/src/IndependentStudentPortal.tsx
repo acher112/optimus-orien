@@ -11,6 +11,10 @@ import {
   StudentStudyRoutineView,
   StudentScheduleCalendarView,
   StudentGradesKanbanView,
+  StudentHomeworkView,
+  StudentExamsView,
+  StudentPerformanceView,
+  StudentRewardsView,
 } from './independent/StudentVisualViews';
 
 interface Props {
@@ -24,6 +28,9 @@ type StudentTab =
   | 'routine'
   | 'schedule'
   | 'grades'
+  | 'homework'
+  | 'exams'
+  | 'performance'
   | 'classes'
   | 'meetings'
   | 'announcements'
@@ -232,9 +239,45 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
         />
       )}
 
-      {/* Tab: Current Grades & Assignment Kanban Board (Screenshot 4) */}
+      {/* Tab: Current Grades & Teacher Stickers */}
       {activeTab === 'grades' && (
         <StudentGradesKanbanView
+          dashboard={dashboard}
+          userName={user.name}
+          notify={notify}
+          onRefresh={fetchDashboard}
+          onSelectTab={(tab) => setActiveTab(tab as StudentTab)}
+          onOpenSubmitHw={(hw) => setSubmitHw(hw)}
+        />
+      )}
+
+      {/* Tab: Homework (moved from Grades) */}
+      {activeTab === 'homework' && (
+        <StudentHomeworkView
+          dashboard={dashboard}
+          userName={user.name}
+          notify={notify}
+          onRefresh={fetchDashboard}
+          onSelectTab={(tab) => setActiveTab(tab as StudentTab)}
+          onOpenSubmitHw={(hw) => setSubmitHw(hw)}
+        />
+      )}
+
+      {/* Tab: Exams */}
+      {activeTab === 'exams' && (
+        <StudentExamsView
+          dashboard={dashboard}
+          userName={user.name}
+          notify={notify}
+          onRefresh={fetchDashboard}
+          onSelectTab={(tab) => setActiveTab(tab as StudentTab)}
+          onOpenSubmitHw={(hw) => setSubmitHw(hw)}
+        />
+      )}
+
+      {/* Tab: Performance (Academic + Behaviour) */}
+      {activeTab === 'performance' && (
+        <StudentPerformanceView
           dashboard={dashboard}
           userName={user.name}
           notify={notify}
@@ -595,30 +638,16 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
         </div>
       )}
 
-      {/* Tab: Stickers */}
+      {/* Tab: Stickers & Rewards */}
       {activeTab === 'stickers' && (
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
-          <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-            Earned Badges & Digital Stickers ({dashboard?.stickers?.length || 0})
-          </h3>
-
-          {dashboard?.stickers?.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>No stickers earned yet. Complete homework and participate in class to earn praise!</div>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
-              {dashboard.stickers.map((s: any) => (
-                <div key={s.id} style={{ border: '1px solid #fef3c7', background: '#fffbeb', borderRadius: 12, padding: 16 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                    <Star size={20} color="#d97706" fill="#f59e0b" />
-                    <strong style={{ fontSize: 14, color: '#92400e' }}>{s.category}</strong>
-                  </div>
-                  <div style={{ fontSize: 11, color: '#b45309', fontWeight: 600 }}>{s.classroom_name}</div>
-                  {s.note && <p style={{ margin: '6px 0 0', fontSize: 12, color: '#78350f' }}>"{s.note}"</p>}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <StudentRewardsView
+          dashboard={dashboard}
+          userName={user.name}
+          notify={notify}
+          onRefresh={fetchDashboard}
+          onSelectTab={(tab) => setActiveTab(tab as StudentTab)}
+          onOpenSubmitHw={(hw) => setSubmitHw(hw)}
+        />
       )}
 
       {/* Modal: Submit Homework */}

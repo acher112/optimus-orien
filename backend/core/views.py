@@ -2387,3 +2387,62 @@ def class_subjects_api(request, class_id):
   'assigned': assigned_subjects
  })
 
+
+@never_cache
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def avatar_presets(request):
+ """
+ Dynamically discover all avatar image files available on the server so that
+ newly added avatars immediately appear for both existing and new accounts.
+ """
+ from pathlib import Path
+ from django.conf import settings
+
+ allowed_ext = {'.jpg', '.jpeg', '.png', '.webp', '.svg', '.gif'}
+ candidate_dirs = []
+ base_dir = Path(getattr(settings, 'BASE_DIR', '.'))
+ candidate_dirs.append(base_dir.parent / 'frontend' / 'public' / 'avatars')
+ candidate_dirs.append(base_dir.parent / 'frontend' / 'dist' / 'avatars')
+ static_root = getattr(settings, 'STATIC_ROOT', None)
+ if static_root:
+  candidate_dirs.append(Path(static_root) / 'avatars')
+ media_root = getattr(settings, 'MEDIA_ROOT', None)
+ if media_root:
+  candidate_dirs.append(Path(media_root) / 'avatars')
+
+ seen_paths = set()
+ presets = []
+ for directory in candidate_dirs:
+  if not directory.is_dir():
+   continue
+  for entry in sorted(directory.iterdir(), key=lambda p: p.name.lower()):
+   if not entry.is_file() or entry.suffix.lower() not in allowed_ext:
+    continue
+   web_path = f'/avatars/{entry.name}'
+   if web_path in seen_paths:
+    continue
+   seen_paths.add(web_path)
+   stem = entry.stem.lower()
+   gender = 'female' if 'female' in stem else ('male' if 'male' in stem else 'neutral')
+   if 'principal' in stem or 'director' in stem:
+    category = 'principal'
+    role_label = 'Principal'
+   elif 'teacher' in stem:
+    category = 'teacher'
+    role_label = 'Teacher'
+   else:
+    category = 'student'
+    role_label = 'Student'
+   readable = entry.stem.replace('avatar_', '').replace('_', ' ').title()
+   presets.append({
+    'id': entry.stem,
+    'name': readable,
+    'category': category,
+    'gender': gender,
+    'dataUri': web_path,
+    'roleLabel': role_label,
+   })
+
+ return Response({'presets': presets})
+

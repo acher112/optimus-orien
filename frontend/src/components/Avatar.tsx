@@ -35,8 +35,16 @@ export const Avatar: React.FC<AvatarProps> = ({
   badge,
 }) => {
   const [hasError, setHasError] = useState(false);
+  const [fallbackTried, setFallbackTried] = useState(false);
 
   const effectiveSrc = getEffectiveAvatar(src, gender, name, role);
+  const defaultFallback = getDefaultAvatarForRole(gender, name, role);
+  const imgSrc = fallbackTried ? defaultFallback : effectiveSrc;
+
+  React.useEffect(() => {
+    setHasError(false);
+    setFallbackTried(false);
+  }, [effectiveSrc]);
   const displayName = name || alt || 'User';
 
   const borderRadius =
@@ -84,15 +92,13 @@ export const Avatar: React.FC<AvatarProps> = ({
       >
         {!hasError ? (
           <img
-            src={effectiveSrc}
+            src={imgSrc}
             alt={displayName}
             loading="lazy"
             onError={() => {
-              // Try falling back to default role avatar before giving up
-              const defaultFallback = getDefaultAvatarForRole(gender, name, role);
-              if (effectiveSrc !== defaultFallback) {
-                // If it wasn't the default fallback, fallback to it
-                // and if that fails, show initials
+              if (!fallbackTried && imgSrc !== defaultFallback) {
+                setFallbackTried(true);
+                return;
               }
               setHasError(true);
             }}
