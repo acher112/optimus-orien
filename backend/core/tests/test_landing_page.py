@@ -306,3 +306,59 @@ class LandingPageCmsTests(TestCase):
                 field_names,
                 f"Platform model {model.__name__} must be unscoped and not contain a school FK",
             )
+
+    def test_platform_admin_landing_colors_and_plan_price_sync(self):
+        """Platform admin can update landing page colors and plan prices, reflected on public landing."""
+        self.client.force_login(self.owner)
+
+        # 1. Update landing theme colors
+        res_colors = self.client.put(
+            '/api/v1/platform-admin/landing/settings/',
+            data={
+                'landing_primary_color': '#12AB34',
+                'landing_secondary_color': '#0F172A',
+                'landing_bg_color': '#F8FAFC',
+                'landing_text_color': '#111827',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(res_colors.status_code, 200)
+        self.assertEqual(res_colors.json()['settings']['landing_primary_color'], '#12AB34')
+
+        # Public landing reflects updated colors
+        res_pub = self.client.get('/api/v1/public/landing/?locale=en')
+        self.assertEqual(res_pub.status_code, 200)
+        self.assertEqual(res_pub.json()['settings']['landing_primary_color'], '#12AB34')
+        self.assertEqual(res_pub.json()['settings']['landing_bg_color'], '#F8FAFC')
+
+        # 2. Create/ensure Plan & LandingPlan exist and update price via platform-admin/billing/plans/<id>/
+        plan, _ = Plan.objects.get_or_create(
+            code='standard',
+            defaults={
+                'name': 'Standard',
+                'price_usd_per_student': '3.60',
+                'price_pkr_per_student': '499.00',
+            },
+        )
+        LandingPlan.objects.get_or_create(
+            slug='standard',
+            defaults={
+                'name': 'Standard',
+                'price_usd_per_student': '3.60',
+                'price_pkr_per_student': '499.00',
+            },
+        )
+        res_plan = self.client.put(
+            f'/api/v1/platform-admin/billing/plans/{plan.id}/',
+            data={
+                'name': 'Standard',
+                'price_usd_per_student': '4.50',
+                'price_pkr_per_student': '750.00',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(res_plan.status_code, 200)
+
+        landing_plan = LandingPlan.objects.get(slug='standard')
+        self.assertEqual(str(landing_plan.price_usd_per_student), '4.50')
+        self.assertEqual(str(landing_plan.price_pkr_per_student), '750.00')

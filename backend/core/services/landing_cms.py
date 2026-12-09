@@ -86,7 +86,12 @@ def get_public_landing_data(locale: str = 'en') -> dict:
 
     # 5. Site Settings
     settings_qs = LandingSiteSetting.objects.all()
-    settings_dict = {}
+    settings_dict = {
+        'landing_primary_color': '#80FFFF',
+        'landing_secondary_color': '#0891b2',
+        'landing_bg_color': '#ffffff',
+        'landing_text_color': '#1a1a2e',
+    }
     for st in settings_qs:
         settings_dict[st.key] = st.value_ur if is_ur and st.value_ur else st.value
 

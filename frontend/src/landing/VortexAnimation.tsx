@@ -20,7 +20,7 @@ interface Cluster {
   particles: Particle[];
 }
 
-export default function VortexAnimation() {
+export default function VortexAnimation({ primaryColor = '#80FFFF' }: { primaryColor?: string }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export default function VortexAnimation() {
       const count = isMobile ? 360 : 1200;
 
       const clusterConfigs = [
-        { cx: width * 0.5, cy: height * 0.5, scale: 1.25, fraction: 1.0, color: '#80FFFF', alpha: 0.9 }, // Center Big Circle (#80FFFF)
+        { cx: width * 0.5, cy: height * 0.5, scale: 1.25, fraction: 1.0, color: primaryColor || '#80FFFF', alpha: 0.9 },
       ];
 
       clusters = clusterConfigs.map((cfg) => {
@@ -237,7 +237,7 @@ export default function VortexAnimation() {
       window.removeEventListener('touchend', handleInteractionEnd);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, []);
+  }, [primaryColor]);
 
   return (
     <canvas

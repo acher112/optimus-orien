@@ -81,9 +81,26 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
   const features = landingData?.core_features || [];
   const faqs = landingData?.faqs || [];
   const plans = landingData?.plans || [];
+  const settings = landingData?.settings || {};
+
+  const primaryColor = settings.landing_primary_color || '#80FFFF';
+  const secondaryColor = settings.landing_secondary_color || '#0891b2';
+  const bgColor = settings.landing_bg_color || '#ffffff';
+  const textColor = settings.landing_text_color || '#1a1a2e';
+
+  const landingThemeVars = {
+    '--brand-primary': primaryColor,
+    '--brand-purple-primary': primaryColor,
+    '--brand-accent-light': primaryColor,
+    '--brand-blue': primaryColor,
+    '--brand-purple-dark': secondaryColor,
+    '--brand-purple-deep': secondaryColor,
+    '--bg-color': bgColor,
+    '--text-primary': textColor,
+  } as React.CSSProperties;
 
   return (
-    <div className="landing-root" dir="ltr">
+    <div className="landing-root" dir="ltr" style={landingThemeVars}>
       {/* Navigation Bar */}
       <LandingNavbar
         authenticated={authenticated}
@@ -99,6 +116,9 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
           locale={locale}
           headline={heroSlide?.title}
           subtitle={heroSlide?.subtitle}
+          primaryColor={primaryColor}
+          bgColor={bgColor}
+          textColor={textColor}
         />
 
         {/* Section 2: Core Features (6 features dark card) */}
@@ -143,7 +163,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '20px', marginBottom: '22px' }}>
               <div>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(128, 255, 255, 0.22)', border: '1px solid #80FFFF', color: '#0f172a', padding: '4px 12px', borderRadius: '100px', fontSize: '0.8rem', fontWeight: 700, marginBottom: '10px' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(128, 255, 255, 0.22)', border: `1px solid ${primaryColor}`, color: '#0f172a', padding: '4px 12px', borderRadius: '100px', fontSize: '0.8rem', fontWeight: 700, marginBottom: '10px' }}>
                   <Award size={15} />
                   <span>PUBLIC CAMPUS LEADERBOARD</span>
                 </div>
@@ -161,7 +181,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                   style={{
                     background: '#ffffff',
                     color: '#0f172a',
-                    border: '1.5px solid #80FFFF',
+                    border: `1.5px solid ${primaryColor}`,
                     padding: '10px 18px',
                     borderRadius: '10px',
                     fontWeight: 700,
@@ -178,7 +198,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                 <button
                   onClick={() => navigate('/schools')}
                   style={{
-                    background: '#80FFFF',
+                    background: primaryColor,
                     color: '#0f172a',
                     border: 'none',
                     padding: '10px 20px',
@@ -238,7 +258,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
               <button
                 type="submit"
                 style={{
-                  background: '#80FFFF',
+                  background: primaryColor,
                   color: '#0f172a',
                   border: 'none',
                   padding: '0 20px',

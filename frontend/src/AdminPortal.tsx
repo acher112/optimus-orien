@@ -6,11 +6,12 @@ import {
   ArrowRight, Eye, ShieldAlert, Key, Mail, Lock, LogOut, ExternalLink,
   SlidersHorizontal, Percent, CreditCard, Sparkles, AlertTriangle,
   Pencil, Trash2, Plus, UserPlus, History, Info, UserCheck, RotateCcw, Home,
-  GraduationCap
+  GraduationCap, Palette
 } from 'lucide-react';
 import { request, login, type User } from './api';
 import { AdminPublicDirectoryTab } from './public-directory/AdminPublicDirectoryTab';
 import { IndependentTeachersAdminTab } from './IndependentTeachersAdminTab';
+import { LandingAndPlansAdminTab } from './LandingAndPlansAdminTab';
 
 export interface AdminPortalProps {
   user: User;
@@ -19,7 +20,7 @@ export interface AdminPortalProps {
   onGoToApp?: () => void;
 }
 
-type TabType = 'directory' | 'teachers' | 'finance' | 'orders' | 'refunds' | 'security' | 'public_directory';
+type TabType = 'directory' | 'teachers' | 'finance' | 'orders' | 'refunds' | 'security' | 'public_directory' | 'landing_plans';
 
 export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: AdminPortalProps) {
   const [activeTab, setActiveTab] = useState<TabType>('directory');
@@ -812,6 +813,28 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
             }}
           >
             <ShieldCheck size={16} /> Public Leaderboard & Directory
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('landing_plans')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              fontSize: 14,
+              fontWeight: 600,
+              borderRadius: '8px 8px 0 0',
+              border: 'none',
+              background: activeTab === 'landing_plans' ? '#ffffff' : 'transparent',
+              color: activeTab === 'landing_plans' ? '#4338ca' : '#64748b',
+              borderBottom: activeTab === 'landing_plans' ? '3px solid #4338ca' : '3px solid transparent',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <Palette size={16} /> Landing &amp; Plan Pricing
           </button>
         </div>
 
@@ -2102,6 +2125,10 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
         {/* ============================================================== */}
         {activeTab === 'public_directory' && (
           <AdminPublicDirectoryTab notify={sendNotification} />
+        )}
+
+        {activeTab === 'landing_plans' && (
+          <LandingAndPlansAdminTab notify={sendNotification} />
         )}
       </main>
 

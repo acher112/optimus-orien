@@ -139,6 +139,14 @@ class IndependentEcosystemTests(TestCase):
         self.assertEqual(p_data['children'][0]['name'], 'Lucas Montgomery')
         self.assertEqual(len(p_data['recent_grades']), 1)
 
+        # 12. Teacher Studio "All Enrolled Students" directory returns 200 with student data
+        all_stu_resp = self.client.get('/api/v1/independent/teacher/enrolled-students/')
+        self.assertEqual(all_stu_resp.status_code, 200)
+        all_stu_data = all_stu_resp.json()
+        self.assertEqual(all_stu_data['unique_students'], 1)
+        self.assertEqual(all_stu_data['total_enrollments'], 1)
+        self.assertEqual(all_stu_data['students'][0]['student_name'], 'Lucas Montgomery')
+
     def test_teacher_pro_eight_features_and_privacy(self):
         # Register independent teacher and create classroom + student
         self.client.post('/api/v1/independent/register/', {

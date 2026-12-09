@@ -1,3 +1,4 @@
+import re
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -20,10 +21,14 @@ from core.services.landing_cms import (
 
 def _check_platform_admin(request):
     """Platform-level CMS write access is strictly reserved for platform owner / superadmin."""
-    if not request.user or not request.user.is_authenticated:
+    user = getattr(request, 'user', None)
+    if not user or not user.is_authenticated:
         return False
-    # Platform admin is role 'owner' (organisation/platform landlord) or superuser
-    return request.user.role == 'owner' or request.user.is_superuser
+    return bool(
+        user.is_superuser
+        or user.role in ('platform_admin', 'owner')
+        or (user.is_staff and not user.school_id and not getattr(user, 'organisation_id', None))
+    )
 
 
 # =============================================================================
@@ -177,3 +182,52 @@ def admin_landing_contacts_view(request):
         'id', 'name', 'email', 'phone', 'company', 'subject', 'message', 'status', 'created_at'
     ))
     return Response({'contacts': contacts})
+
+
+LANDING_COLOR_DEFAULTS = {
+    'landing_primary_color': '#80FFFF',
+    'landing_secondary_color': '#0891b2',
+    'landing_bg_color': '#ffffff',
+    'landing_text_color': '#1a1a2e',
+}
+_HEX_COLOR_RE = re.compile(r'^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$')
+
+
+@api_view(['GET', 'PUT'])
+@permission_classes([IsAuthenticated])
+def admin_landing_settings_view(request):
+    """Platform admin endpoint to inspect or update landing page theme colors and site settings."""
+    if not _check_platform_admin(request):
+        return Response({'detail': 'Only platform administrators can manage landing settings.'}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.method == 'GET':
+        settings_map = dict(LANDING_COLOR_DEFAULTS)
+        for st in LandingSiteSetting.objects.all():
+            settings_map[st.key] = st.value
+        return Response({'settings': settings_map, 'defaults': LANDING_COLOR_DEFAULTS})
+
+    data = request.data or {}
+    if data.get('reset'):
+        for key, default_val in LANDING_COLOR_DEFAULTS.items():
+            LandingSiteSetting.objects.update_or_create(
+                key=key,
+                defaults={'value': default_val, 'value_ur': default_val, 'description': 'Landing page theme color'},
+            )
+    else:
+        for key in LANDING_COLOR_DEFAULTS:
+            if key in data:
+                val = str(data[key]).strip()
+                if not _HEX_COLOR_RE.match(val):
+                    return Response(
+                        {'detail': f"Invalid hex color for '{key}': expected #RGB or #RRGGBB."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                LandingSiteSetting.objects.update_or_create(
+                    key=key,
+                    defaults={'value': val, 'value_ur': val, 'description': 'Landing page theme color'},
+                )
+
+    settings_map = dict(LANDING_COLOR_DEFAULTS)
+    for st in LandingSiteSetting.objects.all():
+        settings_map[st.key] = st.value
+    return Response({'message': 'Landing page settings updated.', 'settings': settings_map})

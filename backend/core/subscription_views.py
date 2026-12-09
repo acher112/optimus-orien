@@ -1091,6 +1091,20 @@ def platform_admin_plan_detail_view(request, pk):
 
     plan.save()
 
+    # Keep public LandingPlan pricing and copy in sync with the billing Plan
+    from core.models import LandingPlan
+    LandingPlan.objects.filter(slug=plan.code).update(
+        name=plan.name,
+        name_ur=plan.name_ur,
+        tagline=plan.tagline,
+        tagline_ur=plan.tagline_ur,
+        description=plan.description,
+        description_ur=plan.description_ur,
+        price_usd_per_student=plan.price_usd_per_student,
+        price_pkr_per_student=plan.price_pkr_per_student,
+        is_active=plan.is_active,
+    )
+
     if 'included_feature_keys' in data and isinstance(data['included_feature_keys'], list):
         target_keys = set(data['included_feature_keys'])
         PlanFeature.objects.filter(plan=plan).delete()

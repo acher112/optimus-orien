@@ -193,6 +193,7 @@ urlpatterns = [
     path('platform-admin/landing/faqs/', landing_views.admin_landing_faqs_view),
     path('platform-admin/landing/plans/', landing_views.admin_landing_plans_view),
     path('platform-admin/landing/contacts/', landing_views.admin_landing_contacts_view),
+    path('platform-admin/landing/settings/', landing_views.admin_landing_settings_view),
 
     # Public "Find a School" Directory & Campus Leaderboard
     path('public/schools/', public_directory_views.public_schools_list_view),
