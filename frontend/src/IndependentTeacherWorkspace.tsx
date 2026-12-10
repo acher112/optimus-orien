@@ -55,9 +55,9 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   const [loading, setLoading] = useState(true);
   const [selectedClassroom, setSelectedClassroom] = useState<any>(null);
   const [classTab, setClassTab] = useState<
-    'analytics' | 'progress_grid' | 'homework_insights' | 'gaps' | 'weekly' |
+    'analytics' | 'progress_grid' | 'homework_insights' | 'gaps' |
     'students' | 'attendance' | 'assessments' | 'homework' |
-    'discussions' | 'stickers' | 'assign_stickers' | 'seating' | 'groups' | 'worksheets'
+    'discussions' | 'stickers' | 'assign_stickers' | 'groups' | 'worksheets'
   >('analytics');
   const [activeHomeworkId, setActiveHomeworkId] = useState<number | null>(null);
 
@@ -420,7 +420,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               Welcome, {user.name}
             </h1>
             <p style={{ margin: '6px 0 0', fontSize: 13.5, opacity: 0.9, maxWidth: 540, lineHeight: 1.5 }}>
-              Manage your private tuition classes, enrol students with auto-generated credentials, share login slips via WhatsApp, and track academic mastery without institutional bounds.
+              Manage your private classes, enrol students with auto-generated credentials, share login slips via WhatsApp, and track academic mastery without institutional bounds.
             </p>
           </div>
 
@@ -562,12 +562,12 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                       onClick={() => { setSelectedClassGroup(g); setView('class_detail'); fetchClassGroupDetail(g.id); }}
                       style={{
                         background: '#ffffff',
-                        border: '1px solid #e2e8f0',
+                        border: '1px solid #f1f5f9',
                         borderRadius: 16,
                         padding: '20px 22px',
                         cursor: 'pointer',
                         transition: 'all 0.2s ease',
-                        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)',
+                        boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
                         display: 'flex',
                         flexDirection: 'column',
                         justifyContent: 'space-between',
@@ -1310,18 +1310,6 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               </button>
             )}
             <button
-              onClick={() => { setView('tutor_profile'); fetchTutorProfile(); }}
-              style={{ background: '#ffffff', border: '1px solid #cbd5e1', color: '#334155', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-            >
-              <Award size={14} /> Profile
-            </button>
-            <button
-              onClick={() => { setView('billing'); fetchBilling(); }}
-              style={{ background: '#ffffff', border: '1px solid #cbd5e1', color: '#334155', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-            >
-              <DollarSign size={14} /> Billing
-            </button>
-            <button
               onClick={() => setShowCreateClassGroupModal(true)}
               style={{ background: '#10b981', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 13px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
@@ -1957,14 +1945,6 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           />
         )}
 
-        {/* Tab 4e: Weekly Activity & Dark Session Timeline (Images 9, 13) */}
-        {classTab === 'weekly' && (
-          <WeeklyAndTimelineView
-            classroom={selectedClassroom}
-            analytics={analyticsData}
-          />
-        )}
-
         {/* Tab 5: Homework */}
         {classTab === 'homework' && (
           <div className="ind-card">
@@ -2133,16 +2113,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           />
         )}
 
-        {/* Tab 7b: Seating Arrangement Manager */}
-        {classTab === 'seating' && (
-          <SeatingArrangementTab
-            classroom={selectedClassroom}
-            students={studentsList}
-            notify={notify}
-          />
-        )}
-
-        {/* Tab 7c: Classroom Group & Project Manager */}
+        {/* Tab 7b: Classroom Group & Project Manager */}
         {classTab === 'groups' && (
           <GroupProjectManagerTab
             classroom={selectedClassroom}

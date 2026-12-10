@@ -6,7 +6,7 @@ import {
 } from 'recharts';
 import {
   Users, AlertTriangle, Sparkles, TrendingUp, Download, CheckCircle2,
-  Clock, Star, Award, BookOpen, X, ArrowUpRight, ArrowDownRight,
+  Clock, Star, Award, BookOpen, X, ArrowUpRight,
   ChevronDown, ChevronRight, ChevronUp, FileText, Search
 } from 'lucide-react';
 import { request } from '../api';
@@ -125,29 +125,29 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* IMAGE 11: "HOW IS MY CLASSROOM DOING?" AT-A-GLANCE EDITORIAL CARD */}
-      <div className="ind-card" style={{ borderRadius: 16, boxShadow: '0 2px 8px rgba(15,23,42,0.03)' }}>
+      <div className="ind-card" style={{ borderRadius: 16, boxShadow: '0 4px 20px rgba(15,23,42,0.07)', border: '1px solid #f1f5f9' }}>
         <div style={{ fontSize: 20, fontWeight: 700, color: '#0f172a', lineHeight: 1.4 }}>
           How is my{' '}
-          <span style={{ color: '#0d9488', borderBottom: '2px solid #0d9488', paddingBottom: 2, fontWeight: 800 }}>
+          <span style={{ color: 'var(--brand-primary, #0d9488)', borderBottom: '2px solid var(--brand-primary, #0d9488)', paddingBottom: 2, fontWeight: 800 }}>
             {classroom?.name} ({classroom?.subject})
           </span>{' '}
           classroom doing?
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '14px 0 18px' }}>
           <span style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>at a glance</span>
-          <div style={{ flex: 1, height: 1, background: '#cbd5e1' }} />
-          <span style={{ width: 22, height: 22, borderRadius: '50%', border: '1.5px solid #0d9488', color: '#0d9488', display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 800 }}>II</span>
-          <div style={{ flex: 1, height: 1, background: '#cbd5e1' }} />
+          <div style={{ flex: 1, height: 1, background: 'var(--brand-primary-light, #ccfbf1)' }} />
+          <span style={{ width: 22, height: 22, borderRadius: '50%', border: '1.5px solid var(--brand-primary, #0d9488)', color: 'var(--brand-primary, #0d9488)', display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 800 }}>II</span>
+          <div style={{ flex: 1, height: 1, background: 'var(--brand-primary-light, #ccfbf1)' }} />
         </div>
 
         <div className="ind-grid-fit-sm" style={{ gap: 18, alignItems: 'center' }}>
           {/* Stacked Bar: Behaviour / Attendance / Homework */}
-          <div>
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0d9488', marginBottom: 4 }}>Classroom Health</div>
+          <div style={{ background: 'linear-gradient(135deg, #f0fdf4 0%, #ecfeff 100%)', borderRadius: 14, padding: 16, border: '1px solid #d1fae5' }}>
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#059669', marginBottom: 4 }}>Classroom Health</div>
             <div style={{ fontSize: 11, color: '#64748b', marginBottom: 10 }}>Behaviour, Attendance &amp; Homework Balance</div>
             <div style={{ height: 160 }}>
               {wellbeingBars.every((b: any) => (b.high || 0) === 0 && (b.between || 0) === 0 && (b.checkin || 0) === 0) ? (
-                <div style={{ height: '100%', display: 'grid', placeItems: 'center', textAlign: 'center', color: '#94a3b8', fontSize: 12, background: '#f8fafc', borderRadius: 10, border: '1px dashed #e2e8f0', padding: 12 }}>
+                <div style={{ height: '100%', display: 'grid', placeItems: 'center', textAlign: 'center', color: '#94a3b8', fontSize: 12, background: 'rgba(255,255,255,0.7)', borderRadius: 10, border: '1px dashed #d1fae5', padding: 12 }}>
                   0% — Record attendance, behaviour, or homework to populate classroom health
                 </div>
               ) : (
@@ -171,8 +171,8 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
           </div>
 
           {/* Assessment Performance Pie */}
-          <div>
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0d9488', marginBottom: 4 }}>Assessment Mastery</div>
+          <div style={{ background: 'linear-gradient(135deg, #faf5ff 0%, #ede9fe 100%)', borderRadius: 14, padding: 16, border: '1px solid #ddd6fe' }}>
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#7c3aed', marginBottom: 4 }}>Assessment Mastery</div>
             <div style={{ fontSize: 11, color: '#64748b', marginBottom: 10 }}>{totalStudents} Active Students · Tier Split</div>
             <div style={{ height: 160 }}>
               {pieDistribution.length === 0 ? (
@@ -200,35 +200,35 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
             <button
               type="button"
               onClick={() => onOpenTab('progress_grid')}
-              style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', textAlign: 'center', cursor: 'pointer', width: '100%' }}
+              style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%)', border: 'none', borderRadius: 14, padding: '16px', textAlign: 'center', cursor: 'pointer', width: '100%', boxShadow: '0 4px 14px rgba(37,99,235,0.3)' }}
               title="Open Class Progress Grid"
             >
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Average score</div>
-              <div style={{ fontSize: 36, fontWeight: 800, color: (classAvg ?? 0) >= 65 ? '#4ade80' : '#f59e0b', lineHeight: 1.15 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.75)' }}>Average score</div>
+              <div style={{ fontSize: 38, fontWeight: 800, color: '#ffffff', lineHeight: 1.15 }}>
                 {classAvg !== null && classAvg !== undefined ? `${classAvg}%` : '—'}
               </div>
-              <div style={{ fontSize: 11.5, color: '#334155', fontWeight: 700 }}>
-                {classAvg === null || classAvg === undefined ? 'Awaiting grades' : classAvg >= 75 ? 'Looking good! Everyone is doing well.' : 'Review highlighted topics below.'}
+              <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.85)', fontWeight: 700 }}>
+                {classAvg === null || classAvg === undefined ? 'Awaiting grades' : classAvg >= 75 ? '🎉 Looking good!' : '📌 Review highlighted topics'}
               </div>
             </button>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <button
                 type="button"
                 onClick={() => onOpenTab('attendance')}
-                style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', textAlign: 'left' }}
+                style={{ background: 'linear-gradient(135deg, #f0fdf4, #dcfce7)', border: '1px solid #bbf7d0', borderRadius: 10, padding: '10px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', textAlign: 'left' }}
                 title="Open Attendance Register"
               >
                 <RingGauge value={attOverall} color="#22c55e" size={48} />
-                <div style={{ fontSize: 11, color: '#475569', fontWeight: 700 }}>Attendance Rate</div>
+                <div style={{ fontSize: 11, color: '#166534', fontWeight: 700 }}>Attendance Rate</div>
               </button>
               <button
                 type="button"
                 onClick={() => onOpenTab('homework_insights')}
-                style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', textAlign: 'left' }}
+                style={{ background: 'linear-gradient(135deg, #eef2ff, #e0e7ff)', border: '1px solid #c7d2fe', borderRadius: 10, padding: '10px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', textAlign: 'left' }}
                 title="Open Homework Insights"
               >
                 <RingGauge value={hwRate} color="#6366f1" size={48} />
-                <div style={{ fontSize: 11, color: '#475569', fontWeight: 700 }}>Homework Rate</div>
+                <div style={{ fontSize: 11, color: '#4338ca', fontWeight: 700 }}>Homework Rate</div>
               </button>
             </div>
           </div>
@@ -271,11 +271,11 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
         </div>
         <div className="ind-grid-kpi" style={{ gap: 0 }}>
           {[
-            { label: 'TOTAL STUDENTS', val: totalStudents, color: '#84cc16', icon: Users, tab: 'students' },
-            { label: 'HOMEWORK RATE', val: `${hwRate}%`, color: '#94a3b8', icon: Clock, tab: 'homework_insights' },
-            { label: 'STUDENT MAY NEED HELP', val: atRiskCount, color: '#ef4444', icon: AlertTriangle, tab: 'gaps' },
-            { label: 'ASSESSMENTS', val: assessments.length, color: '#0ea5e9', icon: BookOpen, tab: 'assessments' },
-            { label: 'CLASS AVERAGE', val: classAvg !== null && classAvg !== undefined ? `${classAvg}%` : '—', color: '#8b5cf6', icon: Award, tab: 'progress_grid' },
+            { label: 'TOTAL STUDENTS', val: totalStudents, color: '#84cc16', bg: '#f7fee7', icon: Users, tab: 'students' },
+            { label: 'HOMEWORK RATE', val: `${hwRate}%`, color: '#6366f1', bg: '#eef2ff', icon: Clock, tab: 'homework_insights' },
+            { label: 'STUDENT MAY NEED HELP', val: atRiskCount, color: '#ef4444', bg: '#fef2f2', icon: AlertTriangle, tab: 'gaps' },
+            { label: 'ASSESSMENTS', val: assessments.length, color: '#0ea5e9', bg: '#f0f9ff', icon: BookOpen, tab: 'assessments' },
+            { label: 'CLASS AVERAGE', val: classAvg !== null && classAvg !== undefined ? `${classAvg}%` : '—', color: '#8b5cf6', bg: '#faf5ff', icon: Award, tab: 'progress_grid' },
           ].map((k, i) => {
             const Icon = k.icon;
             return (
@@ -285,19 +285,19 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
                 onClick={() => onOpenTab(k.tab)}
                 title={`Open ${k.label.toLowerCase()}`}
                 style={{
-                  background: '#ffffff',
+                  background: k.bg,
                   border: 'none',
                   borderTop: `4px solid ${k.color}`,
                   borderRight: i < 4 ? '1px solid #f1f5f9' : 'none',
                   padding: '18px 14px',
                   textAlign: 'center',
                   cursor: 'pointer',
-                  transition: 'background 0.15s ease',
+                  transition: 'all 0.15s ease',
                 }}
               >
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
                   <Icon size={20} color={k.color} />
-                  <span style={{ fontSize: 26, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>{k.val}</span>
+                  <span style={{ fontSize: 26, fontWeight: 800, color: k.color }}>{k.val}</span>
                 </div>
                 <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.6px', color: '#64748b', marginTop: 4 }}>{k.label} →</div>
               </button>
@@ -373,344 +373,7 @@ export const ClassroomOverviewAnalyticsView: React.FC<{
         )}
       </div>
 
-      {/* IMAGE 1 ATMOSPHERIC SUITE: AI INSIGHT + MASTERY HEAT MAP + CLASS PERFORMANCE BAR + GROWTH TRAJECTORY */}
-      <div style={{ background: 'linear-gradient(135deg, #f0f6ff 0%, #eef2ff 100%)', borderRadius: 20, padding: 18, border: '1px solid #dbeafe', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div className="ind-analytics-suite-grid">
-          {/* Smart Insight */}
-          <div style={{ background: '#ffffff', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 10, boxShadow: '0 6px 18px rgba(37, 99, 235, 0.06)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ width: 32, height: 32, borderRadius: 10, background: '#ede9fe', color: '#6d28d9', display: 'grid', placeItems: 'center' }}>
-                <Sparkles size={16} />
-              </div>
-              <strong style={{ fontSize: 14, color: '#1e1b4b' }}>Class Insight</strong>
-            </div>
-            <p style={{ margin: 0, fontSize: 12.5, color: '#475569', lineHeight: 1.6 }}>
-              {weakestTopic
-                ? <>Students who strengthen <b style={{ color: '#2563eb' }}>{weakestTopic}</b>{strongestTopic ? <> alongside <b style={{ color: '#2563eb' }}>{strongestTopic}</b></> : null} show the strongest growth trajectory.</>
-                : <>Record assessment scores and homework marks to unlock automated mastery insights.</>}
-            </p>
-            <button onClick={() => onOpenTab('gaps')} style={{ alignSelf: 'flex-start', background: '#ede9fe', color: '#5b21b6', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>
-              Inspect Knowledge Gaps →
-            </button>
-          </div>
 
-          {/* Student Mastery Heat Map (Clean Solid Colored Tiles matching Image 1) */}
-          <div style={{ background: '#ffffff', borderRadius: 16, padding: 18, overflowX: 'auto', boxShadow: '0 6px 18px rgba(37, 99, 235, 0.06)' }}>
-            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>Student Mastery Heat Map</h3>
-            <div style={{ fontSize: 11.5, color: '#64748b', marginBottom: 12 }}>Skills vs Students</div>
-
-            {matrixCols.length === 0 || matrixRows.length === 0 ? (
-              <div style={{ padding: 28, textAlign: 'center', color: '#94a3b8', fontSize: 12.5 }}>
-                Add assessments &amp; marks to visualize the skill mastery heat map.
-              </div>
-            ) : (
-              <>
-                <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 3, fontSize: 11 }}>
-                  <thead>
-                    <tr>
-                      <th style={{ textAlign: 'left', padding: '4px 6px', color: '#64748b', fontWeight: 700 }} />
-                      {matrixCols.slice(0, 7).map((col: any) => (
-                        <th key={col.id} style={{ textAlign: 'center', padding: '4px', color: '#475569', fontWeight: 700, maxWidth: 74 }}>
-                          {(col.topic || col.title).slice(0, 12)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {matrixRows.slice(0, 8).map((row: any) => (
-                      <tr key={row.student_id}>
-                        <td style={{ padding: '4px 6px', fontWeight: 700, color: '#1e293b', whiteSpace: 'nowrap' }}>{row.name}</td>
-                        {matrixCols.slice(0, 7).map((col: any) => {
-                          const cell = row.scores?.[String(col.id)];
-                          const hm = heatMapColor(cell?.pct);
-                          return (
-                            <td
-                              key={col.id}
-                              title={`${row.name} — ${col.topic || col.title}: ${cell?.pct !== null && cell?.pct !== undefined ? `${cell.pct}%` : 'No data'}`}
-                              style={{ background: hm.bg, borderRadius: 3, height: 24, minWidth: 44 }}
-                            />
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div style={{ marginTop: 12 }}>
-                  <div style={{ height: 6, borderRadius: 999, background: 'linear-gradient(90deg, #8b5cf6 0%, #3b82f6 50%, #2dd4bf 100%)' }} />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: '#64748b', marginTop: 4, fontWeight: 700 }}>
-                    <span>Needs Support</span>
-                    <span>Proficient</span>
-                    <span>Advanced</span>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Class Performance Overview Bar Chart */}
-          <div style={{ background: '#ffffff', borderRadius: 16, padding: 18, boxShadow: '0 6px 18px rgba(37, 99, 235, 0.06)' }}>
-            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>Class Performance Overview</h3>
-            <div style={{ fontSize: 11.5, color: '#64748b', marginBottom: 10 }}>Average Mastery by Skill</div>
-            <div style={{ height: 205 }}>
-              {barData.length === 0 ? (
-                <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8', fontSize: 12 }}>No graded assessments yet.</div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={barData}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                    <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#64748b' }} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#64748b' }} />
-                    <Tooltip />
-                    <Bar dataKey="avg" name="Class Avg %" radius={[5, 5, 0, 0]}>
-                      {barData.map((_: any, i: number) => (
-                        <Cell key={i} fill={['#2563eb', '#3b82f6', '#2563eb', '#4f46e5', '#7c3aed', '#8b5cf6', '#14b8a6'][i % 7]} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom: Student Growth Trajectory with Historical | Forecast -> Divider */}
-        <div className="ind-card" style={{ borderRadius: 16, border: 'none', boxShadow: '0 6px 18px rgba(37, 99, 235, 0.06)' }}>
-          <div className="ind-growth-row" style={{ alignItems: 'flex-start' }}>
-            <div className="ind-flex-main">
-              <div className="ind-flex-between" style={{ marginBottom: 4, gap: 8 }}>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Student Growth Trajectory</h3>
-                {forecastSplitLabel && (
-                  <span style={{ fontSize: 11, fontWeight: 700, color: '#1d4ed8' }}>Historical &nbsp;|&nbsp; Forecast →</span>
-                )}
-              </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10 }}>Average Scale Score (%)</div>
-              <div style={{ height: 210 }}>
-                {growthTrajectory.length === 0 ? (
-                  <div style={{ padding: 50, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>Publish 1+ assessments to generate growth trajectory.</div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={growthTrajectory}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} />
-                      <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#64748b' }} />
-                      <Tooltip />
-                      {forecastSplitLabel && (
-                        <ReferenceLine x={forecastSplitLabel} stroke="#94a3b8" strokeDasharray="4 4" />
-                      )}
-                      <Area type="monotone" dataKey="historical" name="Historical Avg %" stroke="#1d4ed8" strokeWidth={2.5} fill="#dbeafe" fillOpacity={0.45} connectNulls />
-                      <Line type="monotone" dataKey="forecast_with" name="With Support %" stroke="#10b981" strokeWidth={2.5} strokeDasharray="5 5" dot={{ r: 4 }} connectNulls />
-                      <Line type="monotone" dataKey="forecast_without" name="Without Intervention %" stroke="#7c3aed" strokeWidth={2} strokeDasharray="5 5" dot={{ r: 4 }} connectNulls />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </div>
-
-            <div className="ind-growth-side">
-              <div style={{ border: '1px solid #d1fae5', background: '#f0fdf4', borderRadius: 12, padding: 14 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 800, color: '#059669' }}>
-                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-                  Predicted with Support
-                </div>
-                <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>Stronger growth trajectory</div>
-              </div>
-              <div style={{ border: '1px solid #ede9fe', background: '#faf5ff', borderRadius: 12, padding: 14 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 800, color: '#7c3aed' }}>
-                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#8b5cf6', display: 'inline-block' }} />
-                  Predicted without Support
-                </div>
-                <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>Lower growth trajectory</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* IMAGES 2 & 6: ENGAGEMENT ANALYTICS & TOP MATERIALS BY INTERACTION */}
-      <div className="ind-card" style={{ borderRadius: 16 }}>
-        <div className="ind-flex-between" style={{ marginBottom: 14 }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Engagement &amp; Materials Analytics</h3>
-            <div style={{ fontSize: 12, color: '#64748b' }}>Live classroom resource usage, homework activity, noticeboard views &amp; discussions</div>
-          </div>
-          <span style={{ fontSize: 11.5, fontWeight: 700, color: '#059669', background: '#dcfce7', padding: '4px 10px', borderRadius: 999 }}>
-            ● {engagement.total_interactions || 0} Total Interactions
-          </span>
-        </div>
-
-        <div className="ind-grid-fit-sm" style={{ gap: 14 }}>
-          {/* Top Materials Donut (Image 6) */}
-          <div style={{ border: '1px solid #f1f5f9', borderRadius: 12, padding: 14, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-            <div style={{ width: 110, height: 110, position: 'relative', flexShrink: 0 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={materialsBreakdown.some((m: any) => m.value > 0) ? materialsBreakdown : [{ name: 'No activity', value: 1, color: '#e2e8f0' }]}
-                    dataKey="value"
-                    innerRadius={32}
-                    outerRadius={48}
-                  >
-                    {(materialsBreakdown.some((m: any) => m.value > 0) ? materialsBreakdown : [{ color: '#e2e8f0' }]).map((d: any, i: number) => (
-                      <Cell key={i} fill={d.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-              <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', textAlign: 'center' }}>
-                <div>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', lineHeight: 1 }}>{engagement.total_interactions || 0}</div>
-                  <div style={{ fontSize: 9.5, color: '#64748b' }}>events</div>
-                </div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 11.5 }}>
-              {materialsBreakdown.map((m: any, i: number) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: m.color, flexShrink: 0 }} />
-                  <span style={{ color: '#334155', fontWeight: 600 }}>{m.name}: <b>{m.value}</b></span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Image 6 Minimal Trend Cards */}
-          <button
-            type="button"
-            onClick={() => onOpenTab('attendance')}
-            style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', cursor: 'pointer' }}
-          >
-            <div style={{ width: 28, height: 28, borderRadius: 8, background: '#dcfce7', color: '#16a34a', display: 'grid', placeItems: 'center', marginBottom: 8 }}>
-              <ArrowUpRight size={15} />
-            </div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a' }}>{engagement.attendance_sessions || 0} sessions</div>
-            <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>Attendance check-ins recorded →</div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenView ? onOpenView('announcements') : onOpenTab('discussions')}
-            style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', cursor: 'pointer' }}
-          >
-            <div style={{ width: 28, height: 28, borderRadius: 8, background: '#fee2e2', color: '#dc2626', display: 'grid', placeItems: 'center', marginBottom: 8 }}>
-              <ArrowDownRight size={15} />
-            </div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a' }}>{engagement.notice_views || 0} views</div>
-            <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>Announcement &amp; noticeboard reads →</div>
-          </button>
-        </div>
-      </div>
-
-      {/* IMAGE 5: PASTEL KPI CARDS + TOPIC PERFORMANCE OVERVIEW TABLE + STRENGTHS & IMPROVEMENTS */}
-      <div className="ind-grid-kpi">
-        {[
-          { title: 'Total Students', val: totalStudents, sub: 'Active enrolled', bg: '#eff6ff', border: '#bfdbfe', trend: '+Active', trendColor: '#2563eb', tab: 'students' },
-          { title: 'Class Average', val: classAvg !== null && classAvg !== undefined ? `${classAvg}%` : '—', sub: 'Published marks', bg: '#f0fdf4', border: '#bbf7d0', trend: (classAvg ?? 0) >= 75 ? '↗ Strong' : '→ Steady', trendColor: '#16a34a', tab: 'progress_grid' },
-          { title: 'Median Score', val: median !== null && median !== undefined ? `${median}%` : '—', sub: 'Class midpoint', bg: '#ecfeff', border: '#a5f3fc', trend: 'Balanced', trendColor: '#0891b2', tab: 'progress_grid' },
-          { title: 'At-Risk Alerts', val: atRiskCount, sub: 'Needs attention', bg: '#fffbeb', border: '#fde68a', trend: atRiskCount > 0 ? '↘ Review' : '✓ Clear', trendColor: '#d97706', tab: 'gaps' },
-          { title: 'Total Exams & HW', val: assessments.length + homeworks.length, sub: `${hwRate}% HW submitted`, bg: '#f5f3ff', border: '#ddd6fe', trend: 'Tracked', trendColor: '#7c3aed', tab: 'assessments' },
-        ].map((card, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onOpenTab(card.tab)}
-            style={{ background: card.bg, border: `1px solid ${card.border}`, borderRadius: 14, padding: '14px 16px', textAlign: 'left', cursor: 'pointer' }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, fontWeight: 700, color: '#475569' }}>
-              <span>{card.title}</span>
-              <span style={{ color: card.trendColor, fontSize: 11, fontWeight: 800 }}>{card.trend}</span>
-            </div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)', marginTop: 6 }}>{card.val}</div>
-            <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{card.sub} →</div>
-          </button>
-        ))}
-      </div>
-
-      {/* Image 5: Topic Performance Overview Table with Soft Colored Pill Badges */}
-      <div className="ind-card" style={{ borderRadius: 16 }}>
-        <div className="ind-flex-between" style={{ marginBottom: 12 }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Topic &amp; Assessment Performance Overview</h3>
-          <button onClick={() => onOpenTab('progress_grid')} style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-            View All →
-          </button>
-        </div>
-        {topicOverview.length === 0 ? (
-          <div style={{ padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 12.5 }}>Create &amp; grade assessments to see the topic performance breakdown.</div>
-        ) : (
-          <div className="ind-table-scroll">
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: 12 }}>
-                  <th style={{ padding: '10px 12px' }}>Topic / Assessment</th>
-                  <th style={{ padding: '10px 12px' }}>Average Score</th>
-                  <th style={{ padding: '10px 12px' }}>70%+ Rate</th>
-                  <th style={{ padding: '10px 12px' }}>85%+ Mastery</th>
-                  <th style={{ padding: '10px 12px' }}>Students</th>
-                </tr>
-              </thead>
-              <tbody>
-                {topicOverview.map((t: any) => {
-                  const pAvg = softPillStyle(t.average_pct);
-                  const p70 = softPillStyle(t.pass_70_pct);
-                  const p85 = softPillStyle(t.mastery_85_pct);
-                  return (
-                    <tr key={t.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0f172a' }}>{t.topic || t.title}</td>
-                      <td style={{ padding: '10px 12px' }}>
-                        <span style={{ background: pAvg.bg, color: pAvg.fg, padding: '3px 9px', borderRadius: 6, fontSize: 12, fontWeight: 800 }}>
-                          {t.average_pct !== null ? `${t.average_pct}%` : '—'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 12px' }}>
-                        <span style={{ background: p70.bg, color: p70.fg, padding: '3px 9px', borderRadius: 6, fontSize: 12, fontWeight: 800 }}>
-                          {t.pass_70_pct !== null && t.pass_70_pct !== undefined ? `${t.pass_70_pct}%` : '—'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 12px' }}>
-                        <span style={{ background: p85.bg, color: p85.fg, padding: '3px 9px', borderRadius: 6, fontSize: 12, fontWeight: 800 }}>
-                          {t.mastery_85_pct !== null && t.mastery_85_pct !== undefined ? `${t.mastery_85_pct}%` : '—'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 12px', fontWeight: 600, color: '#334155' }}>{t.total_students}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* KEY STRENGTHS vs AREAS FOR IMPROVEMENT (Image 5 Bottom) */}
-      <div className="ind-grid-fit">
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 18 }}>
-          <h4 style={{ margin: '0 0 12px', fontSize: 14.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <TrendingUp size={16} color="#10b981" /> Key Strengths
-          </h4>
-          {strengths.length === 0 ? (
-            <div style={{ fontSize: 12.5, color: '#94a3b8' }}>No scored topics yet.</div>
-          ) : strengths.map((s: any) => (
-            <div key={s.id} style={{ background: '#f0fdf4', borderRadius: 8, padding: '9px 12px', marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-              <span style={{ fontWeight: 700, color: '#0f172a' }}>{s.topic || s.title}</span>
-              <span style={{ fontWeight: 800, color: '#16a34a' }}>{s.average_pct}%</span>
-            </div>
-          ))}
-        </div>
-
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 18 }}>
-          <h4 style={{ margin: '0 0 12px', fontSize: 14.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <AlertTriangle size={16} color="#e11d48" /> Areas for Improvement
-          </h4>
-          {improvements.length === 0 ? (
-            <div style={{ fontSize: 12.5, color: '#94a3b8' }}>No scored topics yet.</div>
-          ) : improvements.map((s: any) => (
-            <div key={s.id} style={{ background: '#fff1f2', borderRadius: 8, padding: '9px 12px', marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-              <span style={{ fontWeight: 700, color: '#0f172a' }}>{s.topic || s.title}</span>
-              <span style={{ fontWeight: 800, color: '#e11d48' }}>{s.average_pct}%</span>
-            </div>
-          ))}
-        </div>
-      </div>
     </div>
   );
 };
@@ -724,7 +387,7 @@ export const ClassProgressMatrixView: React.FC<{
   notify: (msg: string) => void;
   onRefresh: () => void;
 }> = ({ classroom, analytics, notify, onRefresh }) => {
-  const [viewMode, setViewMode] = useState<'grid' | 'modules' | 'marks'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'marks'>('grid');
   const [groupOpen, setGroupOpen] = useState(true);
   const [selectedCell, setSelectedCell] = useState<{ student: any; col: any; cell: any } | null>(null);
   const [selectedModuleTopic, setSelectedModuleTopic] = useState<string>('all');
@@ -781,19 +444,25 @@ export const ClassProgressMatrixView: React.FC<{
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               onClick={() => setViewMode('grid')}
-              style={{ background: viewMode === 'grid' ? 'var(--brand-primary, #4f46e5)' : '#f1f5f9', color: viewMode === 'grid' ? '#fff' : '#334155', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+              style={{
+                background: viewMode === 'grid' ? 'var(--brand-primary, #4f46e5)' : '#f1f5f9',
+                color: viewMode === 'grid' ? 'var(--brand-primary-contrast, #fff)' : '#334155',
+                border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                boxShadow: viewMode === 'grid' ? '0 4px 12px rgba(79,70,229,0.25)' : 'none',
+                transition: 'all 0.15s ease'
+              }}
             >
               Grid View (Class Progress)
             </button>
             <button
-              onClick={() => setViewMode('modules')}
-              style={{ background: viewMode === 'modules' ? '#9333ea' : '#f1f5f9', color: viewMode === 'modules' ? '#fff' : '#334155', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
-            >
-              Skills Status Matrix
-            </button>
-            <button
               onClick={() => setViewMode('marks')}
-              style={{ background: viewMode === 'marks' ? '#2563eb' : '#f1f5f9', color: viewMode === 'marks' ? '#fff' : '#334155', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+              style={{
+                background: viewMode === 'marks' ? '#2563eb' : '#f1f5f9',
+                color: viewMode === 'marks' ? '#fff' : '#334155',
+                border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                boxShadow: viewMode === 'marks' ? '0 4px 12px rgba(37,99,235,0.25)' : 'none',
+                transition: 'all 0.15s ease'
+              }}
             >
               Marks &amp; Class Average
             </button>
@@ -801,7 +470,7 @@ export const ClassProgressMatrixView: React.FC<{
 
           <button
             onClick={handleDownloadCsv}
-            style={{ background: '#2563eb', color: '#ffffff', border: 'none', borderRadius: 8, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            style={{ background: '#2563eb', color: '#ffffff', border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 4px 12px rgba(37,99,235,0.2)' }}
           >
             <Download size={14} /> Download CSV
           </button>
@@ -902,82 +571,6 @@ export const ClassProgressMatrixView: React.FC<{
                 </tbody>
               )}
             </table>
-          </div>
-        ) : viewMode === 'modules' ? (
-          /* AMIRA SKILLS STATUS MATRIX (Image 7) */
-          <div className="ind-modules-split-grid">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <button
-                onClick={() => setSelectedModuleTopic('all')}
-                style={{
-                  background: selectedModuleTopic === 'all' ? '#9333ea' : '#ffffff',
-                  color: selectedModuleTopic === 'all' ? '#ffffff' : '#475569',
-                  border: '1px solid #d8b4fe',
-                  borderRadius: 8,
-                  padding: '9px 12px',
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                }}
-              >
-                All Topics ({cols.length})
-              </button>
-              {Array.from(new Set(cols.map((c: any) => c.topic || c.title))).map((tName: any) => (
-                <button
-                  key={tName}
-                  onClick={() => setSelectedModuleTopic(tName)}
-                  style={{
-                    background: selectedModuleTopic === tName ? '#9333ea' : '#ffffff',
-                    color: selectedModuleTopic === tName ? '#ffffff' : '#6d28d9',
-                    border: '1px solid #d8b4fe',
-                    borderRadius: 8,
-                    padding: '9px 12px',
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                  }}
-                >
-                  {tName}
-                </button>
-              ))}
-            </div>
-
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 4, fontSize: 12 }}>
-                <thead>
-                  <tr>
-                    <th style={{ background: '#f1f5f9', padding: '10px 12px', textAlign: 'left', borderRadius: 6, color: '#334155' }}>Student Name</th>
-                    {filteredCols.map((c: any, idx: number) => (
-                      <th key={c.id} style={{ background: '#9333ea', color: '#ffffff', padding: '10px 8px', textAlign: 'center', borderRadius: 6, fontSize: 11.5 }}>
-                        Module {idx + 1}: {(c.topic || c.title).slice(0, 14)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r: any) => (
-                    <tr key={r.student_id}>
-                      <td style={{ padding: '8px 12px', fontWeight: 700, color: '#0f172a', borderBottom: '1px solid #f1f5f9' }}>{r.name}</td>
-                      {filteredCols.map((c: any) => {
-                        const cell = r.scores?.[String(c.id)];
-                        const st = matrixCellStyle(cell?.pct);
-                        return (
-                          <td key={c.id} style={{ textAlign: 'center', padding: 4 }}>
-                            <div
-                              onClick={() => setSelectedCell({ student: r, col: c, cell })}
-                              title={`${r.name}: ${cell?.pct !== null && cell?.pct !== undefined ? `${cell.pct}%` : 'Not started'}`}
-                              style={{ height: 26, borderRadius: 4, background: st.bg, border: '1px solid rgba(15,23,42,0.06)', cursor: 'pointer' }}
-                            />
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
           </div>
         ) : (
           /* ATOMI-STYLE CLEAN TABLE WITH AVATARS (Image 8) */

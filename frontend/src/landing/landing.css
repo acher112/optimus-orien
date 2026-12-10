@@ -122,7 +122,7 @@ body {
 }
 
 .nav-brand-title span {
-  color: var(--brand-primary, #80FFFF);
+  color: var(--landing-navbar-accent, var(--brand-primary, #80FFFF));
   text-shadow: 0 1px 1px rgba(15, 23, 42, 0.18);
 }
 
@@ -564,8 +564,8 @@ body {
 }
 
 .role-pill-btn.is-active {
-  background: var(--brand-primary, #80FFFF);
-  border-color: var(--brand-primary, #80FFFF);
+  background: var(--landing-role-pill, var(--brand-primary, #80FFFF));
+  border-color: var(--landing-role-pill, var(--brand-primary, #80FFFF));
   color: #0f172a;
   box-shadow: 0 4px 14px var(--brand-primary-shadow, rgba(128, 255, 255, 0.45));
   transform: translateY(-1px);
@@ -965,11 +965,11 @@ body {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 1px;
-  color: #0e7490;
+  color: var(--landing-pricing-badge-text, #0e7490);
   font-size: 0.85rem;
   padding: 0.4rem 0.9rem;
-  background: #e0ffff;
-  border: 1px solid var(--brand-primary, #80FFFF);
+  background: var(--landing-pricing-badge-bg, #e0ffff);
+  border: 1px solid var(--landing-pricing-badge, var(--brand-primary, #80FFFF));
   border-radius: 100px;
   display: inline-block;
   margin-bottom: 1.5rem;
@@ -1042,7 +1042,7 @@ body {
   font-weight: 700;
   font-size: 0.95rem;
   color: #0f172a;
-  background-color: var(--brand-primary, #80FFFF);
+  background-color: var(--landing-cta-button, var(--brand-primary, #80FFFF));
   text-decoration: none;
   border: none;
   cursor: pointer;
@@ -1051,17 +1051,17 @@ body {
 }
 
 .btn-select-plan:hover {
-  background-color: #5ce6e6;
+  background-color: var(--landing-cta-button-hover, #5ce6e6);
   transform: translateY(-2px);
 }
 
 .btn-select-plan.btn-plan-premium {
-  background-color: #fb923c;
+  background-color: var(--landing-cta-button-premium, #fb923c);
   box-shadow: 0 10px 22px -5px rgba(251, 146, 60, 0.45);
 }
 
 .btn-select-plan.btn-plan-premium:hover {
-  background-color: #f97316;
+  background-color: var(--landing-cta-button-premium-hover, #f97316);
   transform: translateY(-2px);
   box-shadow: 0 12px 26px -5px rgba(249, 115, 22, 0.55);
 }

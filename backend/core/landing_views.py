@@ -198,6 +198,13 @@ LANDING_COLOR_DEFAULTS = {
     'landing_secondary_color': '#0891b2',
     'landing_bg_color': '#ffffff',
     'landing_text_color': '#1a1a2e',
+    # Granular element overrides (default to empty string = follow primary color)
+    'landing_navbar_accent_color': '',
+    'landing_role_pill_color': '',
+    'landing_pricing_badge_color': '',
+    'landing_cta_button_color': '',
+    'landing_cta_button_premium_color': '',
+    'landing_leaderboard_badge_color': '',
 }
 _HEX_COLOR_RE = re.compile(r'^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$')
 
@@ -226,9 +233,10 @@ def admin_landing_settings_view(request):
         for key in LANDING_COLOR_DEFAULTS:
             if key in data:
                 val = str(data[key]).strip()
-                if not _HEX_COLOR_RE.match(val):
+                # Allow empty string for optional override keys (means "follow primary color")
+                if val != '' and not _HEX_COLOR_RE.match(val):
                     return Response(
-                        {'detail': f"Invalid hex color for '{key}': expected #RGB or #RRGGBB."},
+                        {'detail': f"Invalid hex color for '{key}': expected #RGB or #RRGGBB, or leave empty to follow primary."},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
                 LandingSiteSetting.objects.update_or_create(

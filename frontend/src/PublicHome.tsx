@@ -40,20 +40,10 @@ interface LandingApiResponse {
 
 const LANDING_THEME_STORAGE_KEY = 'optimus_landing_theme_v1';
 
-function readCachedLandingTheme(): Record<string, string> | null {
-  try {
-    const raw = localStorage.getItem(LANDING_THEME_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && parsed.landing_primary_color) {
-      return parsed;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return null;
-}
-
+// NOTE: localStorage cache is write-only for color persistence across page reloads on the
+// SAME device. We intentionally do NOT read it back as the initial color state, because
+// stale cache on a different device (e.g. mobile that never visited the admin panel) would
+// show outdated colors. The API is always the authoritative source of truth.
 function writeCachedLandingTheme(settings: Record<string, string>) {
   try {
     const payload = {
@@ -88,8 +78,9 @@ function hexToRgba(hex: string, alpha: number): string {
 export default function PublicHome({ authenticated }: PublicHomeProps) {
   const locale = 'en';
 
-  const [cachedTheme, setCachedTheme] = useState<Record<string, string> | null>(() => readCachedLandingTheme());
-  const [landingReady, setLandingReady] = useState<boolean>(() => Boolean(readCachedLandingTheme()));
+  // Always start with API defaults. We never use localStorage as an initial color source
+  // because stale cache on other devices (mobile, different browsers) causes color glitches.
+  const [landingReady, setLandingReady] = useState<boolean>(false);
   const [landingData, setLandingData] = useState<LandingApiResponse | null>(null);
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -122,7 +113,6 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
           setLandingData(data);
           if (data.settings) {
             writeCachedLandingTheme(data.settings);
-            setCachedTheme(data.settings);
           }
         }
       })
@@ -155,12 +145,20 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
   const features = landingData?.core_features || [];
   const faqs = landingData?.faqs || [];
   const plans = landingData?.plans || [];
-  const settings = landingData?.settings || cachedTheme || {};
+  const settings = landingData?.settings || {};
 
   const primaryColor = settings.landing_primary_color || '#80FFFF';
   const secondaryColor = settings.landing_secondary_color || '#0891b2';
   const bgColor = settings.landing_bg_color || '#ffffff';
   const textColor = settings.landing_text_color || '#1a1a2e';
+
+  // Granular element overrides — empty means "follow primary"
+  const navbarAccentColor = settings.landing_navbar_accent_color || primaryColor;
+  const rolePillColor = settings.landing_role_pill_color || primaryColor;
+  const pricingBadgeColor = settings.landing_pricing_badge_color || primaryColor;
+  const ctaButtonColor = settings.landing_cta_button_color || primaryColor;
+  const ctaButtonPremiumColor = settings.landing_cta_button_premium_color || '#fb923c';
+  const leaderboardBadgeColor = settings.landing_leaderboard_badge_color || primaryColor;
 
   const landingThemeVars = {
     '--brand-primary': primaryColor,
@@ -177,18 +175,36 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
     '--shadow-active-purple': `0 10px 20px ${hexToRgba(primaryColor, 0.35)}`,
     '--bg-color': bgColor,
     '--text-primary': textColor,
+    // Granular element overrides
+    '--landing-navbar-accent': navbarAccentColor,
+    '--landing-role-pill': rolePillColor,
+    '--landing-pricing-badge': pricingBadgeColor,
+    '--landing-pricing-badge-bg': hexToRgba(pricingBadgeColor, 0.15),
+    '--landing-pricing-badge-text': secondaryColor,
+    '--landing-cta-button': ctaButtonColor,
+    '--landing-cta-button-hover': hexToRgba(ctaButtonColor, 0.82),
+    '--landing-cta-button-premium': ctaButtonPremiumColor,
+    '--landing-cta-button-premium-hover': hexToRgba(ctaButtonPremiumColor, 0.85),
+    '--landing-leaderboard-badge': leaderboardBadgeColor,
+    '--landing-leaderboard-badge-bg': hexToRgba(leaderboardBadgeColor, 0.22),
   } as React.CSSProperties;
 
   if (!landingReady) {
+    // Render a minimal but correctly-colored shell while the API fetch is in flight.
+    // Using the same CSS defaults as landing.css so there is no color glitch on any device.
     return (
       <div
         className="landing-root"
         dir="ltr"
-        style={{
-          minHeight: '100vh',
-          backgroundColor: '#ffffff',
-        }}
-      />
+        style={{ minHeight: '100vh', backgroundColor: '#ffffff' }}
+      >
+        <LandingNavbar
+          authenticated={authenticated}
+          locale={locale}
+          onToggleLocale={toggleLocale}
+          onOpenContact={() => setContactModalOpen(true)}
+        />
+      </div>
     );
   }
 
@@ -256,7 +272,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '20px', marginBottom: '22px' }}>
               <div>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: hexToRgba(primaryColor, 0.22), border: `1px solid ${primaryColor}`, color: '#0f172a', padding: '4px 12px', borderRadius: '100px', fontSize: '0.8rem', fontWeight: 700, marginBottom: '10px' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'var(--landing-leaderboard-badge-bg)', border: `1px solid var(--landing-leaderboard-badge)`, color: '#0f172a', padding: '4px 12px', borderRadius: '100px', fontSize: '0.8rem', fontWeight: 700, marginBottom: '10px' }}>
                   <Award size={15} />
                   <span>PUBLIC CAMPUS LEADERBOARD</span>
                 </div>
