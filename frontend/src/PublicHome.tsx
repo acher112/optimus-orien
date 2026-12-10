@@ -40,11 +40,26 @@ interface LandingApiResponse {
 
 const LANDING_THEME_STORAGE_KEY = 'optimus_landing_theme_v1';
 
-// NOTE: localStorage cache is the fast-path color hint for the inline <script> in
-// index.html that eliminates the flash-of-default-cyan on first paint.
-// It is WRITTEN here every time the API returns fresh colors (so it always reflects
-// what the admin last saved). It is READ only by the inline script, not by React state,
-// because stale cache on a different device would cause wrong colors in React.
+// Read the last-known colors from localStorage. This is used as the initial render
+// state so the page shows immediately with the correct colors — no blank loading screen.
+// The cache is always written after a successful API fetch, so it reflects the latest
+// admin-saved colors on every device that has visited before.
+function readCachedLandingTheme(): Record<string, string> | null {
+  try {
+    const raw = localStorage.getItem(LANDING_THEME_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.landing_primary_color) {
+      return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+// Write all keys so the index.html inline script and future React renders
+// both have the full picture.
 function writeCachedLandingTheme(settings: Record<string, string>) {
   try {
     const payload = {
@@ -85,9 +100,11 @@ function hexToRgba(hex: string, alpha: number): string {
 export default function PublicHome({ authenticated }: PublicHomeProps) {
   const locale = 'en';
 
-  // Always start with API defaults. We never use localStorage as an initial color source
-  // because stale cache on other devices (mobile, different browsers) causes color glitches.
-  const [landingReady, setLandingReady] = useState<boolean>(false);
+  // Use cached colors as initial state so the page renders immediately on first paint
+  // with the last-known admin colors — no blank loading screen, no cyan flash.
+  // The cache is always overwritten by the API response, so it self-corrects every visit.
+  const [cachedSettings] = useState<Record<string, string> | null>(() => readCachedLandingTheme());
+  const [landingReady, setLandingReady] = useState<boolean>(() => readCachedLandingTheme() !== null);
   const [landingData, setLandingData] = useState<LandingApiResponse | null>(null);
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -152,7 +169,9 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
   const features = landingData?.core_features || [];
   const faqs = landingData?.faqs || [];
   const plans = landingData?.plans || [];
-  const settings = landingData?.settings || {};
+  // Use API data when available, fall back to localStorage cache, then hard defaults.
+  // This means the page always renders with real colors — no waiting, no flash.
+  const settings = landingData?.settings || cachedSettings || {};
 
   const primaryColor = settings.landing_primary_color || '#80FFFF';
   const secondaryColor = settings.landing_secondary_color || '#0891b2';
@@ -197,8 +216,9 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
   } as React.CSSProperties;
 
   if (!landingReady) {
-    // Render a minimal but correctly-colored shell while the API fetch is in flight.
-    // Using the same CSS defaults as landing.css so there is no color glitch on any device.
+    // True first visit: no cache exists. Show a white shell matching CSS defaults.
+    // The API will respond quickly and replace this with the full page.
+    // On any return visit landingReady starts true so this branch is never reached.
     return (
       <div
         className="landing-root"
