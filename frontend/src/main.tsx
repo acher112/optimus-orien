@@ -49,6 +49,7 @@ const PublicSchoolProfilePage = React.lazy(() => import('./public-directory/Publ
 const PublicSchoolComparePage = React.lazy(() => import('./public-directory/PublicSchoolComparePage').then(m => ({ default: m.PublicSchoolComparePage })));
 const PublicMethodologyPage = React.lazy(() => import('./public-directory/PublicMethodologyPage').then(m => ({ default: m.PublicMethodologyPage })));
 const PublicTutorsPage = React.lazy(() => import('./public-directory/PublicTutorsPage'));
+const IndependentTeacherLanding = React.lazy(() => import('./landing/IndependentTeacherLanding'));
 const LeaderboardView = React.lazy(() => import('./communication/LeaderboardView'));
 const CommunityView = React.lazy(() => import('./communication/CommunityView'));
 const InboxView = React.lazy(() => import('./communication/InboxView'));
@@ -2272,6 +2273,7 @@ function App() {
   const isPublicHomeRoute = (currentPathname === '/' || currentPathname === '') && !isAuthRoute;
   const isPublicSchoolsRoute = currentPathname.startsWith('/schools') && !isAuthRoute;
   const isPublicTutorsRoute = currentPathname.startsWith('/tutors') && !isAuthRoute;
+  const isPublicForTeachersRoute = currentPathname.startsWith('/for-teachers') && !isAuthRoute;
   const isPublicInfoRoute =
     (currentPathname.startsWith('/about') ||
     currentPathname.startsWith('/privacy') ||
@@ -2336,6 +2338,14 @@ function App() {
 
   if (isPublicHomeRoute) {
     return <PublicHome authenticated={Boolean(user)} />;
+  }
+
+  if (isPublicForTeachersRoute) {
+    return (
+      <React.Suspense fallback={<div className="loader-screen"><div className="loader-brand-title">OPTIMUS <span>ORIEN</span></div><div>Loading...</div></div>}>
+        <IndependentTeacherLanding authenticated={Boolean(user)} />
+      </React.Suspense>
+    );
   }
 
   if (isPublicInfoRoute) {
