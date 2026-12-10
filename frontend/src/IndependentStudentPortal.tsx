@@ -176,22 +176,25 @@ export const IndependentStudentPortal: React.FC<Props> = ({ user, notify, onNavi
 
   if (loading) {
     return (
-      <div style={{ padding: 48, textAlign: 'center', color: '#64748b', fontSize: 14 }}>
+      <div className="ind-student-root" style={{ padding: 48, textAlign: 'center', color: '#7b8794', fontSize: 14 }}>
+        <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--brand-primary-light, #ecfeff)', display: 'grid', placeItems: 'center', margin: '0 auto 16px' }}>
+          <Sparkles size={22} color="var(--brand-primary, #06b6d4)" />
+        </div>
         Loading your learning workspace…
       </div>
     );
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingBottom: 40 }}>
+    <div className="ind-student-root" style={{ gap: 18, paddingBottom: 40 }}>
       {/* Scheduled Parent-Teacher Meetings Alert Banner */}
       {Array.isArray(dashboard?.parent_meetings) && dashboard.parent_meetings.length > 0 && (
-        <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1d4ed8', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ background: 'var(--chip-sky, #e0f2fe)', border: '1px solid #bae6fd', borderRadius: 14, padding: '12px 18px', display: 'flex', flexDirection: 'column', gap: 6, boxShadow: '0 2px 8px rgba(3,105,161,0.08)' }}>
+          <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--chip-sky-fg, #0369a1)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <Calendar size={15} /> Scheduled Parent-Teacher Meetings
           </div>
           {dashboard.parent_meetings.map((pm: any) => (
-            <div key={pm.id} style={{ fontSize: 12.5, color: '#1e3a8a', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div key={pm.id} style={{ fontSize: 12.5, color: '#0c4a6e', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <span>
                 <b>{pm.title}</b> ({pm.classroom_name}) with {pm.teacher_name} — <b>{pm.date}</b> · {pm.start_time}–{pm.end_time} [{String(pm.meeting_mode || 'online').replace('_', ' ')}]
               </span>

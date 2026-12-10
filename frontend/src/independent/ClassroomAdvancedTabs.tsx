@@ -98,13 +98,13 @@ export const BehaviourObservationsTab: React.FC<{
   };
 
   return (
-    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+    <div style={{ background: '#ffffff', border: '1px solid #eef0f6', borderRadius: 14, padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
             Student Behaviour &amp; Observation Records
           </h3>
-          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: '#7b8794', marginTop: 2 }}>
             Track participation, punctuality, homework discipline, positive contributions &amp; private teacher-only notes (no public rankings).
           </div>
         </div>
@@ -130,7 +130,7 @@ export const BehaviourObservationsTab: React.FC<{
       </div>
 
       {records.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: 36, color: '#64748b', fontSize: 13 }}>
+        <div style={{ textAlign: 'center', padding: 36, color: '#7b8794', fontSize: 13 }}>
           No observations recorded yet for this filter.
         </div>
       ) : (
@@ -138,7 +138,7 @@ export const BehaviourObservationsTab: React.FC<{
           {records.map(r => {
             const b = typeBadge(r.type);
             return (
-              <div key={r.id} style={{ border: r.is_private ? '1px solid #cbd5e1' : '1px solid #e2e8f0', background: r.is_private ? '#f8fafc' : '#ffffff', borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div key={r.id} style={{ border: r.is_private ? '1px solid #cbd5e1' : '1px solid #e2e8f0', background: r.is_private ? '#f8fafc' : '#ffffff', borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontSize: 11, fontWeight: 800, background: b.bg, color: b.fg, padding: '2px 8px', borderRadius: 999 }}>{b.label}</span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -161,7 +161,7 @@ export const BehaviourObservationsTab: React.FC<{
                 </div>
                 <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>{r.student_name}</div>
                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand-primary, #4f46e5)' }}>{r.category}</div>
-                {r.note && <p style={{ margin: 0, fontSize: 12.5, color: '#475569', lineHeight: 1.45 }}>{r.note}</p>}
+                {r.note && <p style={{ margin: 0, fontSize: 12.5, color: '#4b5563', lineHeight: 1.45 }}>{r.note}</p>}
                 <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 'auto' }}>{r.created_at.slice(0, 10)}</div>
               </div>
             );
@@ -208,7 +208,7 @@ export const BehaviourObservationsTab: React.FC<{
                 <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Observation Notes *</label>
                 <textarea required rows={3} value={note} onChange={e => setNote(e.target.value)} placeholder="Detailed observation over time…" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', fontSize: 13 }} />
               </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 700, background: '#f8fafc', padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 700, background: '#f7f8fc', padding: '10px 12px', borderRadius: 8, border: '1px solid #eef0f6' }}>
                 <input type="checkbox" checked={isPrivate} onChange={e => setIsPrivate(e.target.checked)} />
                 <span><Lock size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Private Teacher-Only Note (hidden from student &amp; parent portals)</span>
               </label>
@@ -324,18 +324,18 @@ export const SeatingArrangementTab: React.FC<{
   };
 
   return (
-    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
+    <div style={{ background: '#ffffff', border: '1px solid #eef0f6', borderRadius: 14, padding: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
             Seating Arrangement Manager
           </h3>
-          <div style={{ fontSize: 12, color: '#64748b' }}>
+          <div style={{ fontSize: 12, color: '#7b8794' }}>
             Drag and drop students onto seats, swap positions, and save different seating arrangements per lesson.
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button onClick={handleAutoFill} style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <button onClick={handleAutoFill} style={{ background: '#f7f8fc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Shuffle size={13} /> Auto-Fill
           </button>
           <button onClick={() => handleSavePlan(false)} style={{ background: 'var(--brand-primary, #4f46e5)', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -348,29 +348,29 @@ export const SeatingArrangementTab: React.FC<{
       </div>
 
       {/* Saved plans selector + layout config */}
-      <div className="ind-grid-kpi" style={{ marginBottom: 16, background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+      <div className="ind-grid-kpi" style={{ marginBottom: 16, background: '#f7f8fc', padding: 12, borderRadius: 10, border: '1px solid #eef0f6' }}>
         <div>
-          <label style={{ fontSize: 11, fontWeight: 800, color: '#64748b', display: 'block', marginBottom: 3 }}>Saved Arrangements ({plans.length})</label>
+          <label style={{ fontSize: 11, fontWeight: 800, color: '#7b8794', display: 'block', marginBottom: 3 }}>Saved Arrangements ({plans.length})</label>
           <select value={activePlanId || ''} onChange={e => { const p = plans.find(x => String(x.id) === e.target.value); if (p) selectPlan(p); }} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '6px 8px', fontSize: 12.5 }}>
             <option value="">New Unsaved Plan</option>
             {plans.map(p => <option key={p.id} value={p.id}>{p.name}{p.lesson_topic ? ` (${p.lesson_topic})` : ''}</option>)}
           </select>
         </div>
         <div>
-          <label style={{ fontSize: 11, fontWeight: 800, color: '#64748b', display: 'block', marginBottom: 3 }}>Arrangement Name</label>
+          <label style={{ fontSize: 11, fontWeight: 800, color: '#7b8794', display: 'block', marginBottom: 3 }}>Arrangement Name</label>
           <input type="text" value={planName} onChange={e => setPlanName(e.target.value)} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '6px 8px', fontSize: 12.5 }} />
         </div>
         <div>
-          <label style={{ fontSize: 11, fontWeight: 800, color: '#64748b', display: 'block', marginBottom: 3 }}>Lesson / Context</label>
+          <label style={{ fontSize: 11, fontWeight: 800, color: '#7b8794', display: 'block', marginBottom: 3 }}>Lesson / Context</label>
           <input type="text" value={lessonTopic} onChange={e => setLessonTopic(e.target.value)} placeholder="e.g. Lab Group Work" style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '6px 8px', fontSize: 12.5 }} />
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <div style={{ flex: 1 }}>
-            <label style={{ fontSize: 11, fontWeight: 800, color: '#64748b', display: 'block', marginBottom: 3 }}>Rows</label>
+            <label style={{ fontSize: 11, fontWeight: 800, color: '#7b8794', display: 'block', marginBottom: 3 }}>Rows</label>
             <input type="number" min="1" max="10" value={rows} onChange={e => setRows(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '6px 8px', fontSize: 12.5 }} />
           </div>
           <div style={{ flex: 1 }}>
-            <label style={{ fontSize: 11, fontWeight: 800, color: '#64748b', display: 'block', marginBottom: 3 }}>Cols</label>
+            <label style={{ fontSize: 11, fontWeight: 800, color: '#7b8794', display: 'block', marginBottom: 3 }}>Cols</label>
             <input type="number" min="1" max="10" value={cols} onChange={e => setCols(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: 6, padding: '6px 8px', fontSize: 12.5 }} />
           </div>
         </div>
@@ -378,7 +378,7 @@ export const SeatingArrangementTab: React.FC<{
 
       {/* Unseated Student Chips */}
       <div style={{ marginBottom: 14 }}>
-        <div style={{ fontSize: 11.5, fontWeight: 800, color: '#475569', marginBottom: 6 }}>
+        <div style={{ fontSize: 11.5, fontWeight: 800, color: '#4b5563', marginBottom: 6 }}>
           Unseated Students ({unseatedStudents.length}) — drag onto any desk below:
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -544,12 +544,12 @@ export const GroupProjectManagerTab: React.FC<{
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ background: '#ffffff', border: '1px solid #eef0f6', borderRadius: 14, padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
             Classroom Group &amp; Project Manager
           </h3>
-          <div style={{ fontSize: 12, color: '#64748b' }}>
+          <div style={{ fontSize: 12, color: '#7b8794' }}>
             Organize student groups, assign group leaders, track projects &amp; deadlines, and record individual contributions.
           </div>
         </div>
@@ -568,13 +568,13 @@ export const GroupProjectManagerTab: React.FC<{
       </div>
 
       {groups.length === 0 ? (
-        <div style={{ background: '#fff', border: '1.5px dashed #cbd5e1', borderRadius: 12, padding: 36, textAlign: 'center', color: '#64748b' }}>
+        <div style={{ background: '#fff', border: '1.5px dashed #cbd5e1', borderRadius: 14, padding: 36, textAlign: 'center', color: '#7b8794' }}>
           No student groups created yet. Click <b>New Group</b> to get started.
         </div>
       ) : (
         <div className="ind-grid-cards">
           {groups.map(g => (
-            <div key={g.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div key={g.id} style={{ background: '#ffffff', border: '1px solid #eef0f6', borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h4 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>{g.name}</h4>
                 <button
@@ -602,18 +602,18 @@ export const GroupProjectManagerTab: React.FC<{
               </div>
               <button
                 onClick={() => setEditingContribGroup(JSON.parse(JSON.stringify(g)))}
-                style={{ alignSelf: 'flex-start', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 7, padding: '4px 10px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                style={{ alignSelf: 'flex-start', background: '#f7f8fc', border: '1px solid #cbd5e1', borderRadius: 7, padding: '4px 10px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
               >
                 Individual Contributions
               </button>
 
               {/* Group Projects */}
               <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: '#7b8794', textTransform: 'uppercase' }}>
                   Projects ({g.projects?.length || 0})
                 </div>
                 {g.projects?.map((p: any) => (
-                  <div key={p.id} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10 }}>
+                  <div key={p.id} style={{ background: '#f7f8fc', border: '1px solid #eef0f6', borderRadius: 8, padding: 10 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <strong style={{ fontSize: 13, color: '#0f172a' }}>{p.title}</strong>
                       <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--brand-primary, #4f46e5)' }}>{p.progress_percent}%</span>
@@ -621,7 +621,7 @@ export const GroupProjectManagerTab: React.FC<{
                     <div style={{ height: 6, background: '#e2e8f0', borderRadius: 999, overflow: 'hidden', margin: '6px 0' }}>
                       <div style={{ width: `${p.progress_percent}%`, height: '100%', background: 'var(--brand-primary, #4f46e5)' }} />
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#64748b' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#7b8794' }}>
                       <span>{p.status.replace('_', ' ')} {p.due_date ? `· Due ${p.due_date}` : ''}</span>
                       <button onClick={() => setEditingProj({ ...p })} style={{ background: 'none', border: 'none', color: 'var(--brand-primary, #4f46e5)', fontWeight: 700, cursor: 'pointer', fontSize: 11 }}>Update &amp; Feedback</button>
                     </div>
@@ -648,7 +648,7 @@ export const GroupProjectManagerTab: React.FC<{
               </div>
               <div>
                 <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 6 }}>Select Members</label>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 170, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8, padding: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 170, overflowY: 'auto', border: '1px solid #eef0f6', borderRadius: 8, padding: 8 }}>
                   {students.map(s => (
                     <label key={s.student_user_id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
                       <input
@@ -727,7 +727,7 @@ export const GroupProjectManagerTab: React.FC<{
                 const key = String(m.student_user_id);
                 const cur = editingContribGroup.contributions_json?.[key] || { role: '', note: '' };
                 return (
-                  <div key={key} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div key={key} style={{ border: '1px solid #eef0f6', borderRadius: 10, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <strong style={{ fontSize: 13 }}>{m.student_name}</strong>
                     <input
                       type="text"
@@ -765,3 +765,4 @@ export const GroupProjectManagerTab: React.FC<{
     </div>
   );
 };
+

@@ -6486,3 +6486,515 @@ html, body {
 
 
 
+
+
+/* ==========================================================================
+   INDEPENDENT PORTAL — DESIGN SYSTEM v2 OVERRIDES
+   Inspired by: soft academic dashboards, pastel chips, generous whitespace.
+   These rules come after all existing ind- rules so they win the cascade.
+   ========================================================================== */
+
+/* Token layer */
+.ind-teacher-root,
+.ind-student-root {
+  --ind-bg:        #f7f8fc;
+  --ind-surface:   #ffffff;
+  --ind-border:    #eef0f6;
+  --ind-shadow:    0 2px 12px rgba(15,23,42,0.06);
+  --ind-shadow-lg: 0 8px 32px rgba(15,23,42,0.10);
+  --ind-radius:    18px;
+  --ind-radius-sm: 12px;
+  --ind-text:      var(--portal-text-color, #1a1f36);
+  --ind-muted:     #7b8794;
+  --ind-accent:    var(--brand-primary, #06b6d4);
+  /* Pastel chip palette */
+  --chip-peach:       #fff0eb; --chip-peach-fg:    #c2410c;
+  --chip-lavender:    #f0eeff; --chip-lavender-fg: #6d28d9;
+  --chip-mint:        #edfcf2; --chip-mint-fg:     #166534;
+  --chip-sky:         #e0f2fe; --chip-sky-fg:      #0369a1;
+  --chip-yellow:      #fefce8; --chip-yellow-fg:   #92400e;
+  --chip-rose:        #fff1f2; --chip-rose-fg:     #be123c;
+}
+
+/* Root shell */
+.ind-teacher-root {
+  gap: 20px;
+  padding-bottom: 48px;
+}
+
+.ind-student-root {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-bottom: 48px;
+  box-sizing: border-box;
+}
+
+.ind-student-root *,
+.ind-student-root input,
+.ind-student-root select,
+.ind-student-root textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Soft page background via shell */
+.app.ind-teacher-shell .main-shell,
+.app.ind-student-shell .main-shell {
+  background: #f7f8fc !important;
+}
+
+/* Card surface */
+.ind-card {
+  background: #ffffff;
+  border: 1px solid #eef0f6;
+  border-radius: 18px;
+  padding: 22px 24px;
+  box-shadow: 0 2px 12px rgba(15,23,42,0.06);
+}
+
+/* Hero banner */
+.ind-hero-banner {
+  border-radius: 20px;
+  padding: 28px 32px;
+}
+
+.ind-hero-title {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+/* Topbar */
+.ind-topbar-bar {
+  background: #ffffff;
+  border: 1px solid #eef0f6;
+  border-radius: 18px;
+  padding: 12px 20px;
+  box-shadow: 0 2px 12px rgba(15,23,42,0.06);
+}
+
+.ind-class-select-wrap {
+  background: #f7f8fc;
+  border: 1.5px solid #eef0f6;
+  border-radius: 10px;
+  padding: 6px 12px;
+  transition: border-color 0.15s;
+}
+.ind-class-select-wrap:focus-within {
+  border-color: var(--ind-accent, #06b6d4);
+}
+
+/* Pill tabs */
+.ind-pill-tabs {
+  background: #f7f8fc;
+  border: 1px solid #eef0f6;
+  border-radius: 999px;
+  padding: 4px;
+  gap: 2px;
+}
+.ind-pill-tabs button {
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: all 0.18s ease;
+  background: transparent;
+  color: #7b8794;
+  border: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ind-pill-tabs button.active,
+.ind-pill-tabs button[data-active="true"] {
+  background: #ffffff;
+  color: var(--ind-accent, #06b6d4);
+  box-shadow: 0 2px 8px rgba(15,23,42,0.08);
+}
+
+/* Student matrix row */
+.ind-student-matrix-row {
+  border: 1px solid #eef0f6;
+  border-radius: 12px;
+  background: #ffffff;
+  transition: box-shadow 0.15s;
+}
+.ind-student-matrix-row:hover {
+  box-shadow: 0 2px 12px rgba(15,23,42,0.06);
+}
+
+/* Mobile cards */
+.ind-mobile-card {
+  border: 1px solid #eef0f6;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 2px 12px rgba(15,23,42,0.06);
+}
+
+/* KPI card utility */
+.ind-kpi-card {
+  background: #ffffff;
+  border: 1px solid #eef0f6;
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 2px 12px rgba(15,23,42,0.06);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.ind-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(15,23,42,0.10);
+}
+.ind-kpi-card .kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #7b8794;
+}
+.ind-kpi-card .kpi-value {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--portal-text-color, #1a1f36);
+  line-height: 1.1;
+}
+.ind-kpi-card .kpi-sub {
+  font-size: 11.5px;
+  color: #7b8794;
+  font-weight: 600;
+}
+
+/* Subject chip */
+.ind-subject-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+/* Modal */
+.ind-modal-overlay {
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.ind-modal-card {
+  border-radius: 18px;
+  padding: 28px;
+  box-shadow: 0 8px 32px rgba(15,23,42,0.10);
+  border: 1px solid #eef0f6;
+}
+
+/* Grid additions */
+.ind-student-dash-grid {
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
+}
+
+/* Smooth hover on interactive cards */
+.ind-grid-cards > div,
+.ind-grid-cards-sm > div {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.ind-grid-cards > div:hover,
+.ind-grid-cards-sm > div:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 32px rgba(15,23,42,0.10);
+}
+
+/* Responsive overrides for new design */
+@media (max-width: 900px) {
+  .ind-student-dash-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .ind-card { padding: 16px; border-radius: 14px; }
+  .ind-topbar-bar { border-radius: 14px; }
+  .ind-hero-banner { border-radius: 16px; }
+}
+@media (max-width: 640px) {
+  .ind-hero-title { font-size: 20px; }
+  .ind-kpi-card .kpi-value { font-size: 22px; }
+}
+
+/* ==========================================================================
+   INDEPENDENT PORTAL — COMPONENT-LEVEL DESIGN OVERRIDES v2.1
+   These selectors target common inline-style patterns rendered inside
+   .ind-teacher-root and .ind-student-root, overriding them via CSS cascade
+   where possible, plus direct class-based styling for all sub-components.
+   ========================================================================== */
+
+/* -- Shell background ------------------------------------------------------- */
+.app.ind-teacher-shell .content,
+.app.ind-student-shell .content {
+  background: #f7f8fc !important;
+  padding: 20px !important;
+}
+
+/* -- Sidebar — cleaner neutral palette ------------------------------------- */
+.app.ind-teacher-shell .sidebar,
+.app.ind-student-shell .sidebar {
+  background: #ffffff !important;
+  border-right: 1px solid #eef0f6 !important;
+  box-shadow: 2px 0 16px rgba(15,23,42,0.05) !important;
+}
+
+.app.ind-teacher-shell .sidebar .nav-item,
+.app.ind-student-shell .sidebar .nav-item {
+  border-radius: 12px !important;
+  margin: 1px 8px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: #4b5563 !important;
+  transition: background 0.15s, color 0.15s !important;
+}
+
+.app.ind-teacher-shell .sidebar .nav-item:hover,
+.app.ind-student-shell .sidebar .nav-item:hover {
+  background: #f7f8fc !important;
+  color: var(--brand-primary, #06b6d4) !important;
+}
+
+.app.ind-teacher-shell .sidebar .nav-item.selected,
+.app.ind-student-shell .sidebar .nav-item.selected {
+  background: var(--brand-primary-light, #ecfeff) !important;
+  color: var(--brand-primary, #06b6d4) !important;
+  font-weight: 700 !important;
+}
+
+/* -- All ind-card overrides ------------------------------------------------- */
+.ind-teacher-root .ind-card,
+.ind-student-root .ind-card {
+  border-radius: 18px !important;
+  border: 1px solid #eef0f6 !important;
+  box-shadow: 0 2px 12px rgba(15,23,42,0.05) !important;
+  background: #ffffff !important;
+}
+
+/* -- Tables inside ind portals ---------------------------------------------- */
+.ind-teacher-root table,
+.ind-student-root table {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.ind-teacher-root thead tr,
+.ind-student-root thead tr {
+  background: #f7f8fc !important;
+}
+
+.ind-teacher-root tbody tr:hover,
+.ind-student-root tbody tr:hover {
+  background: #f7f8fc !important;
+  transition: background 0.12s;
+}
+
+/* -- Subject / classroom cards ----------------------------------------------- */
+.ind-teacher-root .ind-grid-cards > div,
+.ind-teacher-root .ind-grid-cards-sm > div,
+.ind-student-root .ind-grid-cards > div,
+.ind-student-root .ind-grid-cards-sm > div {
+  border-radius: 18px !important;
+  border: 1px solid #eef0f6 !important;
+  box-shadow: 0 2px 10px rgba(15,23,42,0.05) !important;
+  background: #ffffff !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.ind-teacher-root .ind-grid-cards > div:hover,
+.ind-teacher-root .ind-grid-cards-sm > div:hover,
+.ind-student-root .ind-grid-cards > div:hover,
+.ind-student-root .ind-grid-cards-sm > div:hover {
+  transform: translateY(-3px) !important;
+  box-shadow: 0 10px 32px rgba(15,23,42,0.10) !important;
+}
+
+/* -- Buttons — primary action ----------------------------------------------- */
+.ind-teacher-root button[style*="background: 'var(--brand-primary"],
+.ind-student-root button[style*="background: 'var(--brand-primary"] {
+  border-radius: 12px !important;
+  font-weight: 700 !important;
+  transition: transform 0.15s, box-shadow 0.15s !important;
+}
+
+/* -- Section headings ------------------------------------------------------- */
+.ind-teacher-root h2,
+.ind-teacher-root h3,
+.ind-student-root h2,
+.ind-student-root h3 {
+  color: var(--portal-text-color, #1a1f36) !important;
+  letter-spacing: -0.3px;
+}
+
+/* -- Muted / secondary text ------------------------------------------------- */
+.ind-teacher-root p,
+.ind-student-root p {
+  color: #7b8794;
+}
+
+/* -- Pill / badge chips ----------------------------------------------------- */
+.ind-teacher-root .ind-subject-chip,
+.ind-student-root .ind-subject-chip {
+  border-radius: 999px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  padding: 3px 10px !important;
+}
+
+/* -- Subject color chip rotation (applied via nth-child) -------------------- */
+.ind-grid-cards > div:nth-child(6n+1) .ind-subject-chip,
+.ind-grid-cards-sm > div:nth-child(6n+1) .ind-subject-chip {
+  background: var(--chip-peach, #fff0eb); color: var(--chip-peach-fg, #c2410c);
+}
+.ind-grid-cards > div:nth-child(6n+2) .ind-subject-chip,
+.ind-grid-cards-sm > div:nth-child(6n+2) .ind-subject-chip {
+  background: var(--chip-lavender, #f0eeff); color: var(--chip-lavender-fg, #6d28d9);
+}
+.ind-grid-cards > div:nth-child(6n+3) .ind-subject-chip,
+.ind-grid-cards-sm > div:nth-child(6n+3) .ind-subject-chip {
+  background: var(--chip-mint, #edfcf2); color: var(--chip-mint-fg, #166534);
+}
+.ind-grid-cards > div:nth-child(6n+4) .ind-subject-chip,
+.ind-grid-cards-sm > div:nth-child(6n+4) .ind-subject-chip {
+  background: var(--chip-sky, #e0f2fe); color: var(--chip-sky-fg, #0369a1);
+}
+.ind-grid-cards > div:nth-child(6n+5) .ind-subject-chip,
+.ind-grid-cards-sm > div:nth-child(6n+5) .ind-subject-chip {
+  background: var(--chip-yellow, #fefce8); color: var(--chip-yellow-fg, #92400e);
+}
+.ind-grid-cards > div:nth-child(6n+6) .ind-subject-chip,
+.ind-grid-cards-sm > div:nth-child(6n+6) .ind-subject-chip {
+  background: var(--chip-rose, #fff1f2); color: var(--chip-rose-fg, #be123c);
+}
+
+/* -- Top accent stripe on cards --------------------------------------------- */
+.ind-teacher-root .ind-grid-cards > div > div:first-child[style*="height: 4"],
+.ind-teacher-root .ind-grid-cards-sm > div > div:first-child[style*="height: 3"] {
+  border-radius: 18px 18px 0 0 !important;
+}
+
+/* -- Attendance pill grid cells --------------------------------------------- */
+.ind-att-pill-grid > button,
+.ind-att-pill-grid > div {
+  border-radius: 10px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  transition: transform 0.12s !important;
+}
+
+/* -- Assessment / homework row items --------------------------------------- */
+.ind-teacher-root .ind-mobile-card,
+.ind-student-root .ind-mobile-card {
+  border-radius: 14px !important;
+  border: 1px solid #eef0f6 !important;
+  background: #ffffff !important;
+  box-shadow: 0 2px 10px rgba(15,23,42,0.04) !important;
+}
+
+/* -- Modal ------------------------------------------------------------------ */
+.ind-modal-card {
+  border-radius: 20px !important;
+  border: 1px solid #eef0f6 !important;
+  box-shadow: 0 16px 48px rgba(15,23,42,0.14) !important;
+}
+
+/* -- Empty state containers ------------------------------------------------- */
+.ind-teacher-root [style*="dashed"],
+.ind-student-root [style*="dashed"] {
+  border-color: #d1d5db !important;
+  border-radius: 16px !important;
+  background: #fafbfd !important;
+}
+
+/* -- Topbar code badge ------------------------------------------------------- */
+.ind-topbar-bar [style*="CODE:"] {
+  background: var(--brand-primary-light, #ecfeff) !important;
+  color: var(--brand-primary, #06b6d4) !important;
+  border-radius: 8px !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+}
+
+/* -- KPI stat strip (LIVE CLASSROOM) --------------------------------------- */
+.ind-grid-kpi > button,
+.ind-grid-kpi > a {
+  border-radius: 14px !important;
+  transition: transform 0.15s, box-shadow 0.15s !important;
+}
+.ind-grid-kpi > button:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 8px 24px rgba(15,23,42,0.10) !important;
+}
+
+/* -- At-a-glance section gradient cards -------------------------------------- */
+.ind-teacher-root .ind-card [style*="linear-gradient(135deg, #f0fdf4"] {
+  border-radius: 14px !important;
+}
+.ind-teacher-root .ind-card [style*="linear-gradient(135deg, #faf5ff"] {
+  border-radius: 14px !important;
+}
+.ind-teacher-root .ind-card [style*="linear-gradient(135deg, #1e3a8a"] {
+  border-radius: 14px !important;
+}
+
+/* -- Student dashboard right rail (todo / stats) --------------------------- */
+.ind-student-root .ind-student-dash-grid > div:last-child > div {
+  border-radius: 18px !important;
+  border: 1px solid #eef0f6 !important;
+  box-shadow: 0 2px 10px rgba(15,23,42,0.05) !important;
+  background: #ffffff !important;
+}
+
+/* -- Progress/marks table header ------------------------------------------- */
+.ind-teacher-root table thead tr {
+  background: #f7f8fc !important;
+  font-size: 11px !important;
+  letter-spacing: 0.4px !important;
+  text-transform: uppercase !important;
+}
+
+.ind-teacher-root table tbody td,
+.ind-student-root table tbody td {
+  font-size: 13px !important;
+}
+
+/* -- Announcement / resource list items ------------------------------------ */
+.ind-teacher-root [style*="border: '1px solid #e2e8f0'"],
+.ind-student-root [style*="border: '1px solid #e2e8f0'"] {
+  border-color: #eef0f6 !important;
+}
+
+/* -- Focus / hover ring on inputs ------------------------------------------ */
+.ind-teacher-root input:focus,
+.ind-teacher-root textarea:focus,
+.ind-teacher-root select:focus,
+.ind-student-root input:focus,
+.ind-student-root textarea:focus,
+.ind-student-root select:focus {
+  outline: none !important;
+  box-shadow: 0 0 0 2px var(--brand-primary-border, rgba(6,182,212,0.3)) !important;
+  border-color: var(--brand-primary, #06b6d4) !important;
+}
+
+/* -- Scrollbar -------------------------------------------------------------- */
+.ind-teacher-root ::-webkit-scrollbar,
+.ind-student-root ::-webkit-scrollbar { width: 5px; height: 5px; }
+.ind-teacher-root ::-webkit-scrollbar-track,
+.ind-student-root ::-webkit-scrollbar-track { background: transparent; }
+.ind-teacher-root ::-webkit-scrollbar-thumb,
+.ind-student-root ::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 999px;
+}
+.ind-teacher-root ::-webkit-scrollbar-thumb:hover,
+.ind-student-root ::-webkit-scrollbar-thumb:hover { background: #9ca3af; }

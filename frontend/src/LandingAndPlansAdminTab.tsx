@@ -44,6 +44,7 @@ const LANDING_THEME_STORAGE_KEY = 'optimus_landing_theme_v1';
 
 function cacheLandingTheme(theme: LandingColors) {
   try {
+    // Store all keys so the index.html inline script can apply them on next load
     localStorage.setItem(LANDING_THEME_STORAGE_KEY, JSON.stringify(theme));
   } catch {
     // ignore storage errors

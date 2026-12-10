@@ -1,1 +1,80 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><meta name="theme-color" content="#f7f8fc"/><title>Optimus Orien — Clarity in every classroom</title><link rel="icon" type="image/png" href="/brand-logo.png"/><link rel="apple-touch-icon" href="/brand-logo.png"/><link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet"/></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><meta name="theme-color" content="#f7f8fc"/><title>Optimus Orien — Clarity in every classroom</title><link rel="icon" type="image/png" href="/brand-logo.png"/><link rel="apple-touch-icon" href="/brand-logo.png"/><link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet"/>
+  <!--
+    LANDING THEME FLASH PREVENTION
+    This inline script runs synchronously (blocking) before any CSS or React loads.
+    It reads the last-known landing colors from localStorage and applies them as CSS
+    custom properties on :root immediately, so the first painted frame already has
+    the correct colors — eliminating the 1-second cyan flash.
+
+    The cache is written by PublicHome.tsx every time the API returns fresh colors,
+    so it always reflects what the admin last saved in the panel.
+    On a true first visit (no cache) the defaults below match landing.css exactly,
+    so there is no visible difference.
+  -->
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('optimus_landing_theme_v1');
+        if (!raw) return;
+        var t = JSON.parse(raw);
+        if (!t || typeof t !== 'object') return;
+
+        var primary   = t.landing_primary_color   || '#80FFFF';
+        var secondary = t.landing_secondary_color  || '#0891b2';
+        var bg        = t.landing_bg_color         || '#ffffff';
+        var text      = t.landing_text_color       || '#1a1a2e';
+
+        // Granular overrides — fall back to primary when empty
+        var navbarAccent    = t.landing_navbar_accent_color    || primary;
+        var rolePill        = t.landing_role_pill_color        || primary;
+        var pricingBadge    = t.landing_pricing_badge_color    || primary;
+        var ctaBtn          = t.landing_cta_button_color       || primary;
+        var ctaBtnPremium   = t.landing_cta_button_premium_color || '#fb923c';
+        var leaderboard     = t.landing_leaderboard_badge_color || primary;
+
+        // Parse hex -> rgba helper (inline, no deps)
+        function hexRgba(hex, a) {
+          hex = (hex || '').replace('#', '');
+          if (hex.length === 3) hex = hex[0]+hex[0]+hex[1]+hex[1]+hex[2]+hex[2];
+          var n = parseInt(hex, 16);
+          if (isNaN(n)) return 'rgba(128,255,255,' + a + ')';
+          return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')';
+        }
+
+        var root = document.documentElement;
+        var s = root.style;
+
+        // Core brand vars
+        s.setProperty('--brand-primary',          primary);
+        s.setProperty('--brand-purple-primary',   primary);
+        s.setProperty('--brand-accent-light',     primary);
+        s.setProperty('--brand-blue',             primary);
+        s.setProperty('--brand-purple-dark',      secondary);
+        s.setProperty('--brand-purple-deep',      secondary);
+        s.setProperty('--brand-purple-subtle',    hexRgba(primary, 0.16));
+        s.setProperty('--brand-primary-tint',     hexRgba(primary, 0.22));
+        s.setProperty('--brand-primary-shadow',   hexRgba(primary, 0.45));
+        s.setProperty('--brand-primary-shadow-sm',hexRgba(primary, 0.35));
+        s.setProperty('--brand-primary-shadow-strong', hexRgba(primary, 0.55));
+        s.setProperty('--shadow-active-purple',   '0 10px 20px ' + hexRgba(primary, 0.35));
+        s.setProperty('--bg-color',               bg);
+        s.setProperty('--text-primary',           text);
+
+        // Granular element overrides
+        s.setProperty('--landing-navbar-accent',         navbarAccent);
+        s.setProperty('--landing-role-pill',             rolePill);
+        s.setProperty('--landing-pricing-badge',         pricingBadge);
+        s.setProperty('--landing-pricing-badge-bg',      hexRgba(pricingBadge, 0.15));
+        s.setProperty('--landing-pricing-badge-text',    secondary);
+        s.setProperty('--landing-cta-button',            ctaBtn);
+        s.setProperty('--landing-cta-button-hover',      hexRgba(ctaBtn, 0.82));
+        s.setProperty('--landing-cta-button-premium',    ctaBtnPremium);
+        s.setProperty('--landing-cta-button-premium-hover', hexRgba(ctaBtnPremium, 0.85));
+        s.setProperty('--landing-leaderboard-badge',     leaderboard);
+        s.setProperty('--landing-leaderboard-badge-bg',  hexRgba(leaderboard, 0.22));
+      } catch (e) {
+        // If anything fails, landing.css defaults take over — no crash
+      }
+    })();
+  </script>
+</head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>

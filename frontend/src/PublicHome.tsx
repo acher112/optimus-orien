@@ -40,17 +40,24 @@ interface LandingApiResponse {
 
 const LANDING_THEME_STORAGE_KEY = 'optimus_landing_theme_v1';
 
-// NOTE: localStorage cache is write-only for color persistence across page reloads on the
-// SAME device. We intentionally do NOT read it back as the initial color state, because
-// stale cache on a different device (e.g. mobile that never visited the admin panel) would
-// show outdated colors. The API is always the authoritative source of truth.
+// NOTE: localStorage cache is the fast-path color hint for the inline <script> in
+// index.html that eliminates the flash-of-default-cyan on first paint.
+// It is WRITTEN here every time the API returns fresh colors (so it always reflects
+// what the admin last saved). It is READ only by the inline script, not by React state,
+// because stale cache on a different device would cause wrong colors in React.
 function writeCachedLandingTheme(settings: Record<string, string>) {
   try {
     const payload = {
-      landing_primary_color: settings.landing_primary_color || '#80FFFF',
-      landing_secondary_color: settings.landing_secondary_color || '#0891b2',
-      landing_bg_color: settings.landing_bg_color || '#ffffff',
-      landing_text_color: settings.landing_text_color || '#1a1a2e',
+      landing_primary_color:            settings.landing_primary_color            || '#80FFFF',
+      landing_secondary_color:          settings.landing_secondary_color          || '#0891b2',
+      landing_bg_color:                 settings.landing_bg_color                 || '#ffffff',
+      landing_text_color:               settings.landing_text_color               || '#1a1a2e',
+      landing_navbar_accent_color:      settings.landing_navbar_accent_color      || '',
+      landing_role_pill_color:          settings.landing_role_pill_color          || '',
+      landing_pricing_badge_color:      settings.landing_pricing_badge_color      || '',
+      landing_cta_button_color:         settings.landing_cta_button_color         || '',
+      landing_cta_button_premium_color: settings.landing_cta_button_premium_color || '',
+      landing_leaderboard_badge_color:  settings.landing_leaderboard_badge_color  || '',
     };
     localStorage.setItem(LANDING_THEME_STORAGE_KEY, JSON.stringify(payload));
   } catch {
