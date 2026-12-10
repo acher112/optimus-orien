@@ -310,6 +310,15 @@ body {
   width: 100%;
   margin: 0;
   pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Re-enable pointer events on interactive children inside hero */
+.hero-center-content button,
+.hero-center-content a {
+  pointer-events: auto;
 }
 
 .brand-logo-text {
@@ -1353,14 +1362,12 @@ body {
 
 .wordmark-section {
   width: 100%;
-  padding: 6rem 2rem 4rem 2rem;
+  padding: 6rem 0 3rem 0;
   background-color: #ffffff;
   overflow: hidden;
   display: flex;
-  flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 0;
 }
 
 .giant-wordmark {
