@@ -174,7 +174,7 @@ function ParticleField() {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const palette = [PRIMARY, SECONDARY, hexToRgba(PRIMARY, 0.78), hexToRgba(SECONDARY, 0.82)];
     const pointer = { x: -9999, y: -9999, on: false };
-    let w = 0, h = 0, raf = 0, visible = true;
+    let w = 0, h = 0, cx = 0, cy = 0, raf = 0, visible = true;
 
     interface P { a: number; r: number; s: number; sp: number; c: string; al: number; x: number; y: number; vx: number; vy: number }
     let ps: P[] = [];
@@ -186,6 +186,10 @@ function ParticleField() {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Centre the particles on the hero text block, not on the whole section
+      const inner = host.querySelector<HTMLElement>('.ito-hero-inner');
+      cx = w / 2;
+      cy = inner ? inner.offsetTop + inner.offsetHeight / 2 : h / 2;
       const total = w < 768 ? 300 : 720;
       const golden = Math.PI * (3 - Math.sqrt(5));
       const maxR = Math.min(w, h) * 0.48;
@@ -201,7 +205,7 @@ function ParticleField() {
           sp: (0.00022 + (1 - t) * 0.00042) * (reduce ? 0 : 1),
           c: palette[i % palette.length],
           al: Math.max(0.32, 1 - r / (maxR * 1.32)) * (0.5 + rnd(12.9898) * 0.4),
-          x: w / 2 + Math.cos(a) * r, y: h / 2 + Math.sin(a) * r, vx: 0, vy: 0,
+          x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, vx: 0, vy: 0,
         };
       });
     };
@@ -210,8 +214,8 @@ function ParticleField() {
       ctx.clearRect(0, 0, w, h);
       for (const p of ps) {
         p.a += p.sp * 16;
-        const tx = w / 2 + Math.cos(p.a) * p.r;
-        const ty = h / 2 + Math.sin(p.a) * p.r;
+        const tx = cx + Math.cos(p.a) * p.r;
+        const ty = cy + Math.sin(p.a) * p.r;
         let fx = (tx - p.x) * 0.04;
         let fy = (ty - p.y) * 0.04;
         if (pointer.on) {
@@ -259,7 +263,11 @@ function ParticleField() {
     host.addEventListener('pointermove', onMove);
     host.addEventListener('pointerleave', onLeave);
     window.addEventListener('resize', onResize);
+    const ro = new ResizeObserver(onResize);
+    const innerEl = host.querySelector('.ito-hero-inner');
+    if (innerEl) ro.observe(innerEl);
     return () => {
+      ro.disconnect();
       cancelAnimationFrame(raf);
       io.disconnect();
       host.removeEventListener('pointermove', onMove);
@@ -1001,7 +1009,7 @@ const ITO_CSS = `
 .ito .ito-mobile-menu .ito-btn { margin-top:10px; border-bottom:none; text-align:center; color:#fff; }
 
 /* Hero */
-.ito .ito-hero { position:relative; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#fff; overflow:hidden; padding:96px 1rem 64px; }
+.ito .ito-hero { position:relative; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#fff; overflow:hidden; padding:84px 1rem 84px; }
 .ito .ito-canvas { position:absolute; inset:0; width:100%; height:100%; }
 .ito .ito-hero::after { content:''; position:absolute; inset:0; background:radial-gradient(ellipse 52% 46% at 50% 50%, rgba(255,255,255,.92) 0%, rgba(255,255,255,.6) 55%, transparent 100%); pointer-events:none; }
 .ito .ito-hero-inner { position:relative; z-index:2; text-align:center; max-width:780px; display:flex; flex-direction:column; align-items:center; gap:22px; }
