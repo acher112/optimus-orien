@@ -1834,6 +1834,14 @@ export const StudentScheduleCalendarView: React.FC<StudentViewProps> = ({
   const weekdays = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'];
   const hours = ['8:00', '9:30', '11:00', '13:00', '14:30'];
 
+  // Compute end time for each slot: next slot's start, or +1.5h for the last
+  function addMinutes(time: string, mins: number): string {
+    const [h, m] = time.split(':').map(Number);
+    const total = h * 60 + m + mins;
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  }
+  const slotEndTimes = hours.map((s, i) => hours[i + 1] || addMinutes(s, 90));
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
       {/* Coral Greeting Strip (Screenshot 3 exact!) */}
@@ -1897,7 +1905,8 @@ export const StudentScheduleCalendarView: React.FC<StudentViewProps> = ({
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--portal-text-color,#1a1f36)' }}>Weekly Timetable</h3>
           <span style={{ fontSize: 12, color: '#7b8794', fontWeight: 600 }}>Mon – Fri Schedule</span>
         </div>
-        <div style={{ minWidth: 680 }}>
+        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+          <div style={{ minWidth: 480 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '64px repeat(5, 1fr)', gap: 8, marginBottom: 10 }}>
             <div />
             {weekdays.map(day => (
@@ -1928,23 +1937,26 @@ export const StudentScheduleCalendarView: React.FC<StudentViewProps> = ({
                       background: bg,
                       border: isDark ? 'none' : '1px solid #e2e8f0',
                       color: isDark ? '#ffffff' : '#1e293b',
-                      padding: '6px 10px',
+                      padding: '4px 8px',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      fontSize: 11.5,
+                      fontSize: 11,
                       fontWeight: 800,
                     }}
                   >
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {(cls.subject || cls.name).slice(0, 12)}
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+                      {(cls.subject || cls.name).slice(0, 10)}
                     </span>
-                    <span style={{ fontSize: 10, opacity: 0.8 }}>{slot}</span>
+                    <span style={{ fontSize: 9.5, opacity: 0.85, flexShrink: 0, marginLeft: 4 }}>
+                      {slot}–{slotEndTimes[rowIdx]}
+                    </span>
                   </div>
                 );
               })}
             </div>
           ))}
+          </div>
         </div>
       </div>
 
@@ -2050,7 +2062,7 @@ export const StudentScheduleCalendarView: React.FC<StudentViewProps> = ({
       </div>
 
       {/* Timeline View + Monthly Calendar (Screenshots 5 & 6) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(320px, 1.5fr)', gap: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 18 }}>
         <div style={{ background: '#ffffff', border: '1px solid #eef0f6', borderRadius: 20, padding: 20 }}>
           <h4 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 800, color: 'var(--portal-text-color,#1a1f36)' }}>Timeline View</h4>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

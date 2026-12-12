@@ -2272,7 +2272,7 @@ function App() {
 
   const isPublicHomeRoute = (currentPathname === '/' || currentPathname === '') && !isAuthRoute;
   const isPublicSchoolsRoute = currentPathname.startsWith('/schools') && !isAuthRoute;
-  const isPublicTutorsRoute = currentPathname.startsWith('/tutors') && !isAuthRoute;
+  const isPublicTutorsRoute = currentPathname.startsWith('/tutors') && !isAuthRoute && !user;
   const isPublicForTeachersRoute = currentPathname.startsWith('/for-teachers') && !isAuthRoute;
   const isPublicInfoRoute =
     (currentPathname.startsWith('/about') ||
@@ -2799,10 +2799,9 @@ function App() {
                   type="button"
                   onClick={() => {
                     setSidebar(false);
-                    window.history.pushState(null, '', '/tutors');
-                    setCurrentPathname('/tutors');
+                    switchPage('Tutor Directory');
                   }}
-                  className="nav-item"
+                  className={'nav-item ' + (page === 'Tutor Directory' ? 'selected' : '')}
                 >
                   <span className="nav-icon-badge"><GraduationCap size={16} strokeWidth={1.9} /></span>
                   <span className="nav-item-title">Tutor Directory</span>
@@ -2846,10 +2845,9 @@ function App() {
                   type="button"
                   onClick={() => {
                     setSidebar(false);
-                    window.history.pushState(null, '', '/tutors');
-                    setCurrentPathname('/tutors');
+                    switchPage('Tutor Directory');
                   }}
-                  className="nav-item"
+                  className={'nav-item ' + (page === 'Tutor Directory' ? 'selected' : '')}
                 >
                   <span className="nav-icon-badge"><GraduationCap size={16} strokeWidth={1.9} /></span>
                   <span className="nav-item-title">Tutor Directory</span>
@@ -2910,10 +2908,9 @@ function App() {
                   type="button"
                   onClick={() => {
                     setSidebar(false);
-                    window.history.pushState(null, '', '/tutors');
-                    setCurrentPathname('/tutors');
+                    switchPage('Tutor Directory');
                   }}
-                  className="nav-item"
+                  className={'nav-item ' + (page === 'Tutor Directory' ? 'selected' : '')}
                 >
                   <span className="nav-icon-badge"><GraduationCap size={16} strokeWidth={1.9} /></span>
                   <span className="nav-item-title">Tutor Directory</span>
@@ -2950,10 +2947,9 @@ function App() {
                   type="button"
                   onClick={() => {
                     setSidebar(false);
-                    window.history.pushState(null, '', '/tutors');
-                    setCurrentPathname('/tutors');
+                    switchPage('Tutor Directory');
                   }}
-                  className="nav-item"
+                  className={'nav-item ' + (page === 'Tutor Directory' ? 'selected' : '')}
                 >
                   <span className="nav-icon-badge"><GraduationCap size={16} strokeWidth={1.9} /></span>
                   <span className="nav-item-title">Tutor Directory</span>
@@ -4787,6 +4783,17 @@ function App() {
                 <CommunityView notify={notify} />
               </ErrorBoundary>
             )
+          )}
+          {page === 'Tutor Directory' && (
+            <React.Suspense fallback={<div style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>Loading Tutor Directory…</div>}>
+              <PublicTutorsPage
+                authenticated={true}
+                onNavigate={(p) => {
+                  window.history.pushState(null, '', p);
+                  setCurrentPathname(p);
+                }}
+              />
+            </React.Suspense>
           )}
           {['Inbox', 'Messages'].includes(page) && (
             (!user.is_independent && !isFeatureUnlocked('inbox_chat')) ? (

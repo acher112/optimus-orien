@@ -5941,20 +5941,20 @@ html, body {
 }
 
 .app.ind-student-shell .sidebar .account {
-  background: rgba(255, 255, 255, 0.12) !important;
-  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  background: #f7f8fc !important;
+  border: 1px solid #eef0f6 !important;
   border-radius: 14px;
   padding: 10px 12px !important;
-  color: #ffffff !important;
+  color: #1a1f36 !important;
 }
 
 .app.ind-student-shell .sidebar .account b,
 .app.ind-student-shell .sidebar .account button {
-  color: #ffffff !important;
+  color: #1a1f36 !important;
 }
 
 .app.ind-student-shell .sidebar .account small {
-  color: #e0e7ff !important;
+  color: #7b8794 !important;
 }
 
 .ind-custom-theme-dot {
@@ -6489,7 +6489,7 @@ html, body {
 
 
 /* ==========================================================================
-   INDEPENDENT PORTAL — DESIGN SYSTEM v2 OVERRIDES
+   INDEPENDENT PORTAL ï¿½ DESIGN SYSTEM v2 OVERRIDES
    Inspired by: soft academic dashboards, pastel chips, generous whitespace.
    These rules come after all existing ind- rules so they win the cascade.
    ========================================================================== */
@@ -6728,7 +6728,7 @@ html, body {
 }
 
 /* ==========================================================================
-   INDEPENDENT PORTAL — COMPONENT-LEVEL DESIGN OVERRIDES v2.1
+   INDEPENDENT PORTAL ï¿½ COMPONENT-LEVEL DESIGN OVERRIDES v2.1
    These selectors target common inline-style patterns rendered inside
    .ind-teacher-root and .ind-student-root, overriding them via CSS cascade
    where possible, plus direct class-based styling for all sub-components.
@@ -6741,7 +6741,7 @@ html, body {
   padding: 20px !important;
 }
 
-/* -- Sidebar — cleaner neutral palette ------------------------------------- */
+/* -- Sidebar ï¿½ cleaner neutral palette ------------------------------------- */
 .app.ind-teacher-shell .sidebar,
 .app.ind-student-shell .sidebar {
   background: #ffffff !important;
@@ -6819,7 +6819,7 @@ html, body {
   box-shadow: 0 10px 32px rgba(15,23,42,0.10) !important;
 }
 
-/* -- Buttons — primary action ----------------------------------------------- */
+/* -- Buttons ï¿½ primary action ----------------------------------------------- */
 .ind-teacher-root button[style*="background: 'var(--brand-primary"],
 .ind-student-root button[style*="background: 'var(--brand-primary"] {
   border-radius: 12px !important;
