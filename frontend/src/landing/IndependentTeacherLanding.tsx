@@ -1,23 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { navigate } from '../navigation';
 import './landing.css';
 
-import LandingNavbar from './LandingNavbar';
 import VortexAnimation from './VortexAnimation';
-import SingleVortexAnimation from './SingleVortexAnimation';
-import FooterSection from './FooterSection';
 import ContactModal from './ContactModal';
-import FaqSection, { FaqItem } from './FaqSection';
-import WordmarkSection from './WordmarkSection';
 import {
   ArrowRight, BookOpen, Users, Award, Calendar, CheckCircle2,
   Sparkles, MessageSquare, BarChart3, FileText, Bell, Star,
-  ClipboardList, GraduationCap, TrendingUp, Layers, Phone,
+  ClipboardList, GraduationCap, TrendingUp, Phone, ChevronDown,
+  Plus, Minus, Menu, X, Palette,
 } from 'lucide-react';
+
+// ─── Types ─────────────────────────────────────────────────────────────────────
 
 interface IndependentTeacherLandingProps {
   authenticated: boolean;
 }
+
+// ─── Helpers ───────────────────────────────────────────────────────────────────
 
 function hexToRgba(hex: string, alpha: number): string {
   const clean = (hex || '').trim().replace('#', '');
@@ -30,89 +30,43 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-// ─── Static content ────────────────────────────────────────────────────────────
+function readCSSVar(name: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback;
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
 
-const FEATURES = [
-  {
-    icon: <BookOpen size={34} />,
-    title: 'Multi-Subject Class Management',
-    description: 'Create classes (e.g. Class 7), add subjects inside them (Physics, Maths, Biology), and manage each subject as its own classroom — all linked under one class.',
-    key: 'classes',
-  },
-  {
-    icon: <Users size={34} />,
-    title: 'Auto-Generated Student Credentials',
-    description: 'Enrol students in one click. The system auto-generates a username and password. Share the login slip via WhatsApp or PDF — no manual setup needed.',
-    key: 'enrol',
-  },
-  {
-    icon: <BarChart3 size={34} />,
-    title: 'Assessment & Marks Tracking',
-    description: 'Create tests, quizzes, and assignments. Enter marks per student, publish results to the student portal, and track performance trends over time.',
-    key: 'marks',
-  },
-  {
-    icon: <ClipboardList size={34} />,
-    title: 'Attendance Register',
-    description: 'Mark daily attendance in seconds. Works offline — attendance is saved locally and auto-syncs to the cloud when your connection restores.',
-    key: 'attendance',
-  },
-  {
-    icon: <FileText size={34} />,
-    title: 'Homework & Assignments',
-    description: 'Assign homework with due dates, file attachments, and total points. Students submit directly through their portal. Auto-track missing submissions.',
-    key: 'homework',
-  },
-  {
-    icon: <TrendingUp size={34} />,
-    title: 'Visual Class Analytics',
-    description: 'See at-a-glance classroom health, attendance rates, homework submission rates, and assessment mastery in a live analytics dashboard.',
-    key: 'analytics',
-  },
-  {
-    icon: <Bell size={34} />,
-    title: 'Announcements & Noticeboard',
-    description: 'Publish announcements to specific classes. Students and parents see them instantly in the student portal.',
-    key: 'notices',
-  },
-  {
-    icon: <MessageSquare size={34} />,
-    title: 'Doubt Board',
-    description: 'Students post questions and doubts directly from their portal. You respond from your workspace — a private, structured Q&A per classroom.',
-    key: 'doubts',
-  },
-  {
-    icon: <Star size={34} />,
-    title: 'Stickers & Behaviour Notes',
-    description: 'Award digital stickers to motivate students. Record behaviour observations and academic intervention notes per student.',
-    key: 'stickers',
-  },
-  {
-    icon: <Calendar size={34} />,
-    title: 'Parent Meeting Manager',
-    description: 'Publish available time slots for parent-teacher conferences. Parents book directly. Capture meeting notes and follow-up action points.',
-    key: 'meetings',
-  },
-  {
-    icon: <GraduationCap size={34} />,
-    title: 'Student Portal',
-    description: "Every enrolled student gets their own portal — view grades, homework deadlines, timetable, announcements, and their teacher's feedback.",
-    key: 'student',
-  },
-  {
-    icon: <Phone size={34} />,
-    title: 'WhatsApp Login Slip Sharing',
-    description: "Share a student's credentials slip directly via WhatsApp with one tap — with the student or their parent's number.",
-    key: 'whatsapp',
-  },
+// ─── Static Content ────────────────────────────────────────────────────────────
+
+const ALL_MODULES = [
+  { icon: <BookOpen size={18} />,   title: 'Class & Subject Manager',   desc: 'Create classes, add subjects, manage each as its own classroom.',       cat: 'classroom' },
+  { icon: <Users size={18} />,      title: 'Student Enrolment',          desc: 'Auto-generate login credentials and share via WhatsApp in one tap.',    cat: 'classroom' },
+  { icon: <ClipboardList size={18}/>, title: 'Attendance Register',      desc: 'Mark daily attendance in seconds. Works offline and auto-syncs.',        cat: 'classroom' },
+  { icon: <FileText size={18} />,   title: 'Homework Studio',            desc: 'Assign homework with due dates, files, and total points. Track missing submissions.', cat: 'classroom' },
+  { icon: <Award size={18} />,      title: 'Marks & Assessment Grid',    desc: 'Enter marks per student in a clean grid. Publish results to portals.', cat: 'classroom' },
+  { icon: <Bell size={18} />,       title: 'Announcements Noticeboard',  desc: 'Publish notices to specific classes. Students see them instantly.',     cat: 'parent' },
+  { icon: <MessageSquare size={18}/>, title: 'Doubt Board Q&A',          desc: 'Students post doubts; you respond from the workspace.',                 cat: 'parent' },
+  { icon: <Calendar size={18} />,   title: 'Parent Meeting Manager',     desc: 'Publish available time slots; parents book directly.',                  cat: 'parent' },
+  { icon: <Phone size={18} />,      title: 'WhatsApp Login Slip',        desc: "Share a student's login slip directly via WhatsApp with one tap.",      cat: 'parent' },
+  { icon: <BarChart3 size={18} />,  title: 'Visual Class Analytics',     desc: 'Attendance rates, submission rates, and mastery trends per student.',   cat: 'analytics' },
+  { icon: <Star size={18} />,       title: 'Stickers & Behaviour Notes', desc: 'Award digital stickers; record behaviour observations per student.',    cat: 'analytics' },
+  { icon: <TrendingUp size={18} />, title: 'Performance Trends',         desc: 'Track individual student growth across assessments over time.',          cat: 'analytics' },
 ];
 
-const STEPS = [
-  { title: 'Create a Class', desc: 'Set up your class (e.g. Class 7) and add the subjects you teach inside it.' },
-  { title: 'Enrol Students', desc: 'Add students. The system auto-generates their login credentials instantly.' },
-  { title: 'Share Login Slips', desc: 'Send credentials via WhatsApp or print PDF slips — students log in and are ready.' },
-  { title: 'Teach & Track', desc: 'Record attendance, assign homework, enter marks. Everything is tracked automatically.' },
-  { title: 'Monitor Growth', desc: 'Review live analytics — class health, submission rates, and mastery trends per student.' },
+type ModuleCat = 'all' | 'classroom' | 'parent' | 'analytics';
+
+const MODULE_TABS: { id: ModuleCat; label: string }[] = [
+  { id: 'all',       label: 'All' },
+  { id: 'classroom', label: 'Classroom Ops' },
+  { id: 'parent',    label: 'Parent & Student Sync' },
+  { id: 'analytics', label: 'Analytics' },
+];
+
+const HOW_STEPS = [
+  { num: '01', title: 'Create a Class', desc: 'Set up your class (e.g. Class 7) and add the subjects you teach inside it.' },
+  { num: '02', title: 'Enrol Students', desc: 'Add students. The system auto-generates their login credentials instantly.' },
+  { num: '03', title: 'Share Login Slips', desc: 'Send credentials via WhatsApp or print PDF slips — students log in and are ready.' },
+  { num: '04', title: 'Teach & Track', desc: 'Record attendance, assign homework, enter marks. Everything is tracked automatically.' },
+  { num: '05', title: 'Monitor Growth', desc: 'Review live analytics — class health, submission rates, and mastery trends per student.' },
 ];
 
 const PORTAL_TABS = [
@@ -121,11 +75,12 @@ const PORTAL_TABS = [
     label: 'Teacher Studio',
     badge: 'Your Command Centre',
     summary: 'Your full teaching workspace — manage every class, subject, and student from one place.',
+    color: '#1E1B4B',
     functions: [
-      { title: 'Class & Subject Dashboard', desc: 'See all your classes and subjects at a glance. Jump into any subject workspace in one click.' },
-      { title: 'Live Classroom Analytics', desc: 'Monitor attendance rates, homework submission rates, assessment averages, and at-risk students in real time.' },
-      { title: 'Marks Entry Grid', desc: 'Enter marks for all students in a clean spreadsheet-style grid. Publish to student portals when ready.' },
-      { title: 'Homework Studio', desc: 'Create, assign, and track homework across all classrooms. Flag missing submissions automatically.' },
+      { icon: <BookOpen size={16} />,   title: 'Class & Subject Dashboard', desc: 'See all your classes and subjects at a glance. Jump into any subject workspace in one click.' },
+      { icon: <BarChart3 size={16} />,  title: 'Live Classroom Analytics',  desc: 'Monitor attendance rates, homework submission rates, assessment averages, and at-risk students in real time.' },
+      { icon: <Award size={16} />,      title: 'Marks Entry Grid',          desc: 'Enter marks for all students in a clean spreadsheet-style grid. Publish to student portals when ready.' },
+      { icon: <FileText size={16} />,   title: 'Homework Studio',           desc: 'Create, assign, and track homework across all classrooms. Flag missing submissions automatically.' },
     ],
   },
   {
@@ -133,415 +88,852 @@ const PORTAL_TABS = [
     label: 'Student Portal',
     badge: 'Student Experience',
     summary: 'Your students get their own personal portal — a clean dashboard showing their progress, tasks, and schedule.',
+    color: '#0e7490',
     functions: [
-      { title: 'Personal Dashboard', desc: 'Students see their overall average, attendance rate, upcoming homework, and recent marks on one screen.' },
-      { title: 'Grades & Progress', desc: 'View marks per assessment, subject averages, and performance trends over time.' },
-      { title: 'Homework Board', desc: 'Students see all assigned homework with due dates. Submit answers or file uploads directly from the portal.' },
-      { title: 'Announcements & Doubts', desc: 'Read teacher announcements and post doubts — the teacher is notified instantly.' },
+      { icon: <TrendingUp size={16} />,   title: 'Personal Dashboard',   desc: 'Students see their overall average, attendance rate, upcoming homework, and recent marks on one screen.' },
+      { icon: <Star size={16} />,         title: 'Grades & Progress',    desc: 'View marks per assessment, subject averages, and performance trends over time.' },
+      { icon: <ClipboardList size={16} />, title: 'Homework Board',       desc: 'Students see all assigned homework with due dates. Submit answers or file uploads directly from the portal.' },
+      { icon: <Bell size={16} />,         title: 'Announcements & Doubts', desc: 'Read teacher announcements and post doubts — the teacher is notified instantly.' },
     ],
   },
 ];
 
-const FAQS: FaqItem[] = [
+const PRICING_PLANS = [
   {
-    id: 1,
-    question: 'Do I need to be part of a school to use Optimus Orien?',
-    answer: '<p>No. The Independent Teacher system is built for private tutors and teachers who operate outside of institutional systems. You sign up individually and manage your own classes.</p>',
+    id: 'basic',
+    badge: 'Basic Plan',
+    pricePkr: 399,
+    priceUsd: 1.45,
+    cap: '50',
+    capLabel: 'Up to 50 students',
+    color: '#1E1B4B',
+    features: [
+      'Unlimited classes & subjects',
+      'Auto-generated student logins',
+      'WhatsApp credential sharing',
+      'Attendance register (offline sync)',
+      'Homework & submission tracking',
+      'Marks & assessments',
+      'Class analytics dashboard',
+      'Student portal access',
+      '30-day free trial',
+    ],
+    btnLabel: 'Start Basic Trial',
+    plan: 'basic',
+    isPremium: false,
   },
   {
-    id: 2,
-    question: 'How many students can I enrol?',
-    answer: '<p>The Standard Tier supports up to 50 students. The Premium Tier supports up to 200 students across all your classes and subjects.</p>',
-  },
-  {
-    id: 3,
-    question: 'Do my students need to pay anything?',
-    answer: '<p>No. Your students access their portal completely free. You pay the subscription as the teacher, and your students log in at no cost.</p>',
-  },
-  {
-    id: 4,
-    question: 'Can I teach multiple subjects to the same class?',
-    answer: '<p>Yes. You create a Class (e.g. Class 8), then add as many subjects as you teach inside it (Physics, Chemistry, Maths). Each subject is its own classroom with its own students, marks, and homework.</p>',
-  },
-  {
-    id: 5,
-    question: 'What happens to student data if I cancel?',
-    answer: '<p>Your data is preserved for 30 days after cancellation. You can export all marks, attendance records, and student information as CSV before your account closes.</p>',
-  },
-  {
-    id: 6,
-    question: 'Is there a free trial?',
-    answer: '<p>Yes — both plans come with a 30-day complimentary trial. No payment required to get started. Full access to all features during the trial period.</p>',
-  },
-  {
-    id: 7,
-    question: 'Can parents see the student portal?',
-    answer: '<p>Students share their login credentials with their parents. The same portal login gives access to grades, attendance, homework, and announcements.</p>',
-  },
-  {
-    id: 8,
-    question: 'Does it work offline?',
-    answer: '<p>Attendance marking works offline. Changes are saved locally on your device and automatically synced to the cloud when your internet connection is restored.</p>',
+    id: 'premium',
+    badge: 'Premium Plan',
+    pricePkr: 599,
+    priceUsd: 2.15,
+    cap: 'Unlimited',
+    capLabel: 'Unlimited students',
+    color: '#7C3AED',
+    features: [
+      'Everything in Basic',
+      'Unlimited students',
+      'Advanced class analytics',
+      'Test & exam scheduler',
+      'Parent meeting manager',
+      'Resource library & folders',
+      'Behaviour notes & stickers',
+      'Doubt board Q&A',
+      'Remedial worksheet generator',
+      '30-day free trial',
+    ],
+    btnLabel: 'Start Premium Trial',
+    plan: 'premium',
+    isPremium: true,
   },
 ];
 
-// ─── Component ─────────────────────────────────────────────────────────────────
+const FAQS = [
+  { q: 'Do I need to be part of a school to use Optimus Orien?', a: 'No. The Independent Teacher system is built for private tutors and teachers who operate outside of institutional systems. You sign up individually and manage your own classes.' },
+  { q: 'How many students can I enrol?', a: 'The Basic Plan supports up to 50 students. The Premium Plan supports unlimited students across all your classes and subjects.' },
+  { q: 'Do my students need to pay anything?', a: 'No. Your students access their portal completely free. You pay the subscription as the teacher, and your students log in at no cost.' },
+  { q: 'Can I teach multiple subjects to the same class?', a: 'Yes. You create a Class (e.g. Class 8), then add as many subjects as you teach inside it. Each subject is its own classroom with its own students, marks, and homework.' },
+  { q: 'What happens to student data if I cancel?', a: 'Your data is preserved for 30 days after cancellation. You can export all marks, attendance records, and student information as CSV before your account closes.' },
+  { q: 'Is there a free trial?', a: 'Yes — both plans come with a 30-day complimentary trial. No payment required to get started. Full access to all features during the trial period.' },
+  { q: 'Can parents see the student portal?', a: "Students share their login credentials with their parents. The same portal login gives access to grades, attendance, homework, and announcements." },
+  { q: 'Does it work offline?', a: 'Attendance marking works offline. Changes are saved locally on your device and automatically synced to the cloud when your internet connection is restored.' },
+];
+
+// ─── Sub-components ────────────────────────────────────────────────────────────
+
+// Sticky navbar
+function ITNavbar({ authenticated, onContact, primaryColor }: { authenticated: boolean; onContact: () => void; primaryColor: string }) {
+  const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 20);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const scrollTo = (id: string) => {
+    setMenuOpen(false);
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  return (
+    <header style={{
+      position: 'fixed', top: 0, left: 0, width: '100%', zIndex: 200,
+      background: scrolled ? 'rgba(255,255,255,0.97)' : 'transparent',
+      backdropFilter: scrolled ? 'blur(16px)' : 'none',
+      WebkitBackdropFilter: scrolled ? 'blur(16px)' : 'none',
+      boxShadow: scrolled ? '0 1px 0 #e2e8f0, 0 4px 20px rgba(15,23,42,0.06)' : 'none',
+      transition: 'all 0.3s ease',
+    }}>
+      <div style={{ maxWidth: 1280, margin: '0 auto', padding: '0 2rem', height: 68, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        {/* Logo */}
+        <button onClick={() => navigate('/')} style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 20, fontWeight: 800, color: '#1E1B4B', letterSpacing: '-0.3px' }}>
+            OPTIMUS <span style={{ color: primaryColor, textShadow: `0 0 20px ${hexToRgba(primaryColor, 0.5)}` }}>ORIEN</span>
+          </span>
+          <span style={{ fontSize: 11, fontWeight: 700, background: hexToRgba(primaryColor, 0.15), color: '#1E1B4B', border: `1px solid ${hexToRgba(primaryColor, 0.4)}`, borderRadius: 999, padding: '2px 8px', letterSpacing: 0.5 }}>
+            FOR TEACHERS
+          </span>
+        </button>
+
+        {/* Desktop nav */}
+        <nav style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(255,255,255,0.75)', backdropFilter: 'blur(12px)', border: '1px solid rgba(226,232,240,0.6)', borderRadius: 999, padding: '6px 8px 6px 20px' }}>
+          {[['platform','Platform'],['how','How It Works'],['portals','Portals'],['pricing','Pricing'],['faq','FAQ']].map(([id, label]) => (
+            <button key={id} onClick={() => scrollTo(id)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13.5, fontWeight: 600, color: '#475569', padding: '6px 12px', borderRadius: 999, transition: 'all 0.2s', fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+              onMouseEnter={e => { (e.target as HTMLElement).style.color = '#1E1B4B'; (e.target as HTMLElement).style.background = 'rgba(30,27,75,0.06)'; }}
+              onMouseLeave={e => { (e.target as HTMLElement).style.color = '#475569'; (e.target as HTMLElement).style.background = 'transparent'; }}
+            >{label}</button>
+          ))}
+          <button onClick={() => navigate('/')} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13.5, fontWeight: 600, color: '#475569', padding: '6px 12px', borderRadius: 999, transition: 'all 0.2s', fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+            onMouseEnter={e => { (e.target as HTMLElement).style.color = '#1E1B4B'; (e.target as HTMLElement).style.background = 'rgba(30,27,75,0.06)'; }}
+            onMouseLeave={e => { (e.target as HTMLElement).style.color = '#475569'; (e.target as HTMLElement).style.background = 'transparent'; }}
+          >
+            For Schools ↗
+          </button>
+          <div style={{ width: 1, height: 20, background: '#e2e8f0', margin: '0 4px' }} />
+          {authenticated ? (
+            <button onClick={() => navigate('/app')} style={{ background: '#1E1B4B', color: '#fff', border: 'none', borderRadius: 999, padding: '8px 18px', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+              Dashboard
+            </button>
+          ) : (
+            <>
+              <button onClick={() => navigate('/login')} style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: 999, padding: '7px 16px', fontSize: 13.5, fontWeight: 600, color: '#475569', cursor: 'pointer', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                Sign in
+              </button>
+              <button onClick={() => navigate('/login?tab=register&mode=independent')} style={{ background: primaryColor, color: '#0f172a', border: 'none', borderRadius: 999, padding: '8px 18px', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', boxShadow: `0 4px 14px ${hexToRgba(primaryColor, 0.4)}`, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                Get Started Free
+              </button>
+            </>
+          )}
+        </nav>
+
+        {/* Mobile hamburger */}
+        <button onClick={() => setMenuOpen(v => !v)} style={{ display: 'none', background: 'none', border: 'none', cursor: 'pointer', padding: 8 }} className="it-hamburger">
+          {menuOpen ? <X size={22} color="#1E1B4B" /> : <Menu size={22} color="#1E1B4B" />}
+        </button>
+      </div>
+
+      {/* Mobile menu */}
+      {menuOpen && (
+        <div style={{ background: '#fff', borderTop: '1px solid #e2e8f0', padding: '1rem 2rem 1.5rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {[['platform','Platform'],['how','How It Works'],['portals','Portals'],['pricing','Pricing'],['faq','FAQ']].map(([id, label]) => (
+            <button key={id} onClick={() => scrollTo(id)} style={{ background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: 15, fontWeight: 600, color: '#1E1B4B', padding: '10px 0', borderBottom: '1px solid #f1f5f9', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+              {label}
+            </button>
+          ))}
+          <button onClick={() => navigate('/login?tab=register&mode=independent')} style={{ background: primaryColor, color: '#0f172a', border: 'none', borderRadius: 12, padding: '12px', fontSize: 15, fontWeight: 700, cursor: 'pointer', marginTop: 12, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+            Start Free Trial
+          </button>
+        </div>
+      )}
+    </header>
+  );
+}
+
+// Pricing card in 3D carousel
+function PricingCard({ plan, currency, isActive, offset, onClick, primaryColor }: {
+  plan: typeof PRICING_PLANS[number];
+  currency: 'PKR' | 'USD';
+  isActive: boolean;
+  offset: number;
+  onClick: () => void;
+  primaryColor: string;
+}) {
+  const price = currency === 'PKR' ? `Rs ${plan.pricePkr}` : `$${plan.priceUsd.toFixed(2)}`;
+  const opacity = isActive ? 1 : Math.abs(offset) === 1 ? 0.72 : 0.4;
+  const scale = isActive ? 1 : Math.abs(offset) === 1 ? 0.88 : 0.76;
+  const translateX = isActive ? '0%' : offset > 0 ? '72%' : '-72%';
+  const zIndex = isActive ? 10 : Math.abs(offset) === 1 ? 5 : 1;
+
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        position: 'absolute', top: '50%', left: '50%',
+        transform: `translate(-50%, -50%) translateX(${translateX}) scale(${scale})`,
+        opacity,
+        zIndex,
+        width: '100%', maxWidth: 420,
+        background: '#fff',
+        borderRadius: 24,
+        padding: '2.5rem',
+        boxShadow: isActive
+          ? '0 32px 80px -16px rgba(15,23,42,0.22), 0 8px 24px -6px rgba(15,23,42,0.1)'
+          : '0 8px 24px -8px rgba(15,23,42,0.1)',
+        borderTop: `4px solid ${plan.color}`,
+        cursor: isActive ? 'default' : 'pointer',
+        transition: 'all 0.45s cubic-bezier(0.2, 0.8, 0.2, 1)',
+        willChange: 'transform, opacity',
+        boxSizing: 'border-box',
+      }}
+    >
+      {/* Badge */}
+      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: hexToRgba(plan.color, 0.1), color: plan.color, border: `1px solid ${hexToRgba(plan.color, 0.3)}`, borderRadius: 999, padding: '5px 14px', fontSize: 11.5, fontWeight: 700, letterSpacing: 0.5, marginBottom: 20, textTransform: 'uppercase' as const, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+        {plan.isPremium && <Sparkles size={12} />}
+        {plan.badge}
+      </div>
+
+      {/* Price */}
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, marginBottom: 6 }}>
+        <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 56, fontWeight: 800, lineHeight: 0.9, letterSpacing: -2, color: '#0f172a' }}>
+          {price}
+        </span>
+      </div>
+      <p style={{ margin: '0 0 6px', fontSize: 13.5, color: '#64748b', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+        / month · {plan.capLabel}
+      </p>
+      <p style={{ margin: '0 0 20px', fontSize: 13, color: '#94a3b8', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+        {currency === 'USD' ? '≈ PKR equivalent at current rate' : '≈ ' + (plan.isPremium ? '$2.15' : '$1.45') + ' USD'}
+      </p>
+
+      {/* Divider */}
+      <div style={{ height: 1, background: '#f1f5f9', margin: '0 0 20px' }} />
+
+      {/* Features */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 28 }}>
+        {plan.features.map((f, i) => (
+          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13.5, color: '#334155', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+            <CheckCircle2 size={15} color={plan.color} strokeWidth={2.5} style={{ flexShrink: 0 }} />
+            {f}
+          </div>
+        ))}
+      </div>
+
+      {/* CTA */}
+      {isActive && (
+        <button
+          onClick={(e) => { e.stopPropagation(); navigate(`/login?tab=register&plan=${plan.plan}&mode=independent`); }}
+          style={{
+            width: '100%', padding: '13px', borderRadius: 999, fontSize: 14, fontWeight: 700,
+            background: plan.isPremium ? plan.color : primaryColor,
+            color: plan.isPremium ? '#fff' : '#0f172a',
+            border: 'none', cursor: 'pointer',
+            boxShadow: plan.isPremium ? `0 8px 24px -4px ${hexToRgba(plan.color, 0.4)}` : `0 8px 24px -4px ${hexToRgba(primaryColor, 0.4)}`,
+            transition: 'all 0.2s',
+            fontFamily: "'Plus Jakarta Sans', sans-serif",
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+          }}
+        >
+          {plan.btnLabel} <ArrowRight size={15} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ─── Main Component ────────────────────────────────────────────────────────────
 
 export default function IndependentTeacherLanding({ authenticated }: IndependentTeacherLandingProps) {
   const [contactModalOpen, setContactModalOpen] = useState(false);
-  const [activePortalTab, setActivePortalTab] = useState(0);
-  const [currency, setCurrency] = useState<'USD' | 'PKR'>('USD');
-  const [studentCount, setStudentCount] = useState(30);
+  const [moduleTab, setModuleTab] = useState<ModuleCat>('all');
+  const [howStep, setHowStep] = useState(0);
+  const [portalTab, setPortalTab] = useState(0);
+  const [pricingActive, setPricingActive] = useState(0);
+  const [currency, setCurrency] = useState<'PKR' | 'USD'>('PKR');
+  const [faqOpen, setFaqOpen] = useState<number | null>(null);
+  const [primaryColor, setPrimaryColor] = useState('#80FFFF');
+  const [secondaryColor, setSecondaryColor] = useState('#0891b2');
 
-  // Use same color vars as main landing (driven by admin panel)
-  const primaryColor = getComputedStyle(document.documentElement).getPropertyValue('--brand-primary').trim() || '#80FFFF';
-  const secondaryColor = getComputedStyle(document.documentElement).getPropertyValue('--brand-purple-dark').trim() || '#0891b2';
+  const howTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    document.title = 'Optimus Orien for Independent Teachers — Private Tutor Management';
-    document.documentElement.dir = 'ltr';
-    document.documentElement.lang = 'en';
+    document.title = 'Optimus Orien for Independent Teachers';
     window.scrollTo(0, 0);
+    // Read CSS vars after mount (they may have been set by admin palette)
+    setPrimaryColor(readCSSVar('--brand-primary', '#80FFFF'));
+    setSecondaryColor(readCSSVar('--brand-purple-dark', '#0891b2'));
   }, []);
+
+  // Auto-advance HowItWorks stepper
+  useEffect(() => {
+    howTimerRef.current = setInterval(() => {
+      setHowStep(s => (s + 1) % HOW_STEPS.length);
+    }, 3200);
+    return () => { if (howTimerRef.current) clearInterval(howTimerRef.current); };
+  }, []);
+
+  const setHowStepManual = (i: number) => {
+    if (howTimerRef.current) clearInterval(howTimerRef.current);
+    setHowStep(i);
+    howTimerRef.current = setInterval(() => {
+      setHowStep(s => (s + 1) % HOW_STEPS.length);
+    }, 3200);
+  };
 
   const handleSelectPlan = (plan: string) => {
     try { localStorage.setItem('optimus_trial_plan', plan); } catch {}
     navigate(`/login?tab=register&plan=${encodeURIComponent(plan)}&mode=independent`);
   };
 
-  // Pricing
-  const stdUsdRate = 1.20;
-  const stdPkrRate = 180;
-  const premUsdRate = 2.00;
-  const premPkrRate = 299;
+  const filteredModules = moduleTab === 'all' ? ALL_MODULES : ALL_MODULES.filter(m => m.cat === moduleTab);
+  const currentPortal = PORTAL_TABS[portalTab];
 
-  const fmtUsd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const fmtPkr = (n: number) => `${Math.round(n).toLocaleString()} PKR`;
-
-  const stdMonthly = currency === 'USD' ? fmtUsd(studentCount * stdUsdRate) : fmtPkr(studentCount * stdPkrRate);
-  const premMonthly = currency === 'USD' ? fmtUsd(studentCount * premUsdRate) : fmtPkr(studentCount * premPkrRate);
-
-  const landingThemeVars = {
+  const themeVars = {
     '--brand-primary': primaryColor,
-    '--brand-purple-primary': primaryColor,
-    '--brand-accent-light': primaryColor,
-    '--brand-blue': primaryColor,
     '--brand-purple-dark': secondaryColor,
-    '--brand-purple-deep': secondaryColor,
-    '--brand-purple-subtle': hexToRgba(primaryColor, 0.16),
-    '--brand-primary-tint': hexToRgba(primaryColor, 0.22),
-    '--brand-primary-shadow': hexToRgba(primaryColor, 0.45),
-    '--shadow-active-purple': `0 10px 20px ${hexToRgba(primaryColor, 0.35)}`,
-    '--bg-color': '#ffffff',
-    '--text-primary': '#1a1a2e',
+    '--brand-purple-subtle': hexToRgba(primaryColor, 0.14),
+    fontFamily: "'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif",
   } as React.CSSProperties;
 
-  const currentTab = PORTAL_TABS[activePortalTab];
-
   return (
-    <div className="landing-root" dir="ltr" style={landingThemeVars}>
-      <LandingNavbar
-        authenticated={authenticated}
-        locale="en"
-        onToggleLocale={() => {}}
-        onOpenContact={() => setContactModalOpen(true)}
-      />
+    <div style={{ ...themeVars, background: '#fff', color: '#0f172a', overflowX: 'hidden', minHeight: '100vh' }}>
+      {/* Google Fonts */}
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        .it-hamburger { display: none !important; }
+        @media (max-width: 900px) {
+          .it-desktop-nav { display: none !important; }
+          .it-hamburger { display: flex !important; }
+        }
+        .it-how-preview { transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+        .it-module-chip { transition: all 0.2s ease; }
+        .it-module-chip:hover { transform: translateY(-2px); }
+        .it-portal-btn { transition: all 0.25s ease; }
+        .it-portal-btn:hover { transform: translateY(-1px); }
+        .it-faq-item { transition: background 0.2s ease; }
+        .it-faq-item:hover { background: rgba(255,255,255,0.05) !important; }
+        .it-plan-dot { transition: all 0.25s ease; cursor: pointer; }
+        .it-plan-dot:hover { transform: scale(1.3); }
+      `}</style>
 
-      <main>
-        {/* ── HERO ────────────────────────────────────────────────────── */}
-        <section id="masthead" className="hero-section" style={{ backgroundColor: '#ffffff' }}>
-          <VortexAnimation primaryColor={primaryColor} />
-          <div className="hero-center-content">
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: hexToRgba(primaryColor, 0.14), border: `1px solid ${hexToRgba(primaryColor, 0.35)}`, borderRadius: 999, padding: '5px 16px', fontSize: 11.5, fontWeight: 700, letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: 18, color: '#0f172a' }}>
-              <Sparkles size={13} /> Independent Teacher System
-            </div>
-            <h1 className="brand-logo-text" style={{ color: '#0f172a', margin: 0 }}>
-              OPTIMUS ORIEN
-            </h1>
-            <p style={{ marginTop: 16, fontSize: 18, color: '#475569', fontWeight: 500, maxWidth: 600, lineHeight: 1.6, textAlign: 'center' }}>
-              Your complete private teaching workspace. Manage classes, students, marks, homework, and analytics — without being part of a school.
-            </p>
-            <div style={{ display: 'flex', gap: 12, marginTop: 28, flexWrap: 'wrap', justifyContent: 'center' }}>
-              <button
-                onClick={() => handleSelectPlan('standard')}
-                style={{ background: primaryColor, color: '#0f172a', border: 'none', borderRadius: 12, padding: '14px 28px', fontSize: 15, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, boxShadow: `0 6px 20px ${hexToRgba(primaryColor, 0.4)}` }}
-              >
-                Start Free 30-Day Trial <ArrowRight size={16} />
-              </button>
-              <button
-                onClick={() => setContactModalOpen(true)}
-                style={{ background: '#ffffff', color: '#0f172a', border: '1.5px solid #e2e8f0', borderRadius: 12, padding: '14px 24px', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
-              >
-                Contact Us
-              </button>
-            </div>
-            <p style={{ marginTop: 14, fontSize: 12.5, color: '#94a3b8', fontWeight: 600 }}>
-              No credit card required · Full access during trial
-            </p>
+      <ITNavbar authenticated={authenticated} onContact={() => setContactModalOpen(true)} primaryColor={primaryColor} />
+
+      {/* ══════════════════════════════════════════════════════════════
+          1. HERO — Full-screen canvas particle splash
+      ══════════════════════════════════════════════════════════════ */}
+      <section id="masthead" style={{ position: 'relative', minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#fff', overflow: 'hidden' }}>
+        <VortexAnimation primaryColor={primaryColor} />
+
+        {/* Overlay vignette */}
+        <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 60% 60% at 50% 50%, transparent 30%, rgba(255,255,255,0.65) 100%)', pointerEvents: 'none', zIndex: 1 }} />
+
+        <div style={{ position: 'relative', zIndex: 2, textAlign: 'center', padding: '0 1.5rem', maxWidth: 820, width: '100%' }}>
+          {/* Mode badge */}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: hexToRgba(primaryColor, 0.18), border: `1.5px solid ${hexToRgba(primaryColor, 0.45)}`, borderRadius: 999, padding: '6px 18px', marginBottom: 24 }}>
+            <GraduationCap size={14} color="#1E1B4B" />
+            <span style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#1E1B4B' }}>
+              Independent Teacher System
+            </span>
           </div>
-        </section>
 
-        {/* ── FOR SCHOOLS REDIRECT STRIP ──────────────────────────────── */}
-        <div style={{ background: '#f8fafc', borderTop: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', padding: '12px 24px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 13.5, color: '#64748b', fontWeight: 600 }}>
-            Looking for the school system?
-          </span>
-          <button
-            onClick={() => navigate('/')}
-            style={{ background: '#ffffff', border: `1.5px solid ${primaryColor}`, color: '#0f172a', borderRadius: 8, padding: '7px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            Optimus Orien for Schools <ArrowRight size={14} />
+          {/* Headline */}
+          <h1 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 'clamp(3rem, 7vw, 5.5rem)', fontWeight: 900, lineHeight: 1, letterSpacing: '-2px', color: '#1E1B4B', margin: '0 0 20px' }}>
+            OPTIMUS ORIEN
+          </h1>
+
+          <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 'clamp(1rem, 2vw, 1.2rem)', color: '#475569', lineHeight: 1.65, maxWidth: 600, margin: '0 auto 32px', fontWeight: 500 }}>
+            Your complete private teaching workspace. Manage classes, students, marks, homework, and analytics — without being part of a school.
+          </p>
+
+          {/* CTAs */}
+          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 20 }}>
+            <button
+              onClick={() => handleSelectPlan('basic')}
+              style={{ background: primaryColor, color: '#0f172a', border: 'none', borderRadius: 14, padding: '15px 32px', fontSize: 15, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, boxShadow: `0 8px 24px -4px ${hexToRgba(primaryColor, 0.5)}`, fontFamily: "'Plus Jakarta Sans', sans-serif", transition: 'all 0.2s' }}
+              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.transform = 'translateY(-2px)'; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.transform = 'translateY(0)'; }}
+            >
+              For Independent Teachers <ArrowRight size={16} />
+            </button>
+            <button
+              onClick={() => navigate('/')}
+              style={{ background: '#fff', color: '#1E1B4B', border: '1.5px solid #e2e8f0', borderRadius: 14, padding: '15px 28px', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: "'Plus Jakarta Sans', sans-serif", transition: 'all 0.2s' }}
+              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.transform = 'translateY(-2px)'; (e.currentTarget as HTMLElement).style.borderColor = primaryColor; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.transform = 'translateY(0)'; (e.currentTarget as HTMLElement).style.borderColor = '#e2e8f0'; }}
+            >
+              For Schools
+            </button>
+          </div>
+
+          <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 12.5, color: '#94a3b8', fontWeight: 600 }}>
+            No credit card required · Full access during trial · Cancel anytime
+          </p>
+
+          {/* Scroll cue */}
+          <button onClick={() => document.getElementById('platform')?.scrollIntoView({ behavior: 'smooth' })} style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, marginTop: 48, opacity: 0.5 }}>
+            <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', letterSpacing: 1, textTransform: 'uppercase', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Explore</span>
+            <ChevronDown size={18} color="#94a3b8" />
           </button>
         </div>
+      </section>
 
-        {/* ── FEATURES GRID ───────────────────────────────────────────── */}
-        <section className="features-section" id="platform">
-          <div className="features-header">
-            <h2>Everything a Private Teacher Needs</h2>
-            <p style={{ color: '#64748b', fontSize: '1rem', marginTop: 8, maxWidth: 620, margin: '8px auto 0' }}>
-              Built for tutors who teach privately — across subjects, classes, and students — without institutional infrastructure.
-            </p>
-          </div>
-
-          <div className="features-grid">
-            {FEATURES.map((f, i) => (
-              <div key={f.key} className="feature-card">
-                <div className="feature-icon" style={{ background: hexToRgba(primaryColor, 0.14), color: secondaryColor }}>
-                  {f.icon}
-                </div>
-                <h3>{f.title}</h3>
-                <p>{f.description}</p>
+      {/* ══════════════════════════════════════════════════════════════
+          2. FEATURES GRID — Light intro + dark gradient module section
+      ══════════════════════════════════════════════════════════════ */}
+      <section id="platform">
+        {/* 2a: Light intro row (stat chips + left text) */}
+        <div style={{ background: '#F8FAFC', padding: 'clamp(4rem, 6vw, 6rem) clamp(1.5rem, 4vw, 5rem)' }}>
+          <div style={{ maxWidth: 1200, margin: '0 auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%,500px),1fr))', gap: '3rem', alignItems: 'center' }}>
+            {/* Left text */}
+            <div>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: hexToRgba(primaryColor, 0.14), border: `1px solid ${hexToRgba(primaryColor, 0.35)}`, borderRadius: 999, padding: '5px 14px', marginBottom: 18 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#1E1B4B', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Complete Platform</span>
               </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ── HOW IT WORKS ────────────────────────────────────────────── */}
-        <section style={{ padding: '5rem 2rem', background: '#ffffff', width: '100%' }}>
-          <div style={{ maxWidth: 1100, margin: '0 auto' }}>
-            <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: hexToRgba(primaryColor, 0.14), border: `1px solid ${hexToRgba(primaryColor, 0.3)}`, borderRadius: 999, padding: '5px 14px', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 14, color: '#0f172a' }}>
-                How It Works
-              </div>
-              <h2 style={{ fontSize: 'clamp(1.8rem, 3.5vw, 2.6rem)', fontWeight: 800, margin: '0 0 12px', letterSpacing: '-0.5px', color: '#0f172a' }}>
-                Set Up in Under 5 Minutes
+              <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 'clamp(2rem, 4vw, 3rem)', fontWeight: 800, color: '#1E1B4B', letterSpacing: -1, lineHeight: 1.1, margin: '0 0 16px' }}>
+                Everything a Private<br />Teacher Needs
               </h2>
-              <p style={{ color: '#64748b', fontSize: '1rem', maxWidth: 500, margin: '0 auto' }}>
-                No IT setup. No institutional approval. Start teaching and tracking immediately.
+              <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 16, color: '#475569', lineHeight: 1.65, margin: '0 0 32px', maxWidth: 480 }}>
+                Built for tutors who teach privately — across subjects, classes, and students — without institutional infrastructure.
               </p>
+
+              {/* Stat chips */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                {[
+                  { val: '12', label: 'Platform Modules' },
+                  { val: '5', label: 'Setup Steps' },
+                  { val: '30-day', label: 'Free Trial' },
+                  { val: '0', label: 'Student Cost' },
+                ].map((s, i) => (
+                  <div key={i} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '12px 18px', boxShadow: '0 2px 8px rgba(15,23,42,0.05)' }}>
+                    <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 22, fontWeight: 800, color: '#1E1B4B', letterSpacing: -0.5 }}>{s.val}</div>
+                    <div style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 11.5, color: '#64748b', fontWeight: 600, marginTop: 2 }}>{s.label}</div>
+                  </div>
+                ))}
+              </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%,200px), 1fr))', gap: 20 }}>
-              {STEPS.map((step, i) => (
-                <div key={i} style={{ background: i % 2 === 0 ? hexToRgba(primaryColor, 0.08) : '#ffffff', border: `1px solid ${hexToRgba(primaryColor, 0.2)}`, borderRadius: 16, padding: '24px 20px', position: 'relative', overflow: 'hidden' }}>
-                  <div style={{ fontSize: 48, fontWeight: 900, color: hexToRgba(primaryColor, 0.18), lineHeight: 1, marginBottom: 10, fontFamily: 'monospace' }}>
-                    0{i + 1}
+            {/* Right: 2 highlight cards */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {[
+                { icon: <BookOpen size={22} />, title: 'Multi-Subject Class Management', desc: 'Create classes (e.g. Class 7), add subjects inside them, and manage each subject as its own classroom — all linked under one class.' },
+                { icon: <Users size={22} />, title: 'Auto-Generated Student Credentials', desc: 'Enrol students in one click. The system auto-generates a username and password. Share the login slip via WhatsApp or PDF — no manual setup needed.' },
+              ].map((card, i) => (
+                <div key={i} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 20, padding: '24px 24px', boxShadow: '0 4px 16px rgba(15,23,42,0.06)', display: 'flex', gap: 16, alignItems: 'flex-start', transition: 'box-shadow 0.2s' }}
+                  onMouseEnter={e => { (e.currentTarget as HTMLElement).style.boxShadow = '0 8px 32px rgba(15,23,42,0.1)'; }}
+                  onMouseLeave={e => { (e.currentTarget as HTMLElement).style.boxShadow = '0 4px 16px rgba(15,23,42,0.06)'; }}
+                >
+                  <div style={{ width: 48, height: 48, background: hexToRgba(primaryColor, 0.14), borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', color: secondaryColor, flexShrink: 0 }}>
+                    {card.icon}
                   </div>
-                  <h3 style={{ margin: '0 0 8px', fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{step.title}</h3>
-                  <p style={{ margin: 0, fontSize: 13, color: '#64748b', lineHeight: 1.6 }}>{step.desc}</p>
+                  <div>
+                    <h3 style={{ fontFamily: "'Outfit', sans-serif", margin: '0 0 6px', fontSize: 15.5, fontWeight: 700, color: '#1E1B4B' }}>{card.title}</h3>
+                    <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", margin: 0, fontSize: 13.5, color: '#64748b', lineHeight: 1.6 }}>{card.desc}</p>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
-        </section>
+        </div>
 
-        {/* ── PORTAL SHOWCASE ─────────────────────────────────────────── */}
-        <section id="portals" style={{ padding: '5rem 2rem', background: '#f8fafc', width: '100%' }}>
-          <div style={{ maxWidth: 1100, margin: '0 auto' }}>
-            <div style={{ textAlign: 'center', marginBottom: '2.5rem' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: hexToRgba(primaryColor, 0.14), border: `1px solid ${hexToRgba(primaryColor, 0.3)}`, borderRadius: 999, padding: '5px 14px', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 14, color: '#0f172a' }}>
-                Role-Based Portals
-              </div>
-              <h2 style={{ fontSize: 'clamp(1.8rem, 3.5vw, 2.6rem)', fontWeight: 800, margin: 0, letterSpacing: '-0.5px', color: '#0f172a' }}>
-                Two Portals. One Ecosystem.
+        {/* 2b: Dark gradient module section */}
+        <div style={{ background: 'linear-gradient(180deg, #000000 0%, #1e1244 100%)', padding: 'clamp(3rem, 5vw, 5rem) clamp(1.5rem, 4vw, 4rem)', margin: '0 16px 32px', borderRadius: 24, boxShadow: '0 25px 50px -12px rgba(30,18,68,0.4)' }}>
+          <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+            {/* Header */}
+            <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
+              <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 'clamp(1.8rem, 3.5vw, 2.6rem)', fontWeight: 700, color: '#fff', letterSpacing: -1, margin: '0 0 12px' }}>
+                12 Modules. One Platform.
               </h2>
-              <p style={{ color: '#64748b', fontSize: '1rem', maxWidth: 500, margin: '12px auto 0' }}>
-                You manage everything from the Teacher Studio. Your students get their own private learning portal.
+              <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 15, color: 'rgba(255,255,255,0.55)', maxWidth: 520, margin: '0 auto', lineHeight: 1.6 }}>
+                Every tool a private teacher needs — from class setup to parent communication to performance analytics.
               </p>
             </div>
 
-            {/* Tab selector */}
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginBottom: 28, flexWrap: 'wrap' }}>
-              {PORTAL_TABS.map((tab, i) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActivePortalTab(i)}
-                  style={{ background: activePortalTab === i ? primaryColor : '#ffffff', color: activePortalTab === i ? '#0f172a' : '#64748b', border: `1.5px solid ${activePortalTab === i ? primaryColor : '#e2e8f0'}`, borderRadius: 999, padding: '10px 24px', fontSize: 14, fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', boxShadow: activePortalTab === i ? `0 4px 14px ${hexToRgba(primaryColor, 0.3)}` : 'none' }}
-                >
+            {/* Tab filter */}
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 36 }}>
+              {MODULE_TABS.map(tab => (
+                <button key={tab.id} onClick={() => setModuleTab(tab.id)}
+                  style={{
+                    background: moduleTab === tab.id ? primaryColor : 'rgba(255,255,255,0.08)',
+                    color: moduleTab === tab.id ? '#0f172a' : 'rgba(255,255,255,0.65)',
+                    border: `1px solid ${moduleTab === tab.id ? primaryColor : 'rgba(255,255,255,0.12)'}`,
+                    borderRadius: 999, padding: '8px 20px', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                    transition: 'all 0.2s', fontFamily: "'Plus Jakarta Sans', sans-serif",
+                  }}>
                   {tab.label}
                 </button>
               ))}
             </div>
 
-            {/* Tab content */}
-            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 20, padding: '32px', boxShadow: '0 4px 20px rgba(15,23,42,0.06)' }}>
-              <div style={{ marginBottom: 24 }}>
-                <span style={{ background: hexToRgba(primaryColor, 0.14), border: `1px solid ${hexToRgba(primaryColor, 0.3)}`, borderRadius: 999, padding: '4px 12px', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#0f172a' }}>
-                  {currentTab.badge}
-                </span>
-                <h3 style={{ margin: '12px 0 6px', fontSize: 22, fontWeight: 800, color: '#0f172a' }}>{currentTab.label} Capabilities</h3>
-                <p style={{ margin: 0, color: '#64748b', fontSize: 14, lineHeight: 1.6, maxWidth: 700 }}>{currentTab.summary}</p>
-              </div>
+            {/* Module chips grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+              {filteredModules.map((mod, i) => (
+                <div key={i} className="it-module-chip" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 16, padding: '18px 20px', display: 'flex', gap: 14, alignItems: 'flex-start' }}
+                  onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = hexToRgba(primaryColor, 0.5); (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.08)'; }}
+                  onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = 'rgba(255,255,255,0.1)'; (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.05)'; }}
+                >
+                  <div style={{ width: 36, height: 36, background: hexToRgba(primaryColor, 0.18), borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: primaryColor, flexShrink: 0 }}>
+                    {mod.icon}
+                  </div>
+                  <div>
+                    <h4 style={{ fontFamily: "'Outfit', sans-serif", margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: '#fff' }}>{mod.title}</h4>
+                    <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", margin: 0, fontSize: 12.5, color: 'rgba(255,255,255,0.5)', lineHeight: 1.5 }}>{mod.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%,280px),1fr))', gap: 18 }}>
-                {currentTab.functions.map((fn, i) => (
-                  <div key={i} style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: '14px 0', borderBottom: i < currentTab.functions.length - 2 ? '1px solid #f1f5f9' : 'none' }}>
-                    <div style={{ width: 36, height: 36, borderRadius: 10, background: hexToRgba(primaryColor, 0.14), color: secondaryColor, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-                      <CheckCircle2 size={18} />
+      {/* ══════════════════════════════════════════════════════════════
+          3. HOW IT WORKS — 5-step stepper with auto-play
+      ══════════════════════════════════════════════════════════════ */}
+      <section id="how" style={{ padding: 'clamp(4rem, 6vw, 7rem) clamp(1.5rem, 4vw, 4rem)', background: '#fff' }}>
+        <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+          {/* Header */}
+          <div style={{ textAlign: 'center', marginBottom: '3.5rem' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: hexToRgba(primaryColor, 0.14), border: `1px solid ${hexToRgba(primaryColor, 0.3)}`, borderRadius: 999, padding: '5px 14px', marginBottom: 14 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#1E1B4B', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>How It Works</span>
+            </div>
+            <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 'clamp(1.8rem, 3.5vw, 2.8rem)', fontWeight: 800, color: '#1E1B4B', letterSpacing: -1, margin: '0 0 12px' }}>
+              Set Up in Under 5 Minutes
+            </h2>
+            <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 15.5, color: '#475569', maxWidth: 480, margin: '0 auto', lineHeight: 1.6 }}>
+              No IT setup. No institutional approval. Start teaching and tracking immediately.
+            </p>
+          </div>
+
+          {/* Two-col: step list + preview */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%,420px),1fr))', gap: '3rem', alignItems: 'start' }}>
+            {/* Step list */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {HOW_STEPS.map((step, i) => {
+                const isActive = howStep === i;
+                return (
+                  <button key={i} onClick={() => setHowStepManual(i)}
+                    style={{
+                      background: isActive ? hexToRgba(primaryColor, 0.1) : 'transparent',
+                      border: `1.5px solid ${isActive ? hexToRgba(primaryColor, 0.4) : '#f1f5f9'}`,
+                      borderRadius: 16, padding: '18px 20px', textAlign: 'left', cursor: 'pointer',
+                      display: 'flex', gap: 16, alignItems: 'flex-start',
+                      transition: 'all 0.3s ease',
+                    }}
+                    onMouseEnter={e => { if (!isActive) { (e.currentTarget as HTMLElement).style.borderColor = hexToRgba(primaryColor, 0.25); (e.currentTarget as HTMLElement).style.background = hexToRgba(primaryColor, 0.04); } }}
+                    onMouseLeave={e => { if (!isActive) { (e.currentTarget as HTMLElement).style.borderColor = '#f1f5f9'; (e.currentTarget as HTMLElement).style.background = 'transparent'; } }}
+                  >
+                    <div style={{
+                      width: 42, height: 42, borderRadius: 12, flexShrink: 0,
+                      background: isActive ? primaryColor : '#f8fafc',
+                      border: `1.5px solid ${isActive ? primaryColor : '#e2e8f0'}`,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontFamily: "'Outfit', sans-serif", fontSize: 14, fontWeight: 800,
+                      color: isActive ? '#0f172a' : '#94a3b8',
+                      transition: 'all 0.3s',
+                    }}>
+                      {step.num}
                     </div>
                     <div>
-                      <h4 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 800, color: '#0f172a' }}>{fn.title}</h4>
-                      <p style={{ margin: 0, fontSize: 13, color: '#64748b', lineHeight: 1.55 }}>{fn.desc}</p>
+                      <h3 style={{ fontFamily: "'Outfit', sans-serif", margin: '0 0 4px', fontSize: 15, fontWeight: 700, color: isActive ? '#1E1B4B' : '#64748b', transition: 'color 0.3s' }}>
+                        {step.title}
+                      </h3>
+                      <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", margin: 0, fontSize: 13.5, color: '#94a3b8', lineHeight: 1.6, opacity: isActive ? 1 : 0.7 }}>
+                        {step.desc}
+                      </p>
                     </div>
-                  </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Preview panel */}
+            <div className="it-how-preview" style={{ background: '#F8FAFC', border: '1px solid #e2e8f0', borderRadius: 24, padding: '2.5rem', minHeight: 300, display: 'flex', flexDirection: 'column', justifyContent: 'center', boxShadow: '0 8px 32px rgba(15,23,42,0.06)' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 56, height: 56, background: primaryColor, borderRadius: 16, marginBottom: 20, boxShadow: `0 8px 24px -4px ${hexToRgba(primaryColor, 0.4)}` }}>
+                <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 20, fontWeight: 900, color: '#0f172a' }}>{HOW_STEPS[howStep].num}</span>
+              </div>
+              <h3 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 'clamp(1.4rem, 2.5vw, 1.9rem)', fontWeight: 800, color: '#1E1B4B', margin: '0 0 12px', letterSpacing: -0.5 }}>
+                {HOW_STEPS[howStep].title}
+              </h3>
+              <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 15.5, color: '#475569', lineHeight: 1.65, margin: '0 0 28px' }}>
+                {HOW_STEPS[howStep].desc}
+              </p>
+              {/* Progress dots */}
+              <div style={{ display: 'flex', gap: 8 }}>
+                {HOW_STEPS.map((_, i) => (
+                  <button key={i} className="it-plan-dot" onClick={() => setHowStepManual(i)}
+                    style={{ width: i === howStep ? 28 : 8, height: 8, borderRadius: 999, background: i === howStep ? primaryColor : '#e2e8f0', border: 'none', padding: 0, transition: 'all 0.3s ease' }} />
                 ))}
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* ── PRICING ─────────────────────────────────────────────────── */}
-        <section id="pricing" className="pricing-section">
-          <div className="pricing-container">
-            <div className="pricing-calc-header">
-              <h2>Simple, Student-Based Pricing</h2>
-              <p style={{ color: '#6b7280', fontSize: '1.05rem', margin: 0 }}>
-                Pay only for the students you teach. 30-day complimentary trial included on both plans.
-              </p>
+      {/* ══════════════════════════════════════════════════════════════
+          4. PORTALS SHOWCASE — Tab switcher Teacher Studio / Student Portal
+      ══════════════════════════════════════════════════════════════ */}
+      <section id="portals" style={{ padding: 'clamp(4rem, 6vw, 7rem) clamp(1.5rem, 4vw, 4rem)', background: '#F8FAFC' }}>
+        <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+          <div style={{ textAlign: 'center', marginBottom: '2.5rem' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: hexToRgba(primaryColor, 0.14), border: `1px solid ${hexToRgba(primaryColor, 0.3)}`, borderRadius: 999, padding: '5px 14px', marginBottom: 14 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#1E1B4B', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Role-Based Portals</span>
+            </div>
+            <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 'clamp(1.8rem, 3.5vw, 2.8rem)', fontWeight: 800, color: '#1E1B4B', letterSpacing: -1, margin: '0 0 12px' }}>
+              Two Portals. One Ecosystem.
+            </h2>
+            <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 15.5, color: '#475569', maxWidth: 480, margin: '0 auto', lineHeight: 1.6 }}>
+              You manage everything from the Teacher Studio. Your students get their own private learning portal.
+            </p>
+          </div>
 
-              {/* Currency toggle */}
-              <div className="currency-toggle-wrapper" style={{ marginTop: '1.5rem', justifyContent: 'center' }}>
-                <span className={`toggle-label ${currency === 'USD' ? 'active' : ''}`} onClick={() => setCurrency('USD')}>USD ($)</span>
-                <button
-                  type="button"
-                  className={`ios-toggle ${currency === 'PKR' ? 'is-pkr' : ''}`}
-                  onClick={() => setCurrency(currency === 'USD' ? 'PKR' : 'USD')}
-                  aria-label="Toggle currency"
+          {/* Tab switcher */}
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginBottom: 28, flexWrap: 'wrap' }}>
+            {PORTAL_TABS.map((tab, i) => (
+              <button key={tab.id} className="it-portal-btn" onClick={() => setPortalTab(i)}
+                style={{
+                  background: portalTab === i ? '#1E1B4B' : '#fff',
+                  color: portalTab === i ? '#fff' : '#475569',
+                  border: `1.5px solid ${portalTab === i ? '#1E1B4B' : '#e2e8f0'}`,
+                  borderRadius: 999, padding: '10px 28px', fontSize: 14, fontWeight: 700, cursor: 'pointer',
+                  boxShadow: portalTab === i ? '0 4px 20px rgba(30,27,75,0.25)' : 'none',
+                  fontFamily: "'Plus Jakarta Sans', sans-serif",
+                }}>
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Tab content card */}
+          <div style={{ background: '#fff', borderRadius: 24, padding: 'clamp(1.5rem, 3vw, 2.5rem)', boxShadow: '0 8px 32px rgba(15,23,42,0.08)', border: '1px solid #e2e8f0' }}>
+            {/* Header */}
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, marginBottom: 24, flexWrap: 'wrap' }}>
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', background: hexToRgba(currentPortal.color, 0.1), color: currentPortal.color, border: `1px solid ${hexToRgba(currentPortal.color, 0.25)}`, borderRadius: 999, padding: '4px 12px', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                  {currentPortal.badge}
+                </span>
+                <h3 style={{ fontFamily: "'Outfit', sans-serif", margin: '0 0 6px', fontSize: 'clamp(1.2rem, 2.5vw, 1.6rem)', fontWeight: 800, color: '#1E1B4B' }}>
+                  {currentPortal.label} Capabilities
+                </h3>
+                <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", margin: 0, fontSize: 14, color: '#64748b', lineHeight: 1.6, maxWidth: 580 }}>
+                  {currentPortal.summary}
+                </p>
+              </div>
+            </div>
+
+            {/* Functions grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%,260px),1fr))', gap: '1px', background: '#f1f5f9', borderRadius: 16, overflow: 'hidden' }}>
+              {currentPortal.functions.map((fn, i) => (
+                <div key={i} style={{ background: '#fff', padding: '20px 22px', display: 'flex', gap: 14, alignItems: 'flex-start', transition: 'background 0.2s' }}
+                  onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = '#fafbff'; }}
+                  onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = '#fff'; }}
                 >
-                  <span className="ios-toggle-thumb" />
-                </button>
-                <span className={`toggle-label ${currency === 'PKR' ? 'active' : ''}`} onClick={() => setCurrency('PKR')}>PKR (Rs)</span>
-              </div>
-            </div>
-
-            <div className="pricing-grid">
-              {/* Standard */}
-              <div className="pricing-card">
-                <span className="plan-label">Standard Tier</span>
-                <div className="currency-toggle-wrapper" style={{ margin: '0.75rem 0' }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: '#64748b' }}>Up to 50 students</span>
-                </div>
-                <div className="price-display">
-                  <span className="price-amount">
-                    {currency === 'USD' ? `$${stdUsdRate.toFixed(2)}` : `${stdPkrRate} PKR`}
-                  </span>
-                  <span className="price-period">/ student / month</span>
-                </div>
-                <p style={{ fontSize: '0.95rem', color: '#52525b', lineHeight: 1.6, marginBottom: '1.5rem' }}>
-                  Full access for a single teacher. Manage up to 50 students across unlimited classes and subjects.
-                </p>
-
-                <div className="calculator-box">
-                  <div className="calc-header">
-                    <span style={{ fontWeight: 600 }}>Your students:</span>
-                    <span style={{ fontWeight: 700 }}>{studentCount} students</span>
+                  <div style={{ width: 36, height: 36, borderRadius: 10, background: hexToRgba(currentPortal.color, 0.1), color: currentPortal.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {fn.icon}
                   </div>
-                  <input type="range" min="5" max="50" step="5" value={Math.min(studentCount, 50)} onChange={e => setStudentCount(Number(e.target.value))} className="range-slider" />
-                  <div className="calc-footer">
-                    <span style={{ color: '#71717a' }}>Monthly investment:</span>
-                    <span className="calc-total">{stdMonthly}</span>
+                  <div>
+                    <h4 style={{ fontFamily: "'Outfit', sans-serif", margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: '#1E1B4B' }}>{fn.title}</h4>
+                    <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", margin: 0, fontSize: 13, color: '#64748b', lineHeight: 1.5 }}>{fn.desc}</p>
                   </div>
                 </div>
-
-                <div style={{ margin: '1.25rem 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {['Unlimited classes & subjects', 'Auto-generated student logins', 'WhatsApp credential sharing', 'Attendance register (offline)', 'Homework & submissions', 'Marks & assessments', 'Class analytics dashboard', 'Student portal access', '30-day free trial'].map((f, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, color: '#334155' }}>
-                      <CheckCircle2 size={15} color={secondaryColor} strokeWidth={2.5} />
-                      {f}
-                    </div>
-                  ))}
-                </div>
-
-                <button onClick={() => handleSelectPlan('standard')} className="btn-select-plan">
-                  Start Standard Trial <ArrowRight size={15} />
-                </button>
-              </div>
-
-              {/* Premium */}
-              <div className="pricing-card" style={{ borderColor: `var(--brand-purple-dark, ${secondaryColor})` }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className="plan-label">Premium Tier</span>
-                  <span style={{ background: hexToRgba(primaryColor, 0.14), color: secondaryColor, fontSize: '0.75rem', fontWeight: 700, padding: '0.2rem 0.6rem', borderRadius: '100px', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                    <Sparkles size={12} /> Most Popular
-                  </span>
-                </div>
-                <div className="currency-toggle-wrapper" style={{ margin: '0.75rem 0' }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: '#64748b' }}>Up to 200 students</span>
-                </div>
-                <div className="price-display">
-                  <span className="price-amount" style={{ color: `var(--brand-purple-dark, ${secondaryColor})` }}>
-                    {currency === 'USD' ? `$${premUsdRate.toFixed(2)}` : `${premPkrRate} PKR`}
-                  </span>
-                  <span className="price-period">/ student / month</span>
-                </div>
-                <p style={{ fontSize: '0.95rem', color: '#52525b', lineHeight: 1.6, marginBottom: '1.5rem' }}>
-                  Everything in Standard, plus advanced analytics, parent meeting manager, resource library, and test scheduler.
-                </p>
-
-                <div className="calculator-box">
-                  <div className="calc-header">
-                    <span style={{ fontWeight: 600 }}>Your students:</span>
-                    <span style={{ fontWeight: 700 }}>{studentCount} students</span>
-                  </div>
-                  <input type="range" min="5" max="200" step="5" value={studentCount} onChange={e => setStudentCount(Number(e.target.value))} className="range-slider" />
-                  <div className="calc-footer">
-                    <span style={{ color: '#71717a' }}>Monthly investment:</span>
-                    <span className="calc-total">{premMonthly}</span>
-                  </div>
-                </div>
-
-                <div style={{ margin: '1.25rem 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {['Everything in Standard', 'Up to 200 students', 'Advanced class analytics', 'Test & exam scheduler', 'Parent meeting manager', 'Resource library & folders', 'Behaviour notes & stickers', 'Doubt board Q&A', 'Remedial worksheet generator', '30-day free trial'].map((f, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, color: '#334155' }}>
-                      <CheckCircle2 size={15} color={secondaryColor} strokeWidth={2.5} />
-                      {f}
-                    </div>
-                  ))}
-                </div>
-
-                <button onClick={() => handleSelectPlan('premium')} className="btn-select-plan btn-plan-premium">
-                  Start Premium Trial <ArrowRight size={15} />
-                </button>
-              </div>
+              ))}
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* ── PRICING VORTEX HEADER (decorative, same as main landing) ── */}
-        <section className="stories-section" style={{ paddingTop: '3rem', paddingBottom: '1rem' }}>
-          <div className="pricing-title-block">
-            <SingleVortexAnimation color={primaryColor} scale={0.9} />
-            <div style={{ position: 'relative', zIndex: 1, textAlign: 'center' }}>
-              <h2 className="pricing-headline">Independent. Powerful. Affordable.</h2>
-              <p className="pricing-subhead">
-                No school required. No institutional gatekeeping. Just you, your students, and your teaching.
+      {/* ══════════════════════════════════════════════════════════════
+          5. PRICING — Left text panel + Right 3D card carousel
+      ══════════════════════════════════════════════════════════════ */}
+      <section id="pricing" style={{ padding: 'clamp(4rem, 6vw, 7rem) clamp(1.5rem, 4vw, 4rem)', background: '#fff', overflow: 'hidden' }}>
+        <div style={{ maxWidth: 1200, margin: '0 auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%,420px),1fr))', gap: '4rem', alignItems: 'center' }}>
+          {/* Left: text panel */}
+          <div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: hexToRgba(primaryColor, 0.14), border: `1px solid ${hexToRgba(primaryColor, 0.3)}`, borderRadius: 999, padding: '5px 14px', marginBottom: 18 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: 1, textTransform: 'uppercase', color: '#1E1B4B', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Pricing</span>
+            </div>
+            <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 'clamp(2rem, 4vw, 3rem)', fontWeight: 800, color: '#1E1B4B', letterSpacing: -1.5, lineHeight: 1.1, margin: '0 0 16px' }}>
+              Independent.<br />Powerful.<br />Affordable.
+            </h2>
+            <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 16, color: '#475569', lineHeight: 1.65, margin: '0 0 28px', maxWidth: 400 }}>
+              No school required. No institutional gatekeeping. Just you, your students, and your teaching.
+            </p>
+
+            {/* Currency toggle */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 32 }}>
+              <span onClick={() => setCurrency('PKR')} style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 14, fontWeight: 700, color: currency === 'PKR' ? '#1E1B4B' : '#94a3b8', cursor: 'pointer', transition: 'color 0.2s' }}>PKR (Rs)</span>
+              <button onClick={() => setCurrency(c => c === 'PKR' ? 'USD' : 'PKR')}
+                style={{ position: 'relative', width: 48, height: 26, borderRadius: 999, background: currency === 'USD' ? primaryColor : '#1E1B4B', border: 'none', cursor: 'pointer', transition: 'background 0.3s', padding: 0, flexShrink: 0 }}>
+                <span style={{ position: 'absolute', top: 3, left: currency === 'USD' ? 25 : 3, width: 20, height: 20, background: '#fff', borderRadius: '50%', boxShadow: '0 2px 4px rgba(0,0,0,0.25)', transition: 'left 0.3s cubic-bezier(0.34,1.56,0.64,1)', display: 'block' }} />
+              </button>
+              <span onClick={() => setCurrency('USD')} style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 14, fontWeight: 700, color: currency === 'USD' ? '#1E1B4B' : '#94a3b8', cursor: 'pointer', transition: 'color 0.2s' }}>USD ($)</span>
+            </div>
+
+            {/* Plan dots */}
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              {PRICING_PLANS.map((_, i) => (
+                <button key={i} className="it-plan-dot" onClick={() => setPricingActive(i)}
+                  style={{ width: pricingActive === i ? 32 : 10, height: 10, borderRadius: 999, background: pricingActive === i ? primaryColor : '#e2e8f0', border: 'none', padding: 0, transition: 'all 0.3s ease' }} />
+              ))}
+              <span style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 13, color: '#94a3b8', marginLeft: 4 }}>
+                {pricingActive + 1} / {PRICING_PLANS.length}
+              </span>
+            </div>
+          </div>
+
+          {/* Right: 3D carousel */}
+          <div style={{ position: 'relative', height: 560, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {PRICING_PLANS.map((plan, i) => {
+              const offset = i - pricingActive;
+              return (
+                <PricingCard
+                  key={plan.id}
+                  plan={plan}
+                  currency={currency}
+                  isActive={i === pricingActive}
+                  offset={offset}
+                  onClick={() => i !== pricingActive && setPricingActive(i)}
+                  primaryColor={primaryColor}
+                />
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════════════════════════
+          6. CLOSER & FAQ — CTA banner + dark FAQ accordion + wordmark
+      ══════════════════════════════════════════════════════════════ */}
+      <section id="faq" style={{ background: '#0f0d1e', padding: 'clamp(4rem, 6vw, 7rem) clamp(1.5rem, 4vw, 4rem)' }}>
+        <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+          {/* CTA banner */}
+          <div style={{ background: `linear-gradient(135deg, ${hexToRgba(primaryColor, 0.18)} 0%, rgba(124,58,237,0.18) 100%)`, border: `1px solid ${hexToRgba(primaryColor, 0.25)}`, borderRadius: 24, padding: 'clamp(2rem, 4vw, 3rem)', textAlign: 'center', marginBottom: '4rem' }}>
+            <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 'clamp(1.8rem, 3.5vw, 2.5rem)', fontWeight: 800, color: '#fff', margin: '0 0 12px', letterSpacing: -1 }}>
+              Ready to take control of your teaching?
+            </h2>
+            <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 16, color: 'rgba(255,255,255,0.65)', margin: '0 0 24px', lineHeight: 1.6 }}>
+              30-day free trial. No credit card required. Cancel anytime.
+            </p>
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button onClick={() => handleSelectPlan('basic')}
+                style={{ background: primaryColor, color: '#0f172a', border: 'none', borderRadius: 14, padding: '14px 28px', fontSize: 15, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, boxShadow: `0 8px 24px -4px ${hexToRgba(primaryColor, 0.5)}`, fontFamily: "'Plus Jakarta Sans', sans-serif", transition: 'all 0.2s' }}
+                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.transform = 'translateY(-2px)'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.transform = 'translateY(0)'; }}
+              >
+                Start Free Trial <ArrowRight size={16} />
+              </button>
+              <button onClick={() => setContactModalOpen(true)}
+                style={{ background: 'rgba(255,255,255,0.1)', color: '#fff', border: '1.5px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '14px 24px', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: "'Plus Jakarta Sans', sans-serif", backdropFilter: 'blur(8px)', transition: 'all 0.2s' }}
+                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.15)'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.1)'; }}
+              >
+                Contact Us
+              </button>
+            </div>
+          </div>
+
+          {/* FAQ header */}
+          <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
+            <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 'clamp(1.8rem, 3.5vw, 2.5rem)', fontWeight: 700, color: '#fff', letterSpacing: -1, margin: 0 }}>
+              Frequently Asked Questions
+            </h2>
+          </div>
+
+          {/* FAQ accordion grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%,420px),1fr))', gap: 12 }}>
+            {FAQS.map((faq, i) => {
+              const isOpen = faqOpen === i;
+              return (
+                <div key={i} className="it-faq-item" style={{ background: 'rgba(255,255,255,0.03)', border: `1px solid ${isOpen ? hexToRgba(primaryColor, 0.4) : 'rgba(255,255,255,0.08)'}`, borderRadius: 16, overflow: 'hidden', transition: 'border-color 0.2s' }}>
+                  <button onClick={() => setFaqOpen(isOpen ? null : i)}
+                    style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '20px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, cursor: 'pointer' }}>
+                    <span style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 14.5, fontWeight: 600, color: '#fff', lineHeight: 1.4 }}>{faq.q}</span>
+                    <span style={{ color: isOpen ? primaryColor : 'rgba(255,255,255,0.4)', flexShrink: 0, marginTop: 2 }}>
+                      {isOpen ? <Minus size={17} /> : <Plus size={17} />}
+                    </span>
+                  </button>
+                  <div style={{ maxHeight: isOpen ? 500 : 0, overflow: 'hidden', transition: 'max-height 0.4s cubic-bezier(0.25,0.8,0.25,1)' }}>
+                    <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 13.5, color: 'rgba(255,255,255,0.55)', lineHeight: 1.7, padding: '0 20px 20px', margin: 0 }}>{faq.a}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════════════════════════
+          7. GIANT WORDMARK
+      ══════════════════════════════════════════════════════════════ */}
+      <div style={{ background: '#fff', padding: 'clamp(4rem, 6vw, 6rem) 0 clamp(2rem, 3vw, 3rem)', overflow: 'hidden', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+        <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 'clamp(32px, 9vw, 150px)', fontWeight: 900, letterSpacing: '-0.06em', color: '#1a1a1a', margin: 0, lineHeight: 0.85, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+          OPTIMUS ORIEN
+        </h2>
+      </div>
+
+      {/* ══════════════════════════════════════════════════════════════
+          8. FOOTER
+      ══════════════════════════════════════════════════════════════ */}
+      <footer style={{ background: '#fff', borderTop: '1px solid #eaeaea', padding: 'clamp(2.5rem, 4vw, 3.5rem) clamp(1.5rem, 4vw, 4rem) clamp(1.5rem, 3vw, 2rem)' }}>
+        <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '2.5rem', marginBottom: '2.5rem' }}>
+            {/* Brand */}
+            <div style={{ gridColumn: 'span 2' }}>
+              <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 20, fontWeight: 800, color: '#1E1B4B', marginBottom: 8 }}>
+                OPTIMUS <span style={{ color: primaryColor }}>ORIEN</span>
+              </div>
+              <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 13.5, color: '#64748b', lineHeight: 1.6, margin: '0 0 16px', maxWidth: 260 }}>
+                Independent Teacher Management Platform
               </p>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button onClick={() => navigate('/login')} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 999, padding: '7px 16px', fontSize: 13, fontWeight: 600, color: '#475569', cursor: 'pointer', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Sign in</button>
+                <button onClick={() => navigate('/login?tab=register&mode=independent')} style={{ background: primaryColor, border: 'none', borderRadius: 999, padding: '7px 16px', fontSize: 13, fontWeight: 700, color: '#0f172a', cursor: 'pointer', boxShadow: `0 4px 12px ${hexToRgba(primaryColor, 0.4)}`, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Register Free</button>
+              </div>
+            </div>
+
+            {/* Platform */}
+            <div>
+              <h3 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 12, fontWeight: 700, color: '#94a3b8', letterSpacing: 1, textTransform: 'uppercase', margin: '0 0 14px' }}>Platform</h3>
+              {['Class Management', 'Attendance', 'Marks & Grades', 'Homework', 'Analytics', 'Student Portal'].map(l => (
+                <div key={l} style={{ marginBottom: 8 }}>
+                  <a href="#platform" onClick={e => { e.preventDefault(); document.getElementById('platform')?.scrollIntoView({ behavior: 'smooth' }); }} style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 13.5, color: '#64748b', textDecoration: 'none', fontWeight: 500, transition: 'color 0.2s' }}
+                    onMouseEnter={e => { (e.target as HTMLElement).style.color = '#1E1B4B'; }}
+                    onMouseLeave={e => { (e.target as HTMLElement).style.color = '#64748b'; }}
+                  >{l}</a>
+                </div>
+              ))}
+            </div>
+
+            {/* Company */}
+            <div>
+              <h3 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 12, fontWeight: 700, color: '#94a3b8', letterSpacing: 1, textTransform: 'uppercase', margin: '0 0 14px' }}>Company</h3>
+              {[['/', 'For Schools'], ['/about', 'About'], ['/contact', 'Contact'], ['/privacy', 'Privacy'], ['/terms', 'Terms']].map(([href, l]) => (
+                <div key={l} style={{ marginBottom: 8 }}>
+                  <a href={href} onClick={e => { e.preventDefault(); navigate(href); }} style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 13.5, color: '#64748b', textDecoration: 'none', fontWeight: 500, transition: 'color 0.2s' }}
+                    onMouseEnter={e => { (e.target as HTMLElement).style.color = '#1E1B4B'; }}
+                    onMouseLeave={e => { (e.target as HTMLElement).style.color = '#64748b'; }}
+                  >{l}</a>
+                </div>
+              ))}
+            </div>
+
+            {/* Contact */}
+            <div>
+              <h3 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 12, fontWeight: 700, color: '#94a3b8', letterSpacing: 1, textTransform: 'uppercase', margin: '0 0 14px' }}>Contact</h3>
+              <div style={{ marginBottom: 8 }}>
+                <button onClick={() => setContactModalOpen(true)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 13.5, color: '#64748b', padding: 0, fontWeight: 500 }}>Get in Touch</button>
+              </div>
+              <div>
+                <a href="mailto:optimusorien@gmail.com" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 13.5, color: '#64748b', textDecoration: 'none', fontWeight: 500 }}>optimusorien@gmail.com</a>
+              </div>
             </div>
           </div>
-        </section>
 
-        {/* ── FAQ ─────────────────────────────────────────────────────── */}
-        <FaqSection faqs={FAQS} locale="en" />
-
-        {/* ── WORDMARK ────────────────────────────────────────────────── */}
-        <WordmarkSection />
-      </main>
-
-      <FooterSection
-        authenticated={authenticated}
-        locale="en"
-        onOpenContact={() => setContactModalOpen(true)}
-      />
+          <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <span style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 13, color: '#94a3b8' }}>© 2026 Optimus Orien. All rights reserved.</span>
+            <span style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 13, color: '#94a3b8' }}>Built around care, not labels.</span>
+          </div>
+        </div>
+      </footer>
 
       <ContactModal
         isOpen={contactModalOpen}
