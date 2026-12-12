@@ -173,7 +173,9 @@ function ParticleField() {
 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const palette = [PRIMARY, SECONDARY, hexToRgba(PRIMARY, 0.78), hexToRgba(SECONDARY, 0.82)];
-    const pointer = { x: -9999, y: -9999, on: false };
+    const pointer = { x: -9999, y: -9999, on: false, down: false, vx: 0, vy: 0, held: 0 };
+    const trail: { x: number; y: number; life: number }[] = [];
+    const rings: { x: number; y: number; age: number }[] = [];
     let w = 0, h = 0, cx = 0, cy = 0, raf = 0, visible = true;
 
     interface P { a: number; r: number; s: number; sp: number; c: string; al: number; x: number; y: number; vx: number; vy: number }
@@ -218,27 +220,138 @@ function ParticleField() {
         const ty = cy + Math.sin(p.a) * p.r;
         let fx = (tx - p.x) * 0.04;
         let fy = (ty - p.y) * 0.04;
+        let near = 0;
         if (pointer.on) {
           const dx = p.x - pointer.x, dy = p.y - pointer.y;
           const d2 = dx * dx + dy * dy;
-          if (d2 < 19600) {
+          if (pointer.down) {
+            // Press & hold: dots are drawn into a swirling vortex that follows the drag
+            if (d2 < 52900) {
+              const d = Math.sqrt(d2) || 1;
+              const k = 1 - d / 230;
+              near = k;
+              const ramp = Math.min(1, pointer.held / 14);
+              fx += (-dx / d) * k * 1.5 * ramp + (-dy / d) * k * 1.9 * ramp;
+              fy += (-dy / d) * k * 1.5 * ramp + (dx / d) * k * 1.9 * ramp;
+              // carry dots along with the drag direction
+              fx += pointer.vx * k * 0.22;
+              fy += pointer.vy * k * 0.22;
+            }
+          } else if (d2 < 19600) {
+            // Hover: dots gently move away
             const d = Math.sqrt(d2) || 1;
             const f = (1 - d / 140) * 2.2;
+            near = (1 - d / 140) * 0.5;
             fx += (dx / d) * f;
             fy += (dy / d) * f;
+          }
+        }
+        // Trail wake: dots near where you dragged get nudged and lit up
+        for (let i = 0; i < trail.length; i += 2) {
+          const t = trail[i];
+          const dx = p.x - t.x, dy = p.y - t.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 4900) {
+            const d = Math.sqrt(d2) || 1;
+            const k = (1 - d / 70) * t.life;
+            fx += (dx / d) * k * 0.55;
+            fy += (dy / d) * k * 0.55;
+            if (k > near) near = k;
+          }
+        }
+        // Expanding shockwave rings from clicks
+        for (const r of rings) {
+          const dx = p.x - r.x, dy = p.y - r.y;
+          const d = Math.sqrt(dx * dx + dy * dy) || 1;
+          const rad = r.age * 9;
+          const gap = Math.abs(d - rad);
+          if (gap < 40) {
+            const k = (1 - gap / 40) * Math.max(0, 1 - r.age / 46) * 3.2;
+            fx += (dx / d) * k;
+            fy += (dy / d) * k;
+            if (k > near * 3) near = Math.min(1, k / 3);
           }
         }
         p.vx = (p.vx + fx) * 0.86;
         p.vy = (p.vy + fy) * 0.86;
         p.x += p.vx;
         p.y += p.vy;
-        ctx.globalAlpha = p.al;
+        ctx.globalAlpha = Math.min(1, p.al + near * 0.5);
         ctx.fillStyle = p.c;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.s * (1 + near * 0.9), 0, Math.PI * 2);
         ctx.fill();
       }
+      drawEffects();
       ctx.globalAlpha = 1;
+    };
+
+    // Glowing wake line, press ripple and cursor halo
+    const drawEffects = () => {
+      pointer.vx *= 0.88;
+      pointer.vy *= 0.88;
+      if (pointer.down) pointer.held += 1;
+
+      for (let i = trail.length - 1; i >= 0; i--) {
+        trail[i].life -= 0.022;
+        if (trail[i].life <= 0) trail.splice(i, 1);
+      }
+      for (let i = rings.length - 1; i >= 0; i--) {
+        rings[i].age += 1;
+        if (rings[i].age > 46) rings.splice(i, 1);
+      }
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (trail.length > 1) {
+        for (let i = 1; i < trail.length; i++) {
+          const a = trail[i - 1], b = trail[i];
+          const k = Math.min(a.life, b.life);
+          ctx.globalAlpha = k * 0.35;
+          ctx.strokeStyle = SECONDARY;
+          ctx.lineWidth = 24 * k;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          ctx.globalAlpha = k * 0.85;
+          ctx.strokeStyle = PRIMARY;
+          ctx.lineWidth = 6 * k;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        }
+      }
+      for (const r of rings) {
+        const k = 1 - r.age / 46;
+        ctx.globalAlpha = k * 0.7;
+        ctx.strokeStyle = PRIMARY;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(r.x, r.y, r.age * 9, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = k * 0.35;
+        ctx.strokeStyle = SECONDARY;
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(r.x, r.y, r.age * 9 * 0.82, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (pointer.on && pointer.down) {
+        const pulse = 1 + Math.sin(pointer.held * 0.25) * 0.12;
+        const g = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 70 * pulse);
+        g.addColorStop(0, hexToRgba(PRIMARY, 0.38));
+        g.addColorStop(1, hexToRgba(SECONDARY, 0));
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 70 * pulse, 0, Math.PI * 2); ctx.fill();
+      }
+    };
+
+    // One-off shockwave: blast nearby dots outward and start a ripple
+    const burst = (x: number, y: number) => {
+      rings.push({ x, y, age: 0 });
+      for (const p of ps) {
+        const dx = p.x - x, dy = p.y - y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 62500) {
+          const d = Math.sqrt(d2) || 1;
+          const f = (1 - d / 250) * 16;
+          p.vx += (dx / d) * f;
+          p.vy += (dy / d) * f;
+        }
+      }
     };
 
     const loop = () => {
@@ -249,19 +362,56 @@ function ParticleField() {
     build();
     if (reduce) draw(); else raf = requestAnimationFrame(loop);
 
-    const onMove = (e: PointerEvent) => {
+    const toLocal = (e: PointerEvent) => {
       const rect = host.getBoundingClientRect();
-      pointer.x = e.clientX - rect.left;
-      pointer.y = e.clientY - rect.top;
-      pointer.on = true;
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
     };
-    const onLeave = () => { pointer.on = false; };
+    const onMove = (e: PointerEvent) => {
+      const { x, y } = toLocal(e);
+      if (pointer.on) {
+        pointer.vx = pointer.vx * 0.5 + (x - pointer.x) * 0.5;
+        pointer.vy = pointer.vy * 0.5 + (y - pointer.y) * 0.5;
+      }
+      pointer.x = x;
+      pointer.y = y;
+      pointer.on = true;
+      if (pointer.down) {
+        const last = trail[trail.length - 1];
+        if (!last || Math.hypot(x - last.x, y - last.y) > 6) trail.push({ x, y, life: 1 });
+        if (trail.length > 70) trail.shift();
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if ((e.target as HTMLElement).closest('button, a, input, textarea, select')) return;
+      const { x, y } = toLocal(e);
+      pointer.x = x; pointer.y = y; pointer.on = true;
+      pointer.down = true; pointer.held = 0; pointer.vx = 0; pointer.vy = 0;
+      trail.push({ x, y, life: 1 });
+      host.classList.add('is-down');
+      burst(x, y);
+      if (reduce) draw();
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!pointer.down) return;
+      pointer.down = false;
+      host.classList.remove('is-down');
+      const { x, y } = toLocal(e);
+      rings.push({ x, y, age: 14 });
+      if (e.pointerType !== 'mouse') pointer.on = false;
+    };
+    const onLeave = (e: PointerEvent) => { if (!pointer.down) pointer.on = false; else if (e.pointerType !== 'mouse') pointer.on = false; };
+    const onWindowMove = (e: PointerEvent) => { if (pointer.down && !host.contains(e.target as Node)) onMove(e); };
     const onResize = () => { build(); if (reduce) draw(); };
     const io = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
     io.observe(host);
 
     host.addEventListener('pointermove', onMove);
     host.addEventListener('pointerleave', onLeave);
+    host.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointermove', onWindowMove);
     window.addEventListener('resize', onResize);
     const ro = new ResizeObserver(onResize);
     const innerEl = host.querySelector('.ito-hero-inner');
@@ -272,6 +422,11 @@ function ParticleField() {
       io.disconnect();
       host.removeEventListener('pointermove', onMove);
       host.removeEventListener('pointerleave', onLeave);
+      host.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('pointermove', onWindowMove);
+      host.classList.remove('is-down');
       window.removeEventListener('resize', onResize);
     };
   }, []);
@@ -1010,6 +1165,10 @@ const ITO_CSS = `
 
 /* Hero */
 .ito .ito-hero { position:relative; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#fff; overflow:hidden; padding:84px 1rem 84px; }
+.ito .ito-hero { cursor:grab; user-select:none; -webkit-user-select:none; touch-action:pan-y; }
+.ito .ito-hero.is-down { cursor:grabbing; }
+.ito .ito-hero::after { transition:opacity .25s ease; }
+.ito .ito-hero.is-down::after { opacity:.25; }
 .ito .ito-canvas { position:absolute; inset:0; width:100%; height:100%; }
 .ito .ito-hero::after { content:''; position:absolute; inset:0; background:radial-gradient(ellipse 52% 46% at 50% 50%, rgba(255,255,255,.92) 0%, rgba(255,255,255,.6) 55%, transparent 100%); pointer-events:none; }
 .ito .ito-hero-inner { position:relative; z-index:2; text-align:center; max-width:780px; display:flex; flex-direction:column; align-items:center; gap:22px; }
