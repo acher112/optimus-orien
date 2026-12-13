@@ -41,6 +41,316 @@ interface Props {
   onNavigate?: (page: string) => void;
 }
 
+// ============================================================================
+// MY CLASSES — redesigned hero, class card and "Today's Class" card
+// ============================================================================
+
+const MC_CSS = `
+.mcx-hero { position:relative; overflow:hidden; border-radius:22px; min-height:246px; padding:28px 40px 34px; color:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:26px;
+  background:linear-gradient(100deg,#1b2a80 0%,#1f4fbf 42%,#139bd0 78%,#19b9d6 100%); box-shadow:0 14px 34px -12px rgba(27,42,128,.45); }
+.mcx-hero::before { content:''; position:absolute; right:-80px; top:-120px; width:560px; height:560px; border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.16) 0%,rgba(255,255,255,0) 66%); pointer-events:none; }
+.mcx-hero::after { content:''; position:absolute; left:-120px; bottom:-220px; width:620px; height:380px; border-radius:50%; background:radial-gradient(ellipse,rgba(120,200,255,.14) 0%,rgba(120,200,255,0) 70%); pointer-events:none; }
+.mcx-badge { position:relative; z-index:2; align-self:flex-start; display:inline-flex; align-items:center; gap:10px; padding:9px 18px; border-radius:999px; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.34); font-size:14px; font-weight:700; letter-spacing:.35px; text-transform:uppercase; backdrop-filter:blur(6px); max-width:100%; }
+.mcx-hero-text { position:relative; z-index:2; max-width:560px; }
+.mcx-hero-text h1 { margin:0; font-size:40px; line-height:1.1; font-weight:800; letter-spacing:-.4px; color:#fff; }
+.mcx-hero-text p { margin:10px 0 0; font-size:17px; line-height:1.5; color:rgba(255,255,255,.94); font-weight:500; }
+.mcx-hero-art { position:absolute; right:34px; top:10px; width:min(46%,470px); height:calc(100% - 20px); z-index:1; pointer-events:none; }
+
+.mcx-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; }
+.mcx-head h2 { margin:0; font-size:26px; font-weight:800; color:#0f172a; letter-spacing:-.3px; }
+.mcx-head .mcx-steps { margin-top:4px; font-size:14.5px; color:#475569; }
+.mcx-head-actions { display:flex; align-items:center; gap:18px; }
+.mcx-create { display:inline-flex; align-items:center; gap:9px; border:none; cursor:pointer; color:#fff; font-weight:700; font-size:16px; padding:13px 24px; border-radius:14px; background:linear-gradient(135deg,#13b8cf,#0aa0be); box-shadow:0 8px 18px -6px rgba(10,160,190,.55); }
+.mcx-refresh { display:inline-flex; align-items:center; gap:8px; background:none; border:none; cursor:pointer; color:#0e8fb0; font-weight:700; font-size:15px; }
+.mcx-sub { margin:2px 0 0; font-size:23px; font-weight:800; color:#0f172a; }
+.mcx-sub span { display:inline-block; padding-bottom:5px; border-bottom:3px solid #7c3aed; }
+
+.mcx-layout { display:grid; grid-template-columns:minmax(300px,4fr) minmax(0,6.2fr); gap:20px; align-items:start; }
+.mcx-layout.is-single { grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr)); }
+.mcx-stack { display:flex; flex-direction:column; gap:18px; min-width:0; }
+
+.mcx-card { position:relative; overflow:hidden; background:#fff; border-radius:22px; padding:26px 26px 20px; border:1px solid #eceffb; box-shadow:0 10px 30px -10px rgba(40,50,140,.18); cursor:pointer; transition:transform .18s ease, box-shadow .18s ease; display:flex; flex-direction:column; gap:18px; }
+.mcx-card:hover { transform:translateY(-2px); box-shadow:0 16px 36px -10px rgba(40,50,140,.26); }
+.mcx-card::before { content:''; position:absolute; left:0; right:0; top:0; height:6px; background:linear-gradient(90deg,#4d6af0 0%,#22c3e6 100%); }
+.mcx-card::after { content:''; position:absolute; right:-60px; top:30px; width:170px; height:170px; border-radius:50%; background:radial-gradient(circle,rgba(167,139,250,.16),rgba(167,139,250,0) 70%); pointer-events:none; }
+.mcx-card-top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; position:relative; z-index:1; }
+.mcx-code { background:#dcf6fa; color:#0b7a94; font-weight:700; font-size:15px; padding:6px 14px; border-radius:10px; letter-spacing:.3px; text-transform:uppercase; }
+.mcx-status { display:inline-flex; align-items:center; gap:9px; background:#fff; border:1px solid #e3e7f1; border-radius:999px; padding:8px 16px; font-size:14px; color:#334155; font-weight:500; box-shadow:0 2px 6px rgba(15,23,42,.04); }
+.mcx-status i { width:11px; height:11px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.18); display:block; }
+.mcx-status.is-idle i { background:#94a3b8; box-shadow:0 0 0 3px rgba(148,163,184,.2); }
+.mcx-body { display:flex; align-items:center; gap:20px; position:relative; z-index:1; min-width:0; }
+.mcx-book { flex:0 0 auto; width:98px; height:98px; }
+.mcx-info { min-width:0; }
+.mcx-info h3 { margin:0; font-size:34px; line-height:1.1; font-weight:800; color:#0f172a; letter-spacing:-.4px; overflow-wrap:anywhere; }
+.mcx-info .mcx-sj { margin-top:4px; font-size:22px; font-weight:600; color:#1e293b; overflow-wrap:anywhere; }
+.mcx-time { margin-top:8px; display:flex; align-items:flex-start; gap:8px; font-size:14.5px; color:#64748b; line-height:1.4; }
+.mcx-time svg { flex:0 0 auto; margin-top:2px; }
+.mcx-foot { position:relative; z-index:1; border-top:1px solid #edf0f7; padding-top:16px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.mcx-foot .mcx-st { display:flex; align-items:center; gap:12px; font-size:18px; font-weight:700; color:#1e293b; }
+.mcx-foot .mcx-ic { width:38px; height:38px; border-radius:50%; background:#eef2ff; color:#4f6cf0; display:grid; place-items:center; }
+.mcx-foot .mcx-open { display:inline-flex; align-items:center; gap:4px; color:#0e7fa8; font-size:18px; font-weight:700; }
+
+.mcx-today { position:relative; overflow:hidden; border-radius:24px; min-height:272px; border:2px solid transparent;
+  background:linear-gradient(135deg,#ffffff 0%,#f7f5ff 55%,#eef5ff 100%) padding-box, linear-gradient(135deg,#7c5cf6 0%,#a78bfa 30%,#38bdf8 100%) border-box;
+  box-shadow:0 14px 34px -12px rgba(88,70,200,.35); }
+.mcx-today-tab { position:absolute; left:0; top:0; z-index:3; display:inline-flex; align-items:center; gap:14px; padding:16px 44px 16px 20px; border-radius:0 0 34px 0; color:#fff; font-size:26px; font-weight:800; background:linear-gradient(100deg,#5b3df0 0%,#3f66f2 100%); }
+.mcx-today-tab .mcx-cal { width:40px; height:40px; border-radius:10px; border:2px solid rgba(255,255,255,.85); display:grid; place-items:center; }
+.mcx-today-date { position:absolute; right:26px; top:18px; z-index:3; display:inline-flex; align-items:center; gap:10px; background:#fff; border-radius:16px; padding:12px 20px; font-size:17px; font-weight:700; color:#1e293b; box-shadow:0 8px 20px -8px rgba(40,50,140,.3); border:1px solid #eef0fa; }
+.mcx-today-bg1 { position:absolute; left:-110px; bottom:-120px; width:360px; height:290px; border-radius:50%; background:linear-gradient(135deg,#fde68a 0%,#fbbf24 55%,#fb923c 100%); opacity:.92; }
+.mcx-today-bg2 { position:absolute; right:-120px; bottom:-120px; width:520px; height:240px; border-radius:50%; background:linear-gradient(120deg,#c4b5fd 0%,#93c5fd 100%); opacity:.55; }
+.mcx-today-bg3 { position:absolute; left:0; right:0; bottom:0; height:130px; background:linear-gradient(180deg,rgba(255,255,255,0),rgba(255,255,255,.55)); }
+.mcx-today-body { position:relative; z-index:2; display:flex; align-items:center; gap:30px; padding:104px 34px 30px 30px; }
+.mcx-today-art { flex:0 0 auto; width:170px; height:170px; margin-top:-26px; }
+.mcx-today-info h4 { margin:0; font-size:42px; line-height:1.1; font-weight:800; color:#0f172a; letter-spacing:-.5px; overflow-wrap:anywhere; }
+.mcx-today-info .mcx-gr { margin-top:4px; font-size:36px; line-height:1.15; font-weight:800; color:#7c3aed; overflow-wrap:anywhere; }
+.mcx-today-info .mcx-tm { margin-top:14px; display:flex; align-items:center; gap:10px; font-size:19px; font-weight:600; color:#1e293b; }
+
+@media (max-width:1100px) { .mcx-hero-art { opacity:.55; width:44%; } }
+@media (max-width:980px) { .mcx-layout { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:760px) {
+  .mcx-hero { padding:22px 20px 26px; min-height:0; border-radius:18px; }
+  .mcx-hero-art { display:none; }
+  .mcx-hero-text h1 { font-size:28px; }
+  .mcx-hero-text p { font-size:15px; }
+  .mcx-badge { font-size:11.5px; padding:7px 13px; }
+  .mcx-head h2 { font-size:22px; }
+  .mcx-info h3 { font-size:28px; } .mcx-info .mcx-sj { font-size:18px; }
+  .mcx-today-tab { font-size:19px; padding:12px 30px 12px 14px; } .mcx-today-tab .mcx-cal { width:32px; height:32px; }
+  .mcx-today-date { position:relative; display:flex; margin:68px 16px 0 auto; width:max-content; font-size:14px; padding:9px 14px; }
+  .mcx-today-body { padding:14px 18px 26px; gap:14px; flex-wrap:wrap; }
+  .mcx-today-art { width:110px; height:110px; margin-top:0; }
+  .mcx-today-info h4 { font-size:30px; } .mcx-today-info .mcx-gr { font-size:26px; }
+}
+`;
+
+const WEEK_FULL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+interface ParsedSession { days: number[]; start: string; end: string }
+
+function parseSchedule(text: string): ParsedSession[] {
+  const out: ParsedSession[] = [];
+  for (const seg of String(text || '').split('|')) {
+    const t = seg.match(/(\d{1,2}):(\d{2})\s*[–—-]\s*(\d{1,2}):(\d{2})/);
+    if (!t) continue;
+    const days: number[] = [];
+    (seg.match(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*/gi) || []).forEach(d => {
+      const i = WEEK_FULL.findIndex(w => w.toLowerCase() === d.slice(0, 3).toLowerCase());
+      if (i >= 0 && !days.includes(i)) days.push(i);
+    });
+    if (days.length === 0) continue;
+    out.push({ days, start: `${t[1].padStart(2, '0')}:${t[2]}`, end: `${t[3].padStart(2, '0')}:${t[4]}` });
+  }
+  return out;
+}
+
+function fmtClock(hhmm: string): { h: string; m: string; ap: 'AM' | 'PM' } {
+  const [hh, mm] = hhmm.split(':').map(Number);
+  const ap = hh >= 12 ? 'PM' : 'AM';
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  return { h: String(h12), m: String(mm).padStart(2, '0'), ap };
+}
+
+function fmtRange(start: string, end: string): string {
+  const a = fmtClock(start), b = fmtClock(end);
+  if (a.ap === b.ap) return `${a.h}:${a.m} - ${b.h}:${b.m} ${b.ap}`;
+  return `${a.h}:${a.m} ${a.ap} - ${b.h}:${b.m} ${b.ap}`;
+}
+
+const capFirst = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
+/** Picks today's earliest session; if nothing is scheduled today, the next upcoming one. */
+function pickTodaySession(rooms: any[]): { room: any; start: string; end: string; date: Date; isToday: boolean } | null {
+  const now = new Date();
+  for (let add = 0; add < 7; add++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + add);
+    const dow = d.getDay();
+    let best: { room: any; start: string; end: string } | null = null;
+    for (const room of rooms) {
+      for (const s of parseSchedule(room.schedule)) {
+        if (!s.days.includes(dow)) continue;
+        if (!best || s.start < best.start) best = { room, start: s.start, end: s.end };
+      }
+    }
+    if (best) return { ...best, date: d, isToday: add === 0 };
+  }
+  return null;
+}
+
+const McHeroArt: React.FC = () => (
+  <svg className="mcx-hero-art" viewBox="0 0 440 236" preserveAspectRatio="xMaxYMid meet" aria-hidden="true">
+    <defs>
+      <linearGradient id="mcGlass" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#fff" stopOpacity=".34" />
+        <stop offset="1" stopColor="#fff" stopOpacity=".1" />
+      </linearGradient>
+      <linearGradient id="mcCover" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#5aa9ff" />
+        <stop offset="1" stopColor="#2563eb" />
+      </linearGradient>
+    </defs>
+    {/* dotted grid */}
+    {Array.from({ length: 24 }).map((_, i) => (
+      <circle key={i} cx={236 + (i % 6) * 11} cy={6 + Math.floor(i / 6) * 11} r="1.7" fill="#fff" opacity=".5" />
+    ))}
+    {/* flowing lines */}
+    <path d="M6 150 C60 120 110 170 170 132 S290 110 340 140 S420 118 438 96" fill="none" stroke="#fff" strokeOpacity=".3" strokeWidth="1.5" />
+    <path d="M30 188 C90 160 150 210 230 180 S350 170 438 190" fill="none" stroke="#fff" strokeOpacity=".2" strokeWidth="1.4" />
+    <circle cx="164" cy="104" r="3.6" fill="#7dd3fc" />
+    <circle cx="352" cy="104" r="3.6" fill="#a5f3fc" />
+    <circle cx="418" cy="132" r="5" fill="none" stroke="#fff" strokeOpacity=".5" />
+    <path d="M222 14 v14 M215 21 h14" stroke="#fff" strokeOpacity=".85" strokeWidth="1.8" strokeLinecap="round" />
+    <path d="M56 112 l8 8 m0 -8 l-8 8" stroke="#fff" strokeOpacity=".6" strokeWidth="1.6" strokeLinecap="round" />
+    {/* centre panel with open book */}
+    <rect x="112" y="30" width="196" height="124" rx="12" fill="url(#mcGlass)" stroke="#fff" strokeOpacity=".45" />
+    <g transform="translate(0,6)">
+      <path d="M210 128 L160 118 L160 66 Q185 60 210 72 Z" fill="url(#mcCover)" opacity=".95" />
+      <path d="M210 128 L260 118 L260 66 Q235 60 210 72 Z" fill="url(#mcCover)" opacity=".95" />
+      <path d="M210 122 L166 113 L166 68 Q188 63 210 74 Z" fill="#f8fbff" />
+      <path d="M210 122 L254 113 L254 68 Q232 63 210 74 Z" fill="#eef5ff" />
+      {[78, 87, 96, 105].map(y => (
+        <g key={y}>
+          <path d={`M174 ${y} Q190 ${y - 3} 204 ${y + 4}`} stroke="#9db8e8" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+          <path d={`M216 ${y + 4} Q230 ${y - 3} 246 ${y}`} stroke="#9db8e8" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        </g>
+      ))}
+      <path d="M210 74 V122" stroke="#c7d7f5" strokeWidth="1.2" />
+    </g>
+    {/* hexagon + graduation cap */}
+    <path d="M58 40 L82 52 V80 L58 92 L34 80 V52 Z" fill="url(#mcGlass)" stroke="#fff" strokeOpacity=".55" strokeWidth="1.4" />
+    <path d="M58 54 L80 64 L58 74 L36 64 Z" fill="#fff" />
+    <path d="M47 70 V79 Q58 85 69 79 V70 L58 75 Z" fill="#fff" opacity=".9" />
+    <path d="M78 66 V78" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
+    {/* bar chart card */}
+    <rect x="306" y="10" width="124" height="76" rx="10" fill="url(#mcGlass)" stroke="#fff" strokeOpacity=".45" />
+    <rect x="318" y="20" width="40" height="4" rx="2" fill="#fff" opacity=".8" />
+    <rect x="318" y="29" width="28" height="3" rx="1.5" fill="#fff" opacity=".5" />
+    {[22, 30, 38, 28, 46].map((h, i) => (
+      <rect key={i} x={320 + i * 18} y={76 - h} width="10" height={h} rx="2.5" fill="#fff" opacity={0.55 + i * 0.1} />
+    ))}
+    {/* donut / list card */}
+    <rect x="16" y="120" width="128" height="68" rx="10" fill="url(#mcGlass)" stroke="#fff" strokeOpacity=".45" />
+    <circle cx="44" cy="154" r="13" fill="none" stroke="#fff" strokeOpacity=".3" strokeWidth="6" />
+    <circle cx="44" cy="154" r="13" fill="none" stroke="#fff" strokeWidth="6" strokeDasharray="52 82" transform="rotate(-90 44 154)" />
+    <rect x="70" y="138" width="58" height="4" rx="2" fill="#fff" opacity=".85" />
+    <rect x="70" y="150" width="48" height="3.5" rx="1.7" fill="#fff" opacity=".55" />
+    <rect x="70" y="161" width="54" height="3.5" rx="1.7" fill="#fff" opacity=".55" />
+    <rect x="28" y="128" width="40" height="4" rx="2" fill="#fff" opacity=".7" />
+    {/* growth card */}
+    <rect x="290" y="112" width="138" height="88" rx="10" fill="url(#mcGlass)" stroke="#fff" strokeOpacity=".45" />
+    <path d="M302 182 L326 160 L344 170 L370 142 L398 150 L414 126" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M404 124 L416 124 L416 136" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M302 182 L326 160 L344 170 L370 142 L398 150 L414 126 V190 H302 Z" fill="#fff" opacity=".13" />
+  </svg>
+);
+
+const McBookIcon: React.FC<{ size?: number }> = ({ size = 98 }) => (
+  <svg className="mcx-book" width={size} height={size} viewBox="0 0 98 98" aria-hidden="true">
+    <defs>
+      <linearGradient id="mcbIc" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#c4b5fd" />
+        <stop offset="1" stopColor="#7c3aed" />
+      </linearGradient>
+    </defs>
+    <circle cx="48" cy="52" r="40" fill="url(#mcbIc)" />
+    <circle cx="48" cy="52" r="40" fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth="2" />
+    <circle cx="82" cy="18" r="8" fill="#22d3ee" />
+    <circle cx="14" cy="82" r="5" fill="#fde68a" opacity=".9" />
+    <circle cx="88" cy="84" r="4" fill="#e9d5ff" />
+    <path d="M48 70 L22 64 L22 36 Q35 32 48 38 Z" fill="#fff" />
+    <path d="M48 70 L74 64 L74 36 Q61 32 48 38 Z" fill="#f1ecff" />
+    <path d="M48 38 V70" stroke="#c4b5fd" strokeWidth="1.5" />
+    <path d="M28 44 Q36 42 42 45 M28 51 Q36 49 42 52 M54 45 Q60 42 68 44 M54 52 Q60 49 68 51" stroke="#a78bfa" strokeWidth="2" fill="none" strokeLinecap="round" />
+    <path d="M62 62 V76 L67 72 L72 76 V62 Z" fill="#f59e0b" />
+  </svg>
+);
+
+const McTodayArt: React.FC = () => (
+  <svg className="mcx-today-art" viewBox="0 0 170 170" aria-hidden="true">
+    <defs>
+      <linearGradient id="mctCover" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#38bdf8" />
+        <stop offset="1" stopColor="#1d4ed8" />
+      </linearGradient>
+      <linearGradient id="mctClock" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#fbbf24" />
+        <stop offset="1" stopColor="#f97316" />
+      </linearGradient>
+    </defs>
+    <ellipse cx="82" cy="150" rx="60" ry="9" fill="#0f172a" opacity=".12" />
+    <rect x="22" y="30" width="96" height="112" rx="12" fill="url(#mctCover)" transform="rotate(-6 70 86)" />
+    <rect x="30" y="38" width="86" height="96" rx="8" fill="#fff" transform="rotate(-6 70 86)" />
+    <path d="M44 62 h52 M44 78 h52 M44 94 h38" stroke="#bfdbfe" strokeWidth="5" strokeLinecap="round" transform="rotate(-6 70 86)" />
+    <path d="M96 28 v34 l8 -7 l8 7 v-34 Z" fill="#f59e0b" transform="rotate(-6 70 86)" />
+    <circle cx="118" cy="116" r="34" fill="url(#mctClock)" />
+    <circle cx="118" cy="116" r="27" fill="#fff" />
+    {Array.from({ length: 12 }).map((_, i) => {
+      const a = (i / 12) * Math.PI * 2;
+      return <line key={i} x1={118 + Math.sin(a) * 22} y1={116 - Math.cos(a) * 22} x2={118 + Math.sin(a) * 25} y2={116 - Math.cos(a) * 25} stroke="#cbd5e1" strokeWidth="2" strokeLinecap="round" />;
+    })}
+    <path d="M118 116 V100 M118 116 L129 123" stroke="#1e293b" strokeWidth="3.5" strokeLinecap="round" />
+    <circle cx="118" cy="116" r="3" fill="#f97316" />
+    <path d="M30 14 l3 9 l9 3 l-9 3 l-3 9 l-3 -9 l-9 -3 l9 -3 Z" fill="#fbbf24" />
+    <path d="M150 40 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 l6 -2 Z" fill="#c4b5fd" />
+    <rect x="8" y="104" width="7" height="7" rx="1.5" fill="#fbbf24" transform="rotate(45 11 107)" />
+  </svg>
+);
+
+const McClassCard: React.FC<{ room: any; onOpen: () => void }> = ({ room, onOpen }) => {
+  const enrolled = Number(room.student_count || 0);
+  const sub = capFirst(String(room.subject || '')) + (room.section ? ` - ${room.section}` : room.grade ? ` - ${room.grade}` : '');
+  return (
+    <div className="mcx-card" onClick={onOpen} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') onOpen(); }}>
+      <div className="mcx-card-top">
+        <span className="mcx-code">{room.code}</span>
+        <span className={`mcx-status${enrolled > 0 ? '' : ' is-idle'}`}><i />{enrolled > 0 ? 'Active Enrollments' : 'No Enrollments Yet'}</span>
+      </div>
+      <div className="mcx-body">
+        <McBookIcon />
+        <div className="mcx-info">
+          <h3>{room.name}</h3>
+          <div className="mcx-sj">{sub}</div>
+          {room.schedule && <div className="mcx-time"><Clock size={15} /> <span>{room.schedule}</span></div>}
+        </div>
+      </div>
+      <div className="mcx-foot">
+        <div className="mcx-st">
+          <span className="mcx-ic"><Users size={19} /></span>
+          <span>{enrolled} / {room.capacity} students</span>
+        </div>
+        <span className="mcx-open">Open <ChevronRight size={20} /></span>
+      </div>
+    </div>
+  );
+};
+
+const McTodayCard: React.FC<{ pick: NonNullable<ReturnType<typeof pickTodaySession>>; onOpen: () => void }> = ({ pick, onOpen }) => {
+  const { room, start, end, date, isToday } = pick;
+  const gradeLabel = /^\d+(st|nd|rd|th)$/i.test(String(room.name || '').trim()) ? `${room.name} Grade` : String(room.name || '');
+  return (
+    <div className="mcx-today" style={{ cursor: 'pointer' }} onClick={onOpen} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') onOpen(); }}>
+      <div className="mcx-today-bg1" />
+      <div className="mcx-today-bg2" />
+      <div className="mcx-today-bg3" />
+      <div className="mcx-today-tab">
+        <span className="mcx-cal"><Calendar size={22} /></span>
+        {isToday ? "Today's Class" : 'Next Class'}
+      </div>
+      <div className="mcx-today-date">
+        <Calendar size={20} style={{ color: '#4f46e5' }} />
+        {date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+      </div>
+      <div className="mcx-today-body">
+        <McTodayArt />
+        <div className="mcx-today-info">
+          <h4>{capFirst(String(room.subject || room.name || ''))}</h4>
+          <div className="mcx-gr">{gradeLabel}</div>
+          <div className="mcx-tm"><Clock size={22} /> {fmtRange(start, end)}</div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onNavigate }) => {
   // Main view state
   const [view, setView] = useState<
@@ -396,87 +706,35 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           </div>
         )}
 
-        {/* Top Header & Quick Action Banner */}
-        <div
-          className="ind-hero-banner"
-          style={{
-            background: 'var(--brand-primary-gradient, linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #334155 100%))',
-            color: 'var(--hero-contrast, #ffffff)',
-            boxShadow: '0 10px 30px -5px var(--brand-primary-glow, rgba(6,182,212,0.18))'
-          }}
-        >
-          <div style={{ minWidth: 0, flex: '1 1 320px' }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(255,255,255,0.12)', padding: '5px 14px', borderRadius: 999, fontSize: 11, fontWeight: 700, letterSpacing: '0.6px', textTransform: 'uppercase', marginBottom: 12, flexWrap: 'wrap', maxWidth: '100%', border: '1px solid rgba(255,255,255,0.18)' }}>
-              <Sparkles size={13} />
-              <span>INDEPENDENT CLASSROOM ECOSYSTEM</span>
-              {user.independent_subscription && (
-                <span style={{ background: 'rgba(255,255,255,0.15)', padding: '2px 8px', borderRadius: 20, fontSize: 10.5 }}>
-                  {user.independent_subscription.plan_name} • {user.independent_subscription.status.toUpperCase()}
-                  {user.independent_subscription.is_verified ? ' • ✓' : ''}
-                </span>
-              )}
-            </div>
-            <h1 className="ind-hero-title">
-              Hello, {user.name.split(' ')[0]}! 👋
-            </h1>
-            <p style={{ margin: '8px 0 0', fontSize: 13.5, opacity: 0.82, maxWidth: 500, lineHeight: 1.6 }}>
-              Manage your classes, enrol students with auto-generated credentials, share login slips via WhatsApp, and track academic mastery.
-            </p>
+        <style>{MC_CSS}</style>
+        {/* Hero */}
+        <div className="mcx-hero">
+          <McHeroArt />
+          <div className="mcx-badge">
+            <BookOpen size={18} />
+            <span>Independent Classroom Ecosystem</span>
           </div>
-
-          <div className="ind-hero-actions">
-            {onNavigate && (
-              <button
-                onClick={() => onNavigate('Theme & Colors')}
-                style={{ background: 'rgba(255,255,255,0.12)', color: 'inherit', border: '1px solid rgba(255,255,255,0.22)', borderRadius: 12, padding: '10px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, backdropFilter: 'blur(8px)', transition: 'background 0.15s' }}
-              >
-                <Palette size={15} /> Theme &amp; Colors
-              </button>
-            )}
-            <button
-              onClick={() => { setView('tutor_profile'); fetchTutorProfile(); }}
-              style={{ background: 'rgba(255,255,255,0.12)', color: 'inherit', border: '1px solid rgba(255,255,255,0.22)', borderRadius: 12, padding: '10px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, backdropFilter: 'blur(8px)', transition: 'background 0.15s' }}
-            >
-              <Award size={15} /> Tutor Profile
-            </button>
-            <button
-              onClick={() => { setView('billing'); fetchBilling(); }}
-              style={{ background: 'rgba(255,255,255,0.12)', color: 'inherit', border: '1px solid rgba(255,255,255,0.22)', borderRadius: 12, padding: '10px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, backdropFilter: 'blur(8px)', transition: 'background 0.15s' }}
-            >
-              <DollarSign size={15} /> Tuition &amp; Billing
-            </button>
-            <button
-              onClick={() => setShowCreateClassGroupModal(true)}
-              style={{ background: 'var(--brand-primary, #06b6d4)', color: 'var(--brand-primary-contrast, #0f172a)', border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, boxShadow: '0 4px 14px rgba(6,182,212,0.35)', transition: 'transform 0.15s, box-shadow 0.15s' }}
-            >
-              <Plus size={15} /> New Class
-            </button>
+          <div className="mcx-hero-text">
+            <h1>Hello, {user.name.split(' ')[0]}! 👋</h1>
+            <p>Your learning journey continues! Dive into your classes, track progress and achieve more with ease.</p>
           </div>
         </div>
 
         {/* Classes & Subjects Grid */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div className="mcx-head">
             <div>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
-                My Classes ({classGroups.length})
-              </h2>
-              <div style={{ fontSize: 12.5, color: '#7b8794', marginTop: 2 }}>
+              <h2>My Classes ({classGroups.length + classrooms.filter(c => !c.class_group_id).length})</h2>
+              <div className="mcx-steps">
                 Step 1: Create a Class (e.g. Class 6) → Step 2: Add Subjects (e.g. Biology, Math) → Step 3: Enrol students into subjects.
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <button
-                onClick={() => setShowCreateClassGroupModal(true)}
-                style={{ background: 'var(--brand-primary, #4f46e5)', color: 'var(--brand-primary-contrast, #ffffff)', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              >
-                <Plus size={14} /> Create Class
+            <div className="mcx-head-actions">
+              <button type="button" className="mcx-create" onClick={() => setShowCreateClassGroupModal(true)}>
+                <Plus size={18} /> Create Class
               </button>
-              <button
-                onClick={() => fetchClassrooms()}
-                style={{ background: 'none', border: 'none', color: 'var(--brand-primary, #6366f1)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                <RefreshCw size={13} /> Refresh
+              <button type="button" className="mcx-refresh" onClick={() => fetchClassrooms()}>
+                <RefreshCw size={16} /> Refresh
               </button>
             </div>
           </div>
@@ -609,71 +867,26 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                 </div>
               )}
 
-              {classrooms.filter(c => !c.class_group_id).length > 0 && (
-                <div>
-                  <h3 style={{ margin: '8px 0 12px', fontSize: 15, fontWeight: 800, color: '#4b5563' }}>
-                    {classGroups.length > 0 ? 'Standalone Subject Classrooms' : `My Independent Classrooms (${classrooms.length})`}
-                  </h3>
-                  <div className="ind-grid-cards">
-                    {classrooms.filter(c => !c.class_group_id).map(c => (
-                      <div
-                        key={c.id}
-                        onClick={() => { setSelectedClassroom(c); setView('classroom_detail'); setClassTab('analytics'); fetchClassroomDetail(c.id); }}
-                        style={{
-                          background: '#ffffff',
-                          border: '1px solid #eef0f6',
-                          borderRadius: 16,
-                          padding: '20px 22px',
-                          cursor: 'pointer',
-                          transition: 'all 0.2s ease',
-                          boxShadow: '0 2px 12px rgba(15,23,42,0.06)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between',
-                          position: 'relative',
-                          overflow: 'hidden'
-                        }}
-                      >
-                        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: c.color || 'var(--brand-primary, #4f46e5)' }} />
-
-                        <div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                            <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--brand-primary, #4f46e5)', background: 'var(--brand-primary-light, #eef2ff)', padding: '3px 8px', borderRadius: 6, textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                              {c.code}
-                            </span>
-                            <span style={{ fontSize: 11, color: '#7b8794', fontWeight: 600 }}>
-                              {c.curriculum || c.academic_year || 'Active'}
-                            </span>
-                          </div>
-
-                          <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
-                            {c.name}
-                          </h3>
-                          <div style={{ fontSize: 13, color: 'var(--portal-text-color, #475569)', opacity: 0.8, fontWeight: 600, marginBottom: 8 }}>
-                            {c.subject} · {c.grade || 'All Grades'}
-                          </div>
-
-                          {c.schedule && (
-                            <div style={{ fontSize: 12, color: '#7b8794', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
-                              <Clock size={13} /> {c.schedule}
-                            </div>
-                          )}
-                        </div>
-
-                        <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--portal-text-color, #334155)' }}>
-                            <Users size={16} style={{ color: 'var(--brand-primary, #6366f1)' }} />
-                            <span>{c.student_count} / {c.capacity} students</span>
-                          </div>
-                          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand-primary, #4f46e5)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                            Open <ChevronRight size={15} />
-                          </span>
-                        </div>
+              {classrooms.filter(c => !c.class_group_id).length > 0 && (() => {
+                const standalone = classrooms.filter(c => !c.class_group_id);
+                const pick = pickTodaySession(standalone);
+                const openRoom = (c: any) => { setSelectedClassroom(c); setView('classroom_detail'); setClassTab('analytics'); fetchClassroomDetail(c.id); };
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <h3 className="mcx-sub">
+                      <span>{classGroups.length > 0 ? 'Standalone Subject Classrooms' : `My Independent Classrooms (${standalone.length})`}</span>
+                    </h3>
+                    <div className={`mcx-layout${pick ? '' : ' is-single'}`}>
+                      <div className={pick ? 'mcx-stack' : 'mcx-stack'} style={pick ? undefined : { display: 'contents' }}>
+                        {standalone.map(c => (
+                          <McClassCard key={c.id} room={c} onOpen={() => openRoom(c)} />
+                        ))}
                       </div>
-                    ))}
+                      {pick && <McTodayCard pick={pick} onOpen={() => openRoom(pick.room)} />}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </>
           )}
         </div>

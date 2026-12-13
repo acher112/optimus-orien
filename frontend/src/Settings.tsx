@@ -108,7 +108,7 @@ function GranularColorPicker({
   }, [value, fallbackHex]);
 
   return (
-    <div style={{
+    <div className="granular-color-picker" style={{
       padding: '16px 18px',
       borderRadius: 14,
       border: '1px solid var(--border-color, #e2e8f0)',
@@ -155,7 +155,7 @@ function GranularColorPicker({
         )}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <div className="granular-color-options" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         {presets.map(p => {
           const isSelected = value.toLowerCase() === p.hex.toLowerCase();
           const isBright = getContrastColor(p.hex) === '#1e2433';
@@ -460,7 +460,7 @@ export default function Settings({ user, onUserUpdated, notify, initialTab = 'pr
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 12, marginBottom: 24, borderBottom: '1px solid var(--border-color, #e2e8f0)', paddingBottom: 14 }}>
+      <div className="settings-tabs" style={{ display: 'flex', gap: 12, marginBottom: 24, borderBottom: '1px solid var(--border-color, #e2e8f0)', paddingBottom: 14 }}>
         <button
           type="button"
           onClick={() => setActiveTab('profile')}
