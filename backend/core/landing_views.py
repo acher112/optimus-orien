@@ -198,6 +198,8 @@ LANDING_COLOR_DEFAULTS = {
     'landing_secondary_color': '#0891b2',
     'landing_bg_color': '#ffffff',
     'landing_text_color': '#1a1a2e',
+    'independent_landing_primary_color': '#7C3AED',
+    'independent_landing_secondary_color': '#0EA5E9',
     # Granular element overrides (default to empty string = follow primary color)
     'landing_navbar_accent_color': '',
     'landing_role_pill_color': '',

@@ -36,6 +36,8 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
     selectPalette,
     setCustomColor,
     resetTheme,
+    saveStatus,
+    saveError,
   } = useOwnerTheme();
   const [schools, setSchools] = useState<any[]>([]);
   const [loadingSchools, setLoadingSchools] = useState(false);
@@ -2344,6 +2346,8 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
         onSelectPalette={selectPalette}
         onSetCustomColor={setCustomColor}
         onReset={resetTheme}
+        saveStatus={saveStatus}
+        saveError={saveError}
       />
 
       {/* ============================================================== */}

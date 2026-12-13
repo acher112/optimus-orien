@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { request } from '../api';
 import { navigate } from '../navigation';
 import './landing.css';
 
 import ContactModal from './ContactModal';
 import ParticleField from './ParticleField';
-import { getLandingThemeCss, hexToRgba } from './landingThemeCss';
+import { getLandingThemeCss } from './landingThemeCss';
 import {
   AlertTriangle, ArrowRight, Award, BarChart3, Bell, BookOpen, Calendar, CheckCircle2,
   ClipboardList, Crown, FileText, GraduationCap, KeyRound, Menu, MessageSquare, MessagesSquare,
@@ -13,11 +14,10 @@ import {
 
 // ─── Theme (redesign palette) ──────────────────────────────────────────────────
 
-const PRIMARY = '#7C3AED';
-const SECONDARY = '#0EA5E9';
 const INK = '#1E1B4B';
-const GRADIENT = `linear-gradient(135deg, ${PRIMARY}, ${SECONDARY})`;
-const ITO_CSS = getLandingThemeCss(PRIMARY, SECONDARY, INK);
+const PRIMARY = 'var(--p)';
+const SECONDARY = 'var(--s)';
+const GRADIENT = 'linear-gradient(135deg, var(--p), var(--s))';
 
 interface IndependentTeacherLandingProps {
   authenticated: boolean;
@@ -340,7 +340,7 @@ function FeaturesSection() {
             </p>
 
             <div className="ito-two">
-              <div className="ito-note" style={{ background: 'linear-gradient(135deg, rgba(124,58,237,0.09), rgba(14,165,233,0.09))', borderColor: hexToRgba(PRIMARY, 0.22) }}>
+              <div className="ito-note" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--p) 9%, transparent), color-mix(in srgb, var(--s) 9%, transparent))', borderColor: 'color-mix(in srgb, var(--p) 22%, transparent)' }}>
                 <h3><span style={{ color: PRIMARY }}><KeyRound size={16} /></span> Instant Parent Credibility</h3>
                 <p>Auto-create student accounts and send credentials to parents in one tap — saving hours every week.</p>
               </div>
@@ -626,7 +626,7 @@ function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: string) => void
               aria-checked={currency === 'USD'}
               aria-label="Toggle currency between PKR and USD"
               className="switch"
-              style={{ background: currency === 'USD' ? GRADIENT : hexToRgba(PRIMARY, 0.24) }}
+              style={{ background: currency === 'USD' ? GRADIENT : 'color-mix(in srgb, var(--p) 24%, transparent)' }}
               onClick={() => setCurrency(c => (c === 'PKR' ? 'USD' : 'PKR'))}
             ><i className={currency === 'USD' ? 'right' : ''} /></button>
             <button type="button" className={currency === 'USD' ? 'on' : ''} onClick={() => setCurrency('USD')}>USD ($)</button>
@@ -783,10 +783,39 @@ function ITFooter({ onContact }: { onContact: () => void }) {
 
 export default function IndependentTeacherLanding({ authenticated }: IndependentTeacherLandingProps) {
   const [contactModalOpen, setContactModalOpen] = useState(false);
+  const [landingColors, setLandingColors] = useState({
+    primary: '#7C3AED',
+    secondary: '#0EA5E9',
+  });
+  const itoCss = useMemo(
+    () => getLandingThemeCss(landingColors.primary, landingColors.secondary, INK),
+    [landingColors.primary, landingColors.secondary]
+  );
 
   useEffect(() => {
     document.title = 'Optimus Orien for Independent Teachers';
     window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    request<{ settings?: Record<string, string> }>('public/landing/?locale=en', {
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', Pragma: 'no-cache' },
+    })
+      .then(({ settings }) => {
+        if (cancelled || !settings) return;
+        setLandingColors({
+          primary: settings.independent_landing_primary_color || '#7C3AED',
+          secondary: settings.independent_landing_secondary_color || '#0EA5E9',
+        });
+      })
+      .catch((error: unknown) => {
+        console.warn('Could not load independent landing theme; using default colors:', error);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleSelectPlan = (plan: string) => {
@@ -796,13 +825,13 @@ export default function IndependentTeacherLanding({ authenticated }: Independent
 
   return (
     <div className="ito">
-      <style>{ITO_CSS}</style>
+      <style>{itoCss}</style>
 
       <ITNavbar authenticated={authenticated} />
 
       <main>
         <section id="masthead" className="ito-hero">
-          <ParticleField primaryColor={PRIMARY} secondaryColor={SECONDARY} />
+          <ParticleField primaryColor={landingColors.primary} secondaryColor={landingColors.secondary} />
           <div className="ito-hero-inner">
             <h1>OPTIMUS ORIEN</h1>
             <p>

@@ -319,12 +319,15 @@ class LandingPageCmsTests(TestCase):
                 'landing_secondary_color': '#0F172A',
                 'landing_bg_color': '#F8FAFC',
                 'landing_text_color': '#111827',
+                'independent_landing_primary_color': '#7048EE',
+                'independent_landing_secondary_color': '#20A9E0',
             },
             content_type='application/json',
         )
         self.assertEqual(res_colors.status_code, 200)
         self.assertIn('no-store', res_colors.headers.get('Cache-Control', ''))
         self.assertEqual(res_colors.json()['settings']['landing_primary_color'], '#12AB34')
+        self.assertEqual(res_colors.json()['settings']['independent_landing_primary_color'], '#7048EE')
 
         # Public landing reflects updated colors without HTTP caching
         res_pub = self.client.get('/api/v1/public/landing/?locale=en')
@@ -332,6 +335,8 @@ class LandingPageCmsTests(TestCase):
         self.assertIn('no-store', res_pub.headers.get('Cache-Control', ''))
         self.assertEqual(res_pub.json()['settings']['landing_primary_color'], '#12AB34')
         self.assertEqual(res_pub.json()['settings']['landing_bg_color'], '#F8FAFC')
+        self.assertEqual(res_pub.json()['settings']['independent_landing_primary_color'], '#7048EE')
+        self.assertEqual(res_pub.json()['settings']['independent_landing_secondary_color'], '#20A9E0')
 
         # 2. Create/ensure Plan & LandingPlan exist and update price via platform-admin/billing/plans/<id>/
         plan, _ = Plan.objects.get_or_create(

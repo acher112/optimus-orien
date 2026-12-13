@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { request } from './api';
 
 export type OwnerAudience = 'teachers' | 'schools';
 export type OwnerFillStyle = 'gradient' | 'solid';
@@ -38,8 +39,21 @@ const DEFAULT_PROFILES: OwnerThemeState['profiles'] = {
   schools: { fill: 'gradient', palette: 'ocean-mint', primary: '#078eaa', secondary: '#22c79a' },
 };
 
-function validHex(value: unknown): value is string {
-  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+function findPalette(primary: string, secondary: string, fallback: string): string {
+  return Object.entries(OWNER_PALETTES).find(
+    ([, palette]) =>
+      palette.primary.toLowerCase() === primary.toLowerCase()
+      && palette.secondary.toLowerCase() === secondary.toLowerCase()
+  )?.[0] || fallback;
+}
+
+function normalizeHex(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  if (/^#[0-9a-f]{6}$/i.test(value)) return value;
+  if (/^#[0-9a-f]{3}$/i.test(value)) {
+    return `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}`;
+  }
+  return fallback;
 }
 
 function normalizeProfile(
@@ -52,8 +66,8 @@ function normalizeProfile(
       profile?.palette && (OWNER_PALETTES[profile.palette] || profile.palette === 'custom')
         ? profile.palette
         : fallback.palette,
-    primary: validHex(profile?.primary) ? profile.primary : fallback.primary,
-    secondary: validHex(profile?.secondary) ? profile.secondary : fallback.secondary,
+    primary: normalizeHex(profile?.primary, fallback.primary),
+    secondary: normalizeHex(profile?.secondary, fallback.secondary),
   };
 }
 
@@ -140,7 +154,58 @@ export function applyOwnerThemeToRoot(profile: OwnerThemeProfile) {
 
 export function useOwnerTheme() {
   const [themeState, setThemeState] = useState<OwnerThemeState>(loadInitialThemeState);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<'loading' | 'saving' | 'saved' | 'error'>('loading');
+  const [saveError, setSaveError] = useState('');
   const activeProfile = themeState.profiles[themeState.audience];
+
+  useEffect(() => {
+    let cancelled = false;
+    request<{ settings: Record<string, string> }>('platform-admin/landing/settings/', {
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', Pragma: 'no-cache' },
+    })
+      .then((response) => {
+        if (cancelled) return;
+        if (!response?.settings) {
+          throw new Error('Landing color settings were not returned by the server.');
+        }
+        const { settings } = response;
+        setThemeState((previous) => {
+          const teacherPrimary = normalizeHex(settings.independent_landing_primary_color, DEFAULT_PROFILES.teachers.primary);
+          const teacherSecondary = normalizeHex(settings.independent_landing_secondary_color, DEFAULT_PROFILES.teachers.secondary);
+          const schoolPrimary = normalizeHex(settings.landing_primary_color, DEFAULT_PROFILES.schools.primary);
+          const schoolSecondary = normalizeHex(settings.landing_secondary_color, DEFAULT_PROFILES.schools.secondary);
+          return {
+            ...previous,
+            profiles: {
+              teachers: {
+                ...previous.profiles.teachers,
+                palette: findPalette(teacherPrimary, teacherSecondary, 'custom'),
+                primary: teacherPrimary,
+                secondary: teacherSecondary,
+              },
+              schools: {
+                ...previous.profiles.schools,
+                palette: findPalette(schoolPrimary, schoolSecondary, 'custom'),
+                primary: schoolPrimary,
+                secondary: schoolSecondary,
+              },
+            },
+          };
+        });
+        setSettingsLoaded(true);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setSaveError(error instanceof Error ? error.message : 'Could not load saved landing colors.');
+        setSaveStatus('error');
+        setSettingsLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     applyOwnerThemeToRoot(activeProfile);
@@ -150,6 +215,33 @@ export function useOwnerTheme() {
       // ignore storage quota errors
     }
   }, [themeState, activeProfile]);
+
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    const timer = window.setTimeout(() => {
+      const settings = themeState.audience === 'teachers'
+        ? {
+            independent_landing_primary_color: activeProfile.primary,
+            independent_landing_secondary_color: activeProfile.secondary,
+          }
+        : {
+            landing_primary_color: activeProfile.primary,
+            landing_secondary_color: activeProfile.secondary,
+          };
+      setSaveStatus('saving');
+      setSaveError('');
+      request('platform-admin/landing/settings/', {
+        method: 'PUT',
+        body: JSON.stringify(settings),
+      })
+        .then(() => setSaveStatus('saved'))
+        .catch((error: unknown) => {
+          setSaveStatus('error');
+          setSaveError(error instanceof Error ? error.message : 'Could not save landing colors.');
+        });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [settingsLoaded, themeState.audience, activeProfile]);
 
   const setAudience = (audience: OwnerAudience) => {
     setThemeState((prev) => ({ ...prev, audience }));
@@ -183,7 +275,8 @@ export function useOwnerTheme() {
   };
 
   const setCustomColor = (key: 'primary' | 'secondary', value: string) => {
-    if (!validHex(value)) return;
+    const normalized = normalizeHex(value, '');
+    if (!normalized) return;
     setThemeState((prev) => ({
       ...prev,
       profiles: {
@@ -191,7 +284,7 @@ export function useOwnerTheme() {
         [prev.audience]: {
           ...prev.profiles[prev.audience],
           palette: 'custom',
-          [key]: value,
+          [key]: normalized,
         },
       },
     }));
@@ -215,6 +308,8 @@ export function useOwnerTheme() {
     selectPalette,
     setCustomColor,
     resetTheme,
+    saveStatus,
+    saveError,
   };
 }
 
@@ -228,6 +323,8 @@ interface OwnerThemeStudioProps {
   onSelectPalette: (paletteKey: string) => void;
   onSetCustomColor: (key: 'primary' | 'secondary', value: string) => void;
   onReset: () => void;
+  saveStatus: 'loading' | 'saving' | 'saved' | 'error';
+  saveError: string;
 }
 
 export const OwnerThemeStudio: React.FC<OwnerThemeStudioProps> = ({
@@ -240,6 +337,8 @@ export const OwnerThemeStudio: React.FC<OwnerThemeStudioProps> = ({
   onSelectPalette,
   onSetCustomColor,
   onReset,
+  saveStatus,
+  saveError,
 }) => {
   useEffect(() => {
     if (!isOpen) return;
@@ -391,7 +490,10 @@ export const OwnerThemeStudio: React.FC<OwnerThemeStudioProps> = ({
         <div className="theme-studio-foot">
           <span>
             <i className="theme-saved-dot" />
-            Saved automatically in this browser
+            {saveStatus === 'loading' ? 'Loading saved landing colors...' :
+              saveStatus === 'saving' ? 'Saving landing page colors...' :
+                saveStatus === 'error' ? (saveError || 'Could not save landing colors') :
+                  `Saved for ${themeState.audience === 'teachers' ? 'Independent Teachers' : 'Schools'}`}
           </span>
           <button type="button" className="theme-reset" onClick={onReset}>
             <RotateCcw size={12} /> Reset

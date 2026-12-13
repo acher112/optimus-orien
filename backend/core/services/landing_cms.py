@@ -91,6 +91,8 @@ def get_public_landing_data(locale: str = 'en') -> dict:
         'landing_secondary_color': '#0891b2',
         'landing_bg_color': '#ffffff',
         'landing_text_color': '#1a1a2e',
+        'independent_landing_primary_color': '#7C3AED',
+        'independent_landing_secondary_color': '#0EA5E9',
     }
     for st in settings_qs:
         settings_dict[st.key] = st.value_ur if is_ur and st.value_ur else st.value
