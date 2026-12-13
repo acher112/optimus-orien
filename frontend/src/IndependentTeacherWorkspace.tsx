@@ -63,11 +63,13 @@ const MC_CSS = `
 .mcx-sub { margin:2px 0 0; font-size:23px; font-weight:800; color:#0f172a; }
 .mcx-sub span { display:inline-block; padding-bottom:5px; border-bottom:3px solid #7c3aed; }
 
-.mcx-layout { display:grid; grid-template-columns:minmax(300px,4fr) minmax(0,6.2fr); gap:20px; align-items:start; }
+.mcx-layout { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; align-items:stretch; }
+.mcx-layout > .mcx-today { order:1; }
+.mcx-stack > :nth-child(n+2) { order:2; }
 .mcx-layout.is-single { grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr)); }
-.mcx-stack { display:flex; flex-direction:column; gap:18px; min-width:0; }
+.mcx-stack { display:contents; }
 
-.mcx-card { position:relative; overflow:hidden; background:#fff; border-radius:22px; padding:26px 26px 20px; border:1px solid #eceffb; box-shadow:0 10px 30px -10px rgba(40,50,140,.18); cursor:pointer; transition:transform .18s ease, box-shadow .18s ease; display:flex; flex-direction:column; gap:18px; }
+.mcx-card { position:relative; overflow:hidden; background:#fff; border-radius:22px; padding:26px 26px 20px; min-height:262px; border:1px solid #eceffb; box-shadow:0 10px 30px -10px rgba(40,50,140,.18); cursor:pointer; transition:transform .18s ease, box-shadow .18s ease; display:flex; flex-direction:column; gap:18px; }
 .mcx-card:hover { transform:translateY(-2px); box-shadow:0 16px 36px -10px rgba(40,50,140,.26); }
 .mcx-card::before { content:''; position:absolute; left:0; right:0; top:0; height:6px; background:linear-gradient(90deg,#4d6af0 0%,#22c3e6 100%); }
 .mcx-card::after { content:''; position:absolute; right:-60px; top:30px; width:170px; height:170px; border-radius:50%; background:radial-gradient(circle,rgba(167,139,250,.16),rgba(167,139,250,0) 70%); pointer-events:none; }
@@ -83,7 +85,7 @@ const MC_CSS = `
 .mcx-info .mcx-sj { margin-top:4px; font-size:22px; font-weight:600; color:#1e293b; overflow-wrap:anywhere; }
 .mcx-time { margin-top:8px; display:flex; align-items:flex-start; gap:8px; font-size:14.5px; color:#64748b; line-height:1.4; }
 .mcx-time svg { flex:0 0 auto; margin-top:2px; }
-.mcx-foot { position:relative; z-index:1; border-top:1px solid #edf0f7; padding-top:16px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.mcx-foot { margin-top:auto; position:relative; z-index:1; border-top:1px solid #edf0f7; padding-top:16px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
 .mcx-foot .mcx-st { display:flex; align-items:center; gap:12px; font-size:18px; font-weight:700; color:#1e293b; }
 .mcx-foot .mcx-ic { width:38px; height:38px; border-radius:50%; background:#eef2ff; color:#4f6cf0; display:grid; place-items:center; }
 .mcx-foot .mcx-open { display:inline-flex; align-items:center; gap:4px; color:#0e7fa8; font-size:18px; font-weight:700; }
@@ -96,9 +98,9 @@ const MC_CSS = `
 .mcx-today-panel { position:absolute; left:0; right:0; top:58px; bottom:0; background:linear-gradient(180deg,#fefeff 0%,#f6f4ff 100%); overflow:hidden; border-top-right-radius:30px; }
 .mcx-today-yel { position:absolute; left:0; top:0; bottom:0; width:220px; background:linear-gradient(165deg,#fde68a 0%,#fbbf24 52%,#f59e0b 100%); }
 .mcx-today-wh { position:absolute; left:34px; top:-150px; width:440px; height:420px; border-radius:50%; background:linear-gradient(180deg,#fefeff 0%,#fbfaff 100%); }
-.mcx-today-p2 { position:absolute; right:-130px; bottom:-120px; width:520px; height:210px; border-radius:50%; background:linear-gradient(110deg,#ddd6fe,#bae6fd); opacity:.9; }
-.mcx-today-p1 { position:absolute; right:-70px; bottom:-120px; width:380px; height:190px; border-radius:50%; background:linear-gradient(110deg,#a78bfa 0%,#60a5fa 100%); opacity:.85; }
-.mcx-today-body { position:absolute; inset:0; z-index:2; display:flex; align-items:center; gap:26px; padding:0 34px 0 56px; }
+.mcx-today-p2 { position:absolute; right:-130px; bottom:-150px; width:520px; height:210px; border-radius:50%; background:linear-gradient(110deg,#ddd6fe,#bae6fd); opacity:.9; }
+.mcx-today-p1 { position:absolute; right:-70px; bottom:-150px; width:380px; height:190px; border-radius:50%; background:linear-gradient(110deg,#a78bfa 0%,#60a5fa 100%); opacity:.85; }
+.mcx-today-body { position:absolute; inset:0; z-index:2; display:flex; align-items:center; gap:26px; padding:0 34px 14px 56px; }
 .mcx-today-art { flex:0 0 auto; width:150px; height:150px; user-select:none; }
 .mcx-today-info h4 { margin:0; font-size:36px; line-height:1.1; font-weight:800; color:#0f172a; letter-spacing:-.4px; overflow-wrap:anywhere; }
 .mcx-today-info .mcx-gr { margin-top:2px; font-size:29px; line-height:1.15; font-weight:700; color:#6d28d9; overflow-wrap:anywhere; }
@@ -748,7 +750,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                       <span>{classGroups.length > 0 ? 'Standalone Subject Classrooms' : `My Independent Classrooms (${standalone.length})`}</span>
                     </h3>
                     <div className={`mcx-layout${classGroups.length > 0 ? ' is-single' : ''}`}>
-                      <div className="mcx-stack" style={classGroups.length > 0 ? { display: 'contents' } : undefined}>
+                      <div className="mcx-stack">
                         {standalone.map(c => (
                           <McClassCard key={c.id} room={c} onOpen={() => openRoom(c)} />
                         ))}
