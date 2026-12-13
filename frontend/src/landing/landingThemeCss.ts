@@ -325,7 +325,8 @@ export function getLandingThemeCss(
 @media (max-width:480px) {
   .ito .ito-tag { display:none; }
   .ito .ito-footer-grid { grid-template-columns:1fr; }
-  .ito .ito-hero-cta .ito-btn { width:100%; }
+  .ito .ito-hero-cta { flex-wrap:wrap; justify-content:center; }
+  .ito .ito-hero-cta .ito-btn { flex:0 1 auto; min-width:0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ito *, .ito *::before, .ito *::after { animation:none !important; transition:none !important; }

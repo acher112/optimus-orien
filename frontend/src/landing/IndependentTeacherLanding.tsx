@@ -804,7 +804,6 @@ export default function IndependentTeacherLanding({ authenticated }: Independent
         <section id="masthead" className="ito-hero">
           <ParticleField primaryColor={PRIMARY} secondaryColor={SECONDARY} />
           <div className="ito-hero-inner">
-            <span className="ito-pill ito-pill-hero"><GraduationCap size={14} color={PRIMARY} /> Independent Teacher System</span>
             <h1>OPTIMUS ORIEN</h1>
             <p>
               Your complete private teaching workspace. Manage classes, students, marks, homework, and analytics — without being part of a school.
@@ -817,7 +816,6 @@ export default function IndependentTeacherLanding({ authenticated }: Independent
                 For Schools
               </button>
             </div>
-            <small>No credit card required · Full access during trial · Cancel anytime</small>
           </div>
         </section>
 

@@ -744,9 +744,6 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
         <section id="masthead" className="ito-hero">
           <ParticleField primaryColor={primaryColor} secondaryColor={secondaryColor} />
           <div className="ito-hero-inner">
-            <span className="ito-pill ito-pill-hero">
-              <Building2 size={14} color={secondaryColor} /> School Performance Intelligence &amp; Early Intervention
-            </span>
             <h1>{heroSlide?.title || 'OPTIMUS ORIEN'}</h1>
             <p>
               {heroSlide?.subtitle ||
@@ -778,7 +775,6 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                 For Independent Teachers
               </button>
             </div>
-            <small>No credit card required · 3-day complimentary trial · Cancel anytime</small>
           </div>
         </section>
 
