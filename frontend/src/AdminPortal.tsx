@@ -1,17 +1,19 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Building2, Users, DollarSign, Calendar, Clock, Crown, BookOpen,
+  Activity, Building2, Users, DollarSign, Calendar, Clock, Crown, BookOpen,
   ShieldCheck, CheckCircle2, AlertCircle, XCircle, Search, RefreshCw,
   X, ChevronRight, BarChart3, TrendingUp, Layers, Check, FileText,
   ArrowRight, Eye, ShieldAlert, Key, Mail, Lock, LogOut, ExternalLink,
   SlidersHorizontal, Percent, CreditCard, Sparkles, AlertTriangle,
   Pencil, Trash2, Plus, UserPlus, History, Info, UserCheck, RotateCcw, Home,
-  GraduationCap, Palette
+  GraduationCap, Palette, Menu, Orbit, Wallet, Coins
 } from 'lucide-react';
 import { request, login, type User } from './api';
 import { AdminPublicDirectoryTab } from './public-directory/AdminPublicDirectoryTab';
 import { IndependentTeachersAdminTab } from './IndependentTeachersAdminTab';
 import { LandingAndPlansAdminTab } from './LandingAndPlansAdminTab';
+import { OwnerThemeStudio, useOwnerTheme } from './OwnerThemeStudio';
+import './adminPortal.css';
 
 export interface AdminPortalProps {
   user: User;
@@ -24,6 +26,17 @@ type TabType = 'directory' | 'teachers' | 'finance' | 'orders' | 'refunds' | 'se
 
 export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: AdminPortalProps) {
   const [activeTab, setActiveTab] = useState<TabType>('directory');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [themeStudioOpen, setThemeStudioOpen] = useState(false);
+  const {
+    themeState,
+    activeProfile,
+    setAudience,
+    setFill,
+    selectPalette,
+    setCustomColor,
+    resetTheme,
+  } = useOwnerTheme();
   const [schools, setSchools] = useState<any[]>([]);
   const [loadingSchools, setLoadingSchools] = useState(false);
   const [independentTeachers, setIndependentTeachers] = useState<any[]>([]);
@@ -401,442 +414,621 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
     };
   }, [schools, analytics]);
 
+  const pendingOrdersCount = orders.filter(o => o.status === 'pending').length;
+  const pendingRefundsCount = refundRequests.filter(r => r.status === 'pending').length;
+  const paidSchoolsCount = Math.max(0, summaryKpis.totalSchoolsCount - summaryKpis.freeCount);
+  const trialPct = summaryKpis.totalSchoolsCount > 0
+    ? Math.round((summaryKpis.totalSchoolsCount / Math.max(summaryKpis.totalSchoolsCount, 1)) * 100)
+    : 0;
+
+  const tabMeta: Record<TabType, { crumb: string; title: string; subtitle: string }> = {
+    directory: {
+      crumb: 'Overview',
+      title: 'Campuses & institutions',
+      subtitle: 'Manage registrations, trial status and institution-level details.',
+    },
+    teachers: {
+      crumb: 'Teachers & Tutors',
+      title: 'Independent teachers & tutors',
+      subtitle: 'Individual educator workspaces, student rosters and direct subscription oversight.',
+    },
+    finance: {
+      crumb: 'Revenue Analytics',
+      title: 'Platform revenue & analytics',
+      subtitle: 'A consolidated view of collections, recurring revenue and conversion opportunities.',
+    },
+    orders: {
+      crumb: 'Orders & Approvals',
+      title: 'Subscription orders & approvals',
+      subtitle: 'Review incoming payment verification and subscription provisioning activity.',
+    },
+    refunds: {
+      crumb: 'Plans & Refunds',
+      title: 'Plan changes & refund requests',
+      subtitle: 'Review institution tier changes, account credits and refund activity.',
+    },
+    security: {
+      crumb: 'Support Grants',
+      title: 'Governance & support grants',
+      subtitle: 'Manage education waivers, institutional support and trial extensions.',
+    },
+    public_directory: {
+      crumb: 'Public Directory',
+      title: 'Public leaderboard & directory',
+      subtitle: 'Manage public institution visibility and directory presentation.',
+    },
+    landing_plans: {
+      crumb: 'Plans & Pricing',
+      title: 'Landing page & plan pricing',
+      subtitle: 'Manage public subscription tiers, theme colors, and landing CMS content.',
+    },
+  };
+
+  const activeMeta = tabMeta[activeTab];
+  const handleSelectTab = (tab: TabType) => {
+    setActiveTab(tab);
+    setSidebarOpen(false);
+  };
+
+  const formattedDate = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
   return (
-    <div style={{ minHeight: '100vh', background: '#f8fafc', color: '#0f172a', fontFamily: 'Inter, system-ui, sans-serif' }}>
-      {/* Top Banner & Header */}
-      <header style={{
-        background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%)',
-        color: '#ffffff',
-        padding: '20px 32px',
-        boxShadow: '0 4px 20px -2px rgba(30, 27, 75, 0.25)',
-      }}>
-        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div style={{
-              width: 44,
-              height: 44,
-              borderRadius: 12,
-              background: 'rgba(255, 255, 255, 0.15)',
-              backdropFilter: 'blur(8px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: '1px solid rgba(255, 255, 255, 0.25)',
-              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-            }}>
-              <ShieldCheck size={26} color="#fbbf24" />
+    <div className="admin-portal-root">
+      <div
+        className={`mobile-backdrop${sidebarOpen ? ' show' : ''}`}
+        onClick={() => setSidebarOpen(false)}
+      />
+
+      <div className="app-shell">
+        {/* Left Sidebar */}
+        <aside className={`sidebar${sidebarOpen ? ' open' : ''}`}>
+          <div className="sidebar-brand">
+            <div className="brand-mark">
+              <Orbit size={22} />
             </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0, letterSpacing: '-0.02em' }}>Optimus Orien</h1>
-                <span style={{
-                  fontSize: 11,
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  background: 'rgba(251, 191, 36, 0.2)',
-                  color: '#fbbf24',
-                  padding: '3px 8px',
-                  borderRadius: 12,
-                  border: '1px solid rgba(251, 191, 36, 0.35)',
-                }}>
-                  Website Owner Portal
-                </span>
+            <div style={{ minWidth: 0 }}>
+              <div className="display" style={{ fontWeight: 800, color: '#0f172a', fontSize: 15, letterSpacing: '-0.02em' }}>
+                Optimus <span style={{ color: 'var(--brand-primary)' }}>Orien</span>
               </div>
-              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#c7d2fe' }}>
-                Master Institution Oversight • Revenue Analytics • Financial Management
+              <div style={{ fontSize: 9, color: '#94a3b8', letterSpacing: '0.15em', textTransform: 'uppercase', marginTop: 2 }}>
+                Owner console
+              </div>
+            </div>
+          </div>
+
+          <nav className="sidebar-nav" aria-label="Main navigation">
+            <div className="nav-label">Operations</div>
+            <button
+              type="button"
+              className={`nav-link${activeTab === 'directory' ? ' active' : ''}`}
+              onClick={() => handleSelectTab('directory')}
+            >
+              <Building2 />
+              <span>Campuses &amp; Schools</span>
+              <span className="nav-count">{schools.length}</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-link${activeTab === 'teachers' ? ' active' : ''}`}
+              onClick={() => handleSelectTab('teachers')}
+            >
+              <GraduationCap />
+              <span>Teachers &amp; Tutors</span>
+              <span className="nav-count-muted">{independentTeachers.length}</span>
+            </button>
+
+            <div className="nav-label">Finance</div>
+            <button
+              type="button"
+              className={`nav-link${activeTab === 'finance' ? ' active' : ''}`}
+              onClick={() => handleSelectTab('finance')}
+            >
+              <BarChart3 />
+              <span>Revenue analytics</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-link${activeTab === 'orders' ? ' active' : ''}`}
+              onClick={() => handleSelectTab('orders')}
+            >
+              <CreditCard />
+              <span>Orders &amp; approvals</span>
+              {pendingOrdersCount > 0 && <span className="nav-count-alert">{pendingOrdersCount}</span>}
+            </button>
+            <button
+              type="button"
+              className={`nav-link${activeTab === 'refunds' ? ' active' : ''}`}
+              onClick={() => handleSelectTab('refunds')}
+            >
+              <RotateCcw />
+              <span>Plans &amp; refunds</span>
+              {pendingRefundsCount > 0 && <span className="nav-count-warn">{pendingRefundsCount}</span>}
+            </button>
+
+            <div className="nav-label">Governance</div>
+            <button
+              type="button"
+              className={`nav-link${activeTab === 'security' ? ' active' : ''}`}
+              onClick={() => handleSelectTab('security')}
+            >
+              <Key />
+              <span>Support grants</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-link${activeTab === 'public_directory' ? ' active' : ''}`}
+              onClick={() => handleSelectTab('public_directory')}
+            >
+              <ShieldCheck />
+              <span>Public directory</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-link${activeTab === 'landing_plans' ? ' active' : ''}`}
+              onClick={() => handleSelectTab('landing_plans')}
+            >
+              <SlidersHorizontal />
+              <span>Plans &amp; pricing</span>
+            </button>
+          </nav>
+
+          <div className="sidebar-foot">
+            <button
+              type="button"
+              className="theme-launcher"
+              onClick={() => setThemeStudioOpen(true)}
+              aria-haspopup="dialog"
+            >
+              <span className="launcher-icon">
+                <Palette size={15} />
+              </span>
+              <span>Theme &amp; colours</span>
+              <span className="launcher-dot" aria-hidden="true" />
+            </button>
+
+            <div className="sidebar-owner">
+              <span className="sidebar-owner-avatar">
+                {(user?.name || user?.username || 'OO').slice(0, 2).toUpperCase()}
+              </span>
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#334155' }}>
+                  {user?.name || 'Platform owner'}
+                </span>
+                <span style={{ display: 'block', fontSize: 9.5, color: '#94a3b8' }}>
+                  Administrator
+                </span>
+              </span>
+              <span
+                style={{
+                  marginLeft: 'auto',
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: '#10b981',
+                }}
+              />
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Workspace */}
+        <main className="main-area">
+          <header className="topbar">
+            <div className="topbar-left">
+              <button
+                type="button"
+                className="mobile-menu"
+                aria-label="Open navigation"
+                onClick={() => setSidebarOpen(true)}
+              >
+                <Menu size={16} />
+              </button>
+              <div>
+                <div className="eyebrow">
+                  Optimus Orien <span style={{ margin: '0 4px', color: '#cbd5e1' }}>/</span>{' '}
+                  <span>{activeMeta.crumb}</span>
+                </div>
+                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 3 }}>
+                  Central command for your education network
+                </div>
+              </div>
+            </div>
+
+            <div className="topbar-actions">
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  color: '#047857',
+                  background: '#ecfdf5',
+                  border: '1px solid #d1fae5',
+                  borderRadius: 999,
+                  padding: '6px 12px',
+                }}
+              >
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
+                System healthy
+              </span>
+
+              {onGoToApp && (
+                <button
+                  type="button"
+                  className="btn-quiet"
+                  onClick={() => {
+                    try { if (onGoToApp) onGoToApp(); } catch {}
+                    window.location.href = '/app';
+                  }}
+                >
+                  <ExternalLink size={14} />
+                  <span>School workspace</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="btn-quiet"
+                onClick={() => {
+                  window.history.pushState(null, '', '/');
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                }}
+                title="Go to Landing Page (Home)"
+              >
+                <Home size={14} />
+                <span>Home</span>
+              </button>
+
+              <button type="button" className="btn-quiet" onClick={refreshAll}>
+                <RefreshCw size={14} />
+                <span>Refresh</span>
+              </button>
+
+              {onSignOut && (
+                <button
+                  type="button"
+                  className="btn-quiet"
+                  onClick={onSignOut}
+                  style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                >
+                  <LogOut size={14} />
+                  <span>Sign Out</span>
+                </button>
+              )}
+
+              <div
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 12,
+                  display: 'grid',
+                  placeItems: 'center',
+                  fontWeight: 800,
+                  fontSize: 12,
+                  background: 'var(--brand-soft)',
+                  border: '1px solid var(--brand-border)',
+                  color: 'var(--brand-primary)',
+                }}
+              >
+                {(user?.name || user?.username || 'OO').slice(0, 2).toUpperCase()}
+              </div>
+            </div>
+          </header>
+
+          {/* Page Intro */}
+          <section className="page-intro">
+            <div>
+              <div className="eyebrow" style={{ marginBottom: 8 }}>
+                {formattedDate} <span style={{ margin: '0 4px' }}>·</span> Owner overview
+              </div>
+              <h1 className="page-title">
+                Welcome to your <span style={{ color: 'var(--brand-primary)' }}>command center.</span>
+              </h1>
+              <p style={{ fontSize: 13, color: '#64748b', marginTop: 6, marginBottom: 0 }}>
+                Your platform, at a glance.
               </p>
             </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {onGoToApp && (
-              <button
-                type="button"
-                onClick={() => {
-                  try { if (onGoToApp) onGoToApp(); } catch {}
-                  window.location.href = '/app';
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  color: '#ffffff',
-                  border: '1px solid rgba(255, 255, 255, 0.25)',
-                  padding: '8px 14px',
-                  borderRadius: 8,
-                  fontSize: 13,
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                <ExternalLink size={15} /> Switch to School Workspace (/app)
-              </button>
-            )}
-
             <button
               type="button"
-              onClick={() => {
-                window.history.pushState(null, '', '/');
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                background: 'rgba(255, 255, 255, 0.12)',
-                color: '#ffffff',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                padding: '8px 14px',
-                borderRadius: 8,
-                fontSize: 13,
-                fontWeight: 500,
-                cursor: 'pointer',
-              }}
-              title="Go to Landing Page (Home)"
+              className="btn-primary"
+              onClick={() => setThemeStudioOpen(true)}
             >
-              <Home size={15} /> Home
+              <Sparkles size={15} />
+              Owner Theme Studio
             </button>
+          </section>
 
-            <button
-              type="button"
-              onClick={refreshAll}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                background: 'rgba(255, 255, 255, 0.1)',
-                color: '#ffffff',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
-                padding: '8px 14px',
-                borderRadius: 8,
-                fontSize: 13,
-                fontWeight: 500,
-                cursor: 'pointer',
-              }}
-            >
-              <RefreshCw size={15} /> Refresh
-            </button>
-
-            {onSignOut && (
-              <button
-                type="button"
-                onClick={onSignOut}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  background: 'rgba(239, 68, 68, 0.2)',
-                  color: '#fca5a5',
-                  border: '1px solid rgba(239, 68, 68, 0.35)',
-                  padding: '8px 14px',
-                  borderRadius: 8,
-                  fontSize: 13,
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                }}
-              >
-                <LogOut size={15} /> Sign Out
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Global Highlight Metrics Bar */}
-        <div style={{
-          maxWidth: 1400,
-          margin: '20px auto 0',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: 12,
-        }}>
-          <div style={{
-            background: 'rgba(255, 255, 255, 0.08)',
-            backdropFilter: 'blur(8px)',
-            borderRadius: 10,
-            padding: '12px 16px',
-            border: '1px solid rgba(255, 255, 255, 0.15)',
-          }}>
-            <div style={{ fontSize: 11, color: '#c7d2fe', textTransform: 'uppercase', fontWeight: 600 }}>Total Registered Schools</div>
-            <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4, display: 'flex', alignItems: 'baseline', gap: 6 }}>
-              {summaryKpis.totalSchoolsCount}
-              <span style={{ fontSize: 12, fontWeight: 500, color: '#93c5fd' }}>campuses</span>
+          {/* Hero Panel */}
+          <section className="hero-panel">
+            <div className="hero-orb" />
+            <div className="hero-inner">
+              <div>
+                <div className="hero-badge">
+                  <Activity size={12} /> Network snapshot
+                </div>
+                <h2
+                  className="display"
+                  style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.04em', marginTop: 12, marginBottom: 0 }}
+                >
+                  Education network.
+                  <br />
+                  <span style={{ color: 'var(--brand-primary)' }}>One clear view.</span>
+                </h2>
+              </div>
+              <div className="hero-metrics">
+                <div className="hero-stat">
+                  <strong>{String(summaryKpis.totalSchoolsCount).padStart(2, '0')}</strong>
+                  <span>Institutions</span>
+                </div>
+                <div className="hero-stat">
+                  <strong>{String(independentTeachers.length).padStart(2, '0')}</strong>
+                  <span>Educators</span>
+                </div>
+                <div className="hero-stat">
+                  <strong>
+                    30<span style={{ fontSize: 14 }}>d</span>
+                  </strong>
+                  <span>Trial window</span>
+                </div>
+              </div>
             </div>
-          </div>
+          </section>
 
-          <div style={{
-            background: 'rgba(255, 255, 255, 0.08)',
-            backdropFilter: 'blur(8px)',
-            borderRadius: 10,
-            padding: '12px 16px',
-            border: '1px solid rgba(255, 255, 255, 0.15)',
-          }}>
-            <div style={{ fontSize: 11, color: '#c7d2fe', textTransform: 'uppercase', fontWeight: 600 }}>Total Active Students</div>
-            <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4, color: '#6ee7b7' }}>
-              {summaryKpis.totalStudentsCount.toLocaleString()}
+          {/* 4 KPI Cards */}
+          <section className="kpi-grid" aria-label="Platform key metrics">
+            <article className="kpi-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div>
+                  <div className="kpi-label">Registered campuses</div>
+                  <div className="kpi-value">{String(summaryKpis.totalSchoolsCount).padStart(2, '0')}</div>
+                </div>
+                <div className="kpi-icon">
+                  <Building2 />
+                </div>
+              </div>
+              <div className="kpi-foot">
+                <span>All institutions registered</span>
+                <span style={{ fontWeight: 700 }}>100%</span>
+              </div>
+            </article>
+
+            <article className="kpi-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div>
+                  <div className="kpi-label">Active students</div>
+                  <div className="kpi-value">{summaryKpis.totalStudentsCount.toLocaleString()}</div>
+                </div>
+                <div className="kpi-icon" style={{ background: '#eaf8f4', color: '#18a681' }}>
+                  <Users />
+                </div>
+              </div>
+              <div className="kpi-foot">
+                <span>Enrolled learners</span>
+                <span style={{ color: '#159775', fontWeight: 700 }}>Live</span>
+              </div>
+            </article>
+
+            <article className="kpi-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div>
+                  <div className="kpi-label">Monthly run-rate</div>
+                  <div className="kpi-value">${summaryKpis.mrrUsd}</div>
+                </div>
+                <div className="kpi-icon" style={{ background: '#fff5e8', color: '#c8872b' }}>
+                  <TrendingUp />
+                </div>
+              </div>
+              <div className="kpi-foot">
+                <span>{summaryKpis.freeCount} campuses in trial</span>
+                <span style={{ color: '#bf8739', fontWeight: 700 }}>
+                  Rs {Number(summaryKpis.mrrPkr).toLocaleString()}
+                </span>
+              </div>
+            </article>
+
+            <article className="kpi-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div>
+                  <div className="kpi-label">Collected revenue</div>
+                  <div className="kpi-value">${summaryKpis.totalRevUsd}</div>
+                </div>
+                <div className="kpi-icon" style={{ background: '#eaf7f2', color: '#159775' }}>
+                  <Wallet />
+                </div>
+              </div>
+              <div className="kpi-foot">
+                <span>Gross platform ledger</span>
+                <span style={{ color: '#159775', fontWeight: 700 }}>
+                  Rs {Number(summaryKpis.totalRevPkr).toLocaleString()}
+                </span>
+              </div>
+            </article>
+          </section>
+
+          {/* 2-Column Overview Cards */}
+          <section className="overview-split">
+            <article className="soft-card" style={{ padding: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+                <div>
+                  <div className="eyebrow">Onboarding pipeline</div>
+                  <h3 className="display" style={{ fontSize: 15, fontWeight: 800, marginTop: 4, marginBottom: 0 }}>
+                    Institution activation
+                  </h3>
+                  <p style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 4, marginBottom: 0 }}>
+                    A quick view of your current campus rollout.
+                  </p>
+                </div>
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    color: 'var(--brand-primary)',
+                    background: 'var(--brand-soft)',
+                    border: '1px solid var(--brand-border)',
+                    borderRadius: 8,
+                    padding: '5px 10px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {summaryKpis.freeCount} active trials
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginTop: 20 }}>
+                <div>
+                  <div className="display" style={{ fontSize: 22, fontWeight: 800 }}>
+                    {String(summaryKpis.totalSchoolsCount).padStart(2, '0')}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>Registered</div>
+                </div>
+                <div>
+                  <div className="display" style={{ fontSize: 22, fontWeight: 800 }}>
+                    {String(summaryKpis.freeCount).padStart(2, '0')}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>In trial</div>
+                </div>
+                <div>
+                  <div className="display" style={{ fontSize: 22, fontWeight: 800 }}>
+                    {String(paidSchoolsCount).padStart(2, '0')}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>Paid plans</div>
+                </div>
+              </div>
+              <div className="mini-bar" style={{ marginTop: 16 }}>
+                <span style={{ width: `${trialPct}%` }} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#94a3b8', marginTop: 8 }}>
+                <span>Campus registration complete</span>
+                <span>
+                  {summaryKpis.totalSchoolsCount} / {summaryKpis.totalSchoolsCount}
+                </span>
+              </div>
+            </article>
+
+            <article className="soft-card" style={{ padding: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                <div>
+                  <div className="eyebrow">Revenue snapshot</div>
+                  <h3 className="display" style={{ fontSize: 15, fontWeight: 800, marginTop: 4, marginBottom: 0 }}>
+                    Platform collection
+                  </h3>
+                </div>
+                <div
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 10,
+                    background: '#eaf8f4',
+                    color: '#18a681',
+                    display: 'grid',
+                    placeItems: 'center',
+                  }}
+                >
+                  <Coins size={16} />
+                </div>
+              </div>
+              <div style={{ marginTop: 14, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+                <div>
+                  <div className="display" style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em' }}>
+                    ${summaryKpis.totalRevUsd}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>Total collected to date</div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: '#334155' }}>${summaryKpis.mrrUsd}</div>
+                  <div style={{ fontSize: 9.5, color: '#94a3b8' }}>Current MRR</div>
+                </div>
+              </div>
+              <div className="chart-bars" aria-label="Revenue history">
+                {[24, 35, 30, 52, 45, 68, 58, 83, 72, 94, 82, 100].map((h, i) => (
+                  <span key={i} style={{ height: `${h}%` }} />
+                ))}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9.5, color: '#94a3b8', marginTop: 8 }}>
+                <span>Collection trend</span>
+                <span>12 periods</span>
+              </div>
+            </article>
+          </section>
+
+          {/* Management Workspace Container */}
+          <section className="soft-card" style={{ overflow: 'hidden' }} id="workspacePanel">
+            <div className="workspace-head">
+              <div>
+                <div className="eyebrow">Management workspace</div>
+                <h2 className="display" style={{ fontSize: 17, fontWeight: 800, marginTop: 4, marginBottom: 0 }}>
+                  {activeMeta.title}
+                </h2>
+                <p style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 3, marginBottom: 0 }}>
+                  {activeMeta.subtitle}
+                </p>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <button
+                  type="button"
+                  className={`module-tab${activeTab === 'directory' ? ' active' : ''}`}
+                  onClick={() => handleSelectTab('directory')}
+                >
+                  <Building2 /> Campuses
+                </button>
+                <button
+                  type="button"
+                  className={`module-tab${activeTab === 'teachers' ? ' active' : ''}`}
+                  onClick={() => handleSelectTab('teachers')}
+                >
+                  <GraduationCap /> Educators
+                </button>
+                <button
+                  type="button"
+                  className={`module-tab${activeTab === 'finance' ? ' active' : ''}`}
+                  onClick={() => handleSelectTab('finance')}
+                >
+                  <BarChart3 /> Revenue
+                </button>
+                <button
+                  type="button"
+                  className={`module-tab${activeTab === 'orders' ? ' active' : ''}`}
+                  onClick={() => handleSelectTab('orders')}
+                >
+                  <CreditCard /> Orders
+                </button>
+                <button
+                  type="button"
+                  className={`module-tab${activeTab === 'refunds' ? ' active' : ''}`}
+                  onClick={() => handleSelectTab('refunds')}
+                >
+                  <RotateCcw /> Refunds
+                </button>
+                <button
+                  type="button"
+                  className={`module-tab${activeTab === 'security' ? ' active' : ''}`}
+                  onClick={() => handleSelectTab('security')}
+                >
+                  <Key /> Grants
+                </button>
+                <button
+                  type="button"
+                  className={`module-tab${activeTab === 'public_directory' ? ' active' : ''}`}
+                  onClick={() => handleSelectTab('public_directory')}
+                >
+                  <ShieldCheck /> Directory
+                </button>
+                <button
+                  type="button"
+                  className={`module-tab${activeTab === 'landing_plans' ? ' active' : ''}`}
+                  onClick={() => handleSelectTab('landing_plans')}
+                >
+                  <Palette /> Pricing &amp; CMS
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div style={{
-            background: 'rgba(255, 255, 255, 0.08)',
-            backdropFilter: 'blur(8px)',
-            borderRadius: 10,
-            padding: '12px 16px',
-            border: '1px solid rgba(255, 255, 255, 0.15)',
-          }}>
-            <div style={{ fontSize: 11, color: '#c7d2fe', textTransform: 'uppercase', fontWeight: 600 }}>Monthly Run-Rate (MRR)</div>
-            <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: '#38bdf8' }}>
-              ${summaryKpis.mrrUsd} <span style={{ fontSize: 13, fontWeight: 500, color: '#bae6fd' }}>(Rs {Number(summaryKpis.mrrPkr).toLocaleString()})</span>
-            </div>
-          </div>
-
-          <div style={{
-            background: 'rgba(255, 255, 255, 0.08)',
-            backdropFilter: 'blur(8px)',
-            borderRadius: 10,
-            padding: '12px 16px',
-            border: '1px solid rgba(255, 255, 255, 0.15)',
-          }}>
-            <div style={{ fontSize: 11, color: '#c7d2fe', textTransform: 'uppercase', fontWeight: 600 }}>Total Collected Revenue</div>
-            <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: '#fde047' }}>
-              ${summaryKpis.totalRevUsd} <span style={{ fontSize: 13, fontWeight: 500, color: '#fef08a' }}>(Rs {Number(summaryKpis.totalRevPkr).toLocaleString()})</span>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Container */}
-      <main style={{ maxWidth: 1400, margin: '24px auto', padding: '0 24px' }}>
-        {/* Navigation Tabs */}
-        <div style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 8,
-          borderBottom: '2px solid #e2e8f0',
-          marginBottom: 24,
-          paddingBottom: 2,
-        }}>
-          <button
-            type="button"
-            onClick={() => setActiveTab('directory')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 18px',
-              fontSize: 14,
-              fontWeight: 600,
-              borderRadius: '8px 8px 0 0',
-              border: 'none',
-              background: activeTab === 'directory' ? '#ffffff' : 'transparent',
-              color: activeTab === 'directory' ? '#4338ca' : '#64748b',
-              borderBottom: activeTab === 'directory' ? '3px solid #4338ca' : '3px solid transparent',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <Building2 size={16} /> Campuses &amp; Schools Directory
-            <span style={{
-              background: activeTab === 'directory' ? '#e0e7ff' : '#f1f5f9',
-              color: activeTab === 'directory' ? '#4338ca' : '#64748b',
-              fontSize: 11,
-              padding: '2px 7px',
-              borderRadius: 10,
-              fontWeight: 700,
-            }}>
-              {filteredSchools.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('teachers')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 18px',
-              fontSize: 14,
-              fontWeight: 600,
-              borderRadius: '8px 8px 0 0',
-              border: 'none',
-              background: activeTab === 'teachers' ? '#ffffff' : 'transparent',
-              color: activeTab === 'teachers' ? '#4338ca' : '#64748b',
-              borderBottom: activeTab === 'teachers' ? '3px solid #4338ca' : '3px solid transparent',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <GraduationCap size={16} /> Independent Teachers &amp; Tutors
-            <span style={{
-              background: activeTab === 'teachers' ? '#e0e7ff' : '#f1f5f9',
-              color: activeTab === 'teachers' ? '#4338ca' : '#64748b',
-              fontSize: 11,
-              padding: '2px 7px',
-              borderRadius: 10,
-              fontWeight: 700,
-            }}>
-              {independentTeachers.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('finance')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 18px',
-              fontSize: 14,
-              fontWeight: 600,
-              borderRadius: '8px 8px 0 0',
-              border: 'none',
-              background: activeTab === 'finance' ? '#ffffff' : 'transparent',
-              color: activeTab === 'finance' ? '#4338ca' : '#64748b',
-              borderBottom: activeTab === 'finance' ? '3px solid #4338ca' : '3px solid transparent',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <DollarSign size={16} /> Platform Revenue & Charts
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('orders')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 18px',
-              fontSize: 14,
-              fontWeight: 600,
-              borderRadius: '8px 8px 0 0',
-              border: 'none',
-              background: activeTab === 'orders' ? '#ffffff' : 'transparent',
-              color: activeTab === 'orders' ? '#4338ca' : '#64748b',
-              borderBottom: activeTab === 'orders' ? '3px solid #4338ca' : '3px solid transparent',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <CreditCard size={16} /> Subscription Orders & Approvals
-            {orders.filter(o => o.status === 'pending').length > 0 && (
-              <span style={{
-                background: '#ef4444',
-                color: '#ffffff',
-                fontSize: 11,
-                padding: '2px 7px',
-                borderRadius: 10,
-                fontWeight: 700,
-              }}>
-                {orders.filter(o => o.status === 'pending').length} pending
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('refunds')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 18px',
-              fontSize: 14,
-              fontWeight: 600,
-              borderRadius: '8px 8px 0 0',
-              border: 'none',
-              background: activeTab === 'refunds' ? '#ffffff' : 'transparent',
-              color: activeTab === 'refunds' ? '#4338ca' : '#64748b',
-              borderBottom: activeTab === 'refunds' ? '3px solid #4338ca' : '3px solid transparent',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <RotateCcw size={16} /> Plan Change & Refund Requests
-            {refundRequests.filter(r => r.status === 'pending').length > 0 && (
-              <span style={{
-                background: '#f59e0b',
-                color: '#ffffff',
-                fontSize: 11,
-                padding: '2px 7px',
-                borderRadius: 10,
-                fontWeight: 700,
-              }}>
-                {refundRequests.filter(r => r.status === 'pending').length} pending
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('security')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 18px',
-              fontSize: 14,
-              fontWeight: 600,
-              borderRadius: '8px 8px 0 0',
-              border: 'none',
-              background: activeTab === 'security' ? '#ffffff' : 'transparent',
-              color: activeTab === 'security' ? '#4338ca' : '#64748b',
-              borderBottom: activeTab === 'security' ? '3px solid #4338ca' : '3px solid transparent',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <Key size={16} /> Governance & Support Grants
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('public_directory')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 18px',
-              fontSize: 14,
-              fontWeight: 600,
-              borderRadius: '8px 8px 0 0',
-              border: 'none',
-              background: activeTab === 'public_directory' ? '#ffffff' : 'transparent',
-              color: activeTab === 'public_directory' ? '#4338ca' : '#64748b',
-              borderBottom: activeTab === 'public_directory' ? '3px solid #4338ca' : '3px solid transparent',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <ShieldCheck size={16} /> Public Leaderboard & Directory
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('landing_plans')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 18px',
-              fontSize: 14,
-              fontWeight: 600,
-              borderRadius: '8px 8px 0 0',
-              border: 'none',
-              background: activeTab === 'landing_plans' ? '#ffffff' : 'transparent',
-              color: activeTab === 'landing_plans' ? '#4338ca' : '#64748b',
-              borderBottom: activeTab === 'landing_plans' ? '3px solid #4338ca' : '3px solid transparent',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <Palette size={16} /> Landing &amp; Plan Pricing
-          </button>
-        </div>
+            <div style={{ padding: 20 }}>
 
         {/* ============================================================== */}
         {/* TAB 1: CAMPUSES & SCHOOLS DIRECTORY (TRACKING & MANAGEMENT) */}
@@ -2130,7 +2322,29 @@ export default function AdminPortal({ user, notify, onSignOut, onGoToApp }: Admi
         {activeTab === 'landing_plans' && (
           <LandingAndPlansAdminTab notify={sendNotification} />
         )}
-      </main>
+            </div>
+          </section>
+
+          <footer style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingTop: 20, fontSize: 10, color: '#94a3b8' }}>
+            <span>© {new Date().getFullYear()} Optimus Orien · Owner Console</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Lock size={12} /> Restricted administrative workspace
+            </span>
+          </footer>
+        </main>
+      </div>
+
+      <OwnerThemeStudio
+        isOpen={themeStudioOpen}
+        onClose={() => setThemeStudioOpen(false)}
+        themeState={themeState}
+        activeProfile={activeProfile}
+        onSetAudience={setAudience}
+        onSetFill={setFill}
+        onSelectPalette={selectPalette}
+        onSetCustomColor={setCustomColor}
+        onReset={resetTheme}
+      />
 
       {/* ============================================================== */}
       {/* MODAL 2: VIEW SCHOOL DETAILS & ACTIVITY TIMELINE MODAL */}

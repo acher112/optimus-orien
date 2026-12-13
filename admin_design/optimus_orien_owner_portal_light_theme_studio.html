@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>Optimus Orien — Owner Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root {
+      --ink: #172033;
+      --muted: #7b8497;
+      --line: #e9edf4;
+      --paper: #f7f8fc;
+      --navy: #172238;
+      --brand-primary: #7048ee;
+      --brand-secondary: #20a9e0;
+      --brand-deep: #4224a8;
+      --brand-deep-secondary: #166f9d;
+      --brand-primary-rgb: 112,72,238;
+      --brand-soft: #f2efff;
+      --brand-border: #e1d9ff;
+      --brand-fill: linear-gradient(110deg,var(--brand-deep),var(--brand-deep-secondary));
+      --brand-header-fill: linear-gradient(110deg,var(--brand-primary),var(--brand-secondary));
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: 'DM Sans', sans-serif; -webkit-font-smoothing: antialiased; }
+    h1,h2,h3,h4,.display { font-family: 'Manrope', sans-serif; }
+    button, input, select { font: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+    .app-shell { min-height: 100vh; display: grid; grid-template-columns: 264px minmax(0,1fr); }
+    .sidebar { background:#fff; color:#334155; border-right:1px solid #e9edf4; min-height:100vh; padding:24px 16px 18px; position:sticky; top:0; height:100vh; display:flex; flex-direction:column; z-index:40; box-shadow:8px 0 26px rgba(25,35,58,.025); }
+    .brand-mark { width:42px; height:42px; display:grid; place-items:center; border-radius:14px; color:#fff; background:var(--brand-fill); border:1px solid rgba(var(--brand-primary-rgb),.12); box-shadow:0 7px 16px rgba(var(--brand-primary-rgb),.18); }
+    .nav-label { color:#a0a8b7; font-size:9px; letter-spacing:.15em; font-weight:800; text-transform:uppercase; padding:0 12px; margin:24px 0 8px; }
+    .nav-link { width:100%; display:flex; align-items:center; gap:11px; padding:10px 12px; border-radius:11px; color:#687386; font-size:12px; font-weight:650; text-align:left; transition:all .18s ease; border:1px solid transparent; cursor:pointer; background:transparent; }
+    .nav-link svg { width:17px; height:17px; stroke-width:1.85; color:#98a1b1; }
+    .nav-link:hover { color:#263247; background:#f7f8fc; }
+    .nav-link.active { color:var(--brand-primary); background:var(--brand-soft); border-color:var(--brand-border); box-shadow:inset 3px 0 0 var(--brand-primary); }
+    .nav-link.active svg { color:var(--brand-primary); }
+    .nav-count { margin-left:auto; font-size:10px; font-weight:800; color:var(--brand-primary); background:var(--brand-soft); border:1px solid var(--brand-border); border-radius:7px; padding:3px 7px; }
+    .sidebar-foot { margin-top:auto; border:1px solid #edf0f5; background:#fbfcfe; padding:11px; border-radius:15px; }
+    .main-area { min-width:0; padding:0 34px 34px; }
+    .topbar { min-height:76px; display:flex; justify-content:space-between; align-items:center; gap:18px; border-bottom:1px solid #e9edf3; }
+    .eyebrow { color:#8992a4; font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+    .page-title { font-size:clamp(24px,2.2vw,32px); letter-spacing:-.045em; line-height:1.15; font-weight:800; color:#171f32; }
+    .soft-card { background:#fff; border:1px solid var(--line); border-radius:19px; box-shadow:0 3px 12px rgba(25,35,58,.025); }
+    .kpi-card { background:#fff; border:1px solid var(--line); border-radius:18px; padding:19px; position:relative; overflow:hidden; min-height:147px; transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease; }
+    .kpi-card:hover { transform:translateY(-3px); box-shadow:0 14px 30px rgba(27,37,63,.07); border-color:#dce1ed; }
+    .kpi-icon { width:39px;height:39px;border-radius:13px;display:grid;place-items:center; }
+    .kpi-icon svg { width:18px;height:18px; }
+    .kpi-value { font-family:'Manrope',sans-serif; font-size:29px; font-weight:800; letter-spacing:-.055em; color:#182136; line-height:1.1; }
+    .kpi-label { font-size:11px; color:#8992a4; font-weight:700; letter-spacing:.09em; text-transform:uppercase; }
+    .kpi-foot { border-top:1px solid #f0f2f6; margin-top:14px; padding-top:11px; color:#8c95a7; font-size:11px; display:flex;align-items:center;justify-content:space-between;gap:8px; }
+    .hero-panel { color:#202b42; border:1px solid var(--brand-border); border-radius:22px; background:radial-gradient(circle at 86% 12%,var(--brand-soft),transparent 33%),linear-gradient(112deg,#fff 0%,#fbfbff 58%,#f7f9ff 100%); padding:24px 26px; position:relative; overflow:hidden; box-shadow:0 8px 24px rgba(25,35,58,.035); }
+    .hero-panel:after { content:''; position:absolute; width:230px;height:230px;right:-92px;top:-120px;border-radius:50%;border:1px solid rgba(var(--brand-primary-rgb),.10);box-shadow:0 0 0 24px rgba(var(--brand-primary-rgb),.025),0 0 0 50px rgba(var(--brand-primary-rgb),.018); }
+    .hero-orb { position:absolute; right:12%; bottom:-66px; width:185px;height:185px;border-radius:50%;background:linear-gradient(140deg,rgba(var(--brand-primary-rgb),.055),rgba(255,255,255,0));border:1px solid rgba(var(--brand-primary-rgb),.09); }
+    .hero-stat { border-left:1px solid #e8ebf3; padding-left:22px; }
+    .hero-stat:first-child { border-left:0;padding-left:0; }
+    .hero-stat strong { display:block;font-family:'Manrope',sans-serif;font-size:24px;letter-spacing:-.04em;color:#202a40; }
+    .hero-stat span { color:#8590a4;font-size:11px; }
+    .hero-panel .text-indigo-100 { color:var(--brand-primary)!important; }
+    .hero-panel h2 span { color:var(--brand-primary)!important; }
+    .hero-panel p { color:#778298!important; }
+    .hero-panel .border-white\/15 { border-color:var(--brand-border)!important; }
+    .hero-panel .bg-white\/\[\.08\] { background:var(--brand-soft)!important; }
+    .toolbar-input { width:100%; border:1px solid #e6eaf1; background:#f9fafc; border-radius:11px; padding:11px 13px 11px 39px; color:#273249; outline:none; font-size:13px; transition:all .18s; }
+    .toolbar-input:focus { background:#fff;border-color:var(--brand-primary);box-shadow:0 0 0 3px rgba(var(--brand-primary-rgb),.10); }
+    .filter-select { border:1px solid #e6eaf1;background:#f9fafc;border-radius:11px;padding:10px 34px 10px 12px;color:#455067;font-size:12px;font-weight:600;outline:none; }
+    .filter-select:focus { border-color:var(--brand-primary); }
+    .btn-primary { background:var(--brand-primary);color:white;border:1px solid var(--brand-primary);border-radius:11px;padding:10px 14px;font-weight:700;font-size:12px;display:inline-flex;align-items:center;gap:8px;box-shadow:0 5px 12px rgba(var(--brand-primary-rgb),.18);transition:all .18s;cursor:pointer; }
+    .btn-primary:hover { background:var(--brand-deep);border-color:var(--brand-deep);transform:translateY(-1px);box-shadow:0 8px 17px rgba(var(--brand-primary-rgb),.23); }
+    .btn-quiet { background:#fff;color:#576176;border:1px solid #e7eaf1;border-radius:11px;padding:9px 12px;font-weight:700;font-size:12px;display:inline-flex;align-items:center;gap:8px;transition:all .18s;cursor:pointer; }
+    .btn-quiet:hover { background:#f8f9fc;border-color:#d7dcea;color:#242e44; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%;min-width:1100px;border-collapse:separate;border-spacing:0; }
+    thead th { color:#929bad;background:#fafbfc;font-size:9px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;padding:13px 12px;text-align:left;border-top:1px solid #eff1f5;border-bottom:1px solid #edf0f5;white-space:nowrap; }
+    thead th:first-child { padding-left:21px; }
+    tbody td { padding:15px 12px;border-bottom:1px solid #f0f2f6;vertical-align:top;font-size:12px;color:#667087; }
+    tbody tr:last-child td { border-bottom:0; }
+    tbody tr:hover { background:#fbfbfe; }
+    .campus-avatar { width:36px;height:36px;display:grid;place-items:center;border-radius:12px;font-weight:800;font-family:'Manrope',sans-serif;font-size:13px;flex-shrink:0;border:1px solid; }
+    .status-pill { display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 9px;font-size:9px;font-weight:800;letter-spacing:.05em;white-space:nowrap; }
+    .status-pill:before { content:'';width:5px;height:5px;border-radius:50%;background:currentColor; }
+    .trial { color:#a66c16;background:#fff7e8;border:1px solid #f6e4bf; }
+    .active-status { color:#16866c;background:#eaf8f3;border:1px solid #cfefe4; }
+    .expired { color:#c15b65;background:#fff0f1;border:1px solid #f7d9dc; }
+    .action-btn { width:29px;height:29px;display:inline-grid;place-items:center;border:1px solid #e8ebf2;border-radius:9px;background:#fff;color:#737e93;cursor:pointer;transition:all .15s; }
+    .action-btn:hover { color:var(--brand-primary);border-color:var(--brand-border);background:var(--brand-soft); }
+    .action-btn svg { width:14px;height:14px; }
+    .module-tab { border:1px solid #e8ebf2;background:#fff;color:#727c90;border-radius:10px;padding:8px 11px;font-weight:700;font-size:11px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;transition:all .18s;white-space:nowrap; }
+    .module-tab svg { width:14px;height:14px; }
+    .module-tab:hover { background:#f7f7fc;color:#363f55; }
+    .module-tab.active { background:var(--brand-soft);color:var(--brand-primary);border-color:var(--brand-border);box-shadow:inset 0 0 0 1px rgba(var(--brand-primary-rgb),.025); }
+    .module-card { background:white;border:1px solid #e9edf4;border-radius:17px;padding:19px;min-height:145px; }
+    .mini-bar { height:7px;border-radius:99px;background:#edf0f6;overflow:hidden; }
+    .mini-bar > span { display:block;height:100%;border-radius:99px;background:var(--brand-fill); }
+    .chart-bars { height:128px;display:flex;align-items:flex-end;gap:10px;padding:10px 4px 0; }
+    .chart-bars span { flex:1;min-width:8px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,var(--brand-secondary),var(--brand-primary));opacity:.78; }
+    .chart-bars span:nth-child(2n) { background:linear-gradient(180deg,var(--brand-primary),var(--brand-deep)); }
+    .text-indigo-500,.text-indigo-600,.text-indigo-700,.text-violet-600 { color:var(--brand-primary)!important; }
+    .bg-indigo-50,.bg-violet-50 { background:var(--brand-soft)!important; }
+    .kpi-card:first-child .kpi-icon { background:var(--brand-soft)!important;color:var(--brand-primary)!important; }
+    .kpi-card:first-child .kpi-foot span:last-child { color:var(--brand-primary)!important; }
+    .border-indigo-100,.border-indigo-200 { border-color:var(--brand-border)!important; }
+    .modal-backdrop { position:fixed;inset:0;z-index:80;background:rgba(11,17,30,.58);backdrop-filter:blur(7px);display:none;align-items:center;justify-content:center;padding:18px; }
+    .modal-backdrop.open { display:flex; }
+    .modal-card { width:min(100%,560px);max-height:90vh;overflow:auto;background:#fff;border:1px solid rgba(255,255,255,.5);border-radius:20px;box-shadow:0 24px 80px rgba(7,12,25,.28);animation:modalIn .2s ease-out; }
+    @keyframes modalIn { from { opacity:0;transform:translateY(10px) scale(.985); } to { opacity:1;transform:translateY(0) scale(1); } }
+    .toast-stack { position:fixed;right:22px;bottom:22px;z-index:100;display:flex;flex-direction:column;gap:9px;pointer-events:none; }
+    .toast { pointer-events:auto;display:flex;align-items:center;gap:10px;padding:12px 15px;border-radius:13px;background:#182238;color:#f7f8fc;border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 30px rgba(9,16,30,.2);font-size:12px;font-weight:600;animation:toastIn .22s ease-out;max-width:min(390px,calc(100vw - 36px)); }
+    @keyframes toastIn { from { opacity:0;transform:translateY(8px); } to { opacity:1;transform:translateY(0); } }
+
+    .theme-launcher { width:100%;display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--brand-border);border-radius:13px;background:var(--brand-soft);color:var(--brand-primary);font-size:12px;font-weight:750;cursor:pointer;transition:all .18s; }
+    .theme-launcher:hover { transform:translateY(-1px);box-shadow:0 7px 16px rgba(var(--brand-primary-rgb),.10); }
+    .theme-launcher .launcher-icon { width:29px;height:29px;border-radius:9px;display:grid;place-items:center;background:#fff;color:var(--brand-primary);box-shadow:0 2px 7px rgba(23,32,51,.06); }
+    .theme-launcher .launcher-dot { margin-left:auto;width:27px;height:11px;border-radius:99px;background:var(--brand-fill);box-shadow:0 0 0 3px #fff; }
+    .theme-backdrop { position:fixed;inset:0;z-index:110;background:rgba(20,28,45,.12);backdrop-filter:blur(1.5px);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s; }
+    .theme-backdrop.open { opacity:1;visibility:visible; }
+    .theme-studio { position:fixed;z-index:120;top:14px;right:14px;width:min(390px,calc(100vw - 28px));max-height:calc(100vh - 28px);display:flex;flex-direction:column;overflow:hidden;background:#fff;border:1px solid #e8ebf2;border-radius:22px;box-shadow:0 24px 70px rgba(23,32,51,.22);opacity:0;visibility:hidden;transform:translateY(-8px) scale(.985);transition:opacity .2s,transform .2s,visibility .2s; }
+    .theme-studio.open { opacity:1;visibility:visible;transform:translateY(0) scale(1); }
+    .theme-studio-head { flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 17px;color:white;background:var(--brand-header-fill); }
+    .theme-studio-head .head-icon { width:34px;height:34px;display:grid;place-items:center;border-radius:11px;background:rgba(255,255,255,.17);border:1px solid rgba(255,255,255,.22); }
+    .theme-close { width:31px;height:31px;border:1px solid rgba(255,255,255,.22);border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);color:#fff;cursor:pointer; }
+    .theme-close:hover { background:rgba(255,255,255,.25); }
+    .theme-studio-body { padding:16px 17px 13px;overflow-y:auto;overscroll-behavior:contain; }
+    .theme-section + .theme-section { margin-top:18px; }
+    .theme-section-title { color:#7b8495;font-size:9px;letter-spacing:.12em;font-weight:850;text-transform:uppercase;margin-bottom:9px; }
+    .audience-switch { display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#f5f6f9;border:1px solid #e9edf3;border-radius:13px; }
+    .audience-option { min-height:39px;padding:7px 8px;border:1px solid transparent;border-radius:10px;background:transparent;color:#687386;font-size:11px;font-weight:700;cursor:pointer;transition:all .16s; }
+    .audience-option.active { color:#202a40;background:#fff;border-color:#e5e8ef;box-shadow:0 2px 6px rgba(23,32,51,.06); }
+    .fill-options { display:grid;grid-template-columns:1fr 1fr;gap:9px; }
+    .fill-option { min-height:76px;text-align:left;padding:10px;border:1px solid #e8ebf1;border-radius:14px;background:#fff;color:#263247;cursor:pointer;transition:all .16s; }
+    .fill-option.active { border:1.5px solid #263247;box-shadow:inset 0 0 0 1px #263247; }
+    .fill-preview { height:13px;width:100%;border-radius:99px;margin-bottom:8px;background:var(--brand-header-fill); }
+    .fill-preview.solid { background:var(--brand-primary); }
+    .fill-option strong { display:block;font-size:11px;font-weight:800; }
+    .fill-option small { display:block;margin-top:2px;color:#929aaa;font-size:9px; }
+    .palette-grid { display:grid;grid-template-columns:1fr 1fr;gap:8px; }
+    .palette-option { display:flex;align-items:center;gap:9px;min-height:39px;padding:7px 10px;border:1px solid #e7eaf0;border-radius:12px;background:#fff;color:#596477;font-size:10px;font-weight:650;text-align:left;cursor:pointer;transition:all .15s; }
+    .palette-option:hover { border-color:#cfd5e0;background:#fbfcfe; }
+    .palette-option.active { border-color:#263247;box-shadow:inset 0 0 0 1px #263247;color:#263247; }
+    .palette-swatch { width:17px;height:17px;flex:0 0 17px;border-radius:50%;border:1px solid rgba(20,30,50,.08); }
+    .custom-colors { display:grid;grid-template-columns:1fr 1fr;gap:9px; }
+    .color-field { display:flex;align-items:center;gap:9px;padding:9px;border:1px solid #e7eaf0;border-radius:12px;background:#fff;min-width:0; }
+    .color-field input[type=color] { width:25px;height:25px;padding:0;border:0;border-radius:7px;background:transparent;overflow:hidden;cursor:pointer;flex:0 0 25px; }
+    .color-field input[type=color]::-webkit-color-swatch-wrapper { padding:0; }
+    .color-field input[type=color]::-webkit-color-swatch { border:1px solid rgba(20,30,50,.1);border-radius:6px; }
+    .color-field label { display:block;color:#8a93a3;font-size:9px;font-weight:650; }
+    .color-field output { display:block;color:#303b50;font-size:10px;font-weight:800;font-family:ui-monospace,monospace;margin-top:2px; }
+    .theme-studio-foot { flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 17px;border-top:1px solid #edf0f4;background:#fff;color:#929aaa;font-size:9px; }
+    .theme-reset { border:0;background:transparent;color:#596477;font-size:10px;font-weight:750;display:inline-flex;align-items:center;gap:5px;cursor:pointer;padding:5px; }
+    .theme-reset:hover { color:var(--brand-primary); }
+    .theme-saved-dot { display:inline-block;width:6px;height:6px;border-radius:50%;background:#18a77d;margin-right:5px; }
+    .sidebar-owner { display:flex;align-items:center;gap:9px;padding:11px 3px 0;margin-top:12px;border-top:1px solid #edf0f4; }
+    .sidebar-owner-avatar { width:30px;height:30px;border-radius:10px;background:var(--brand-soft);color:var(--brand-primary);display:grid;place-items:center;font-size:10px;font-weight:850; }
+    @media (max-width:560px) { .theme-studio { top:8px;right:8px;width:calc(100vw - 16px);max-height:calc(100vh - 16px);border-radius:19px; } .theme-studio-head { padding:13px 14px; } .theme-studio-body { padding:14px; } .theme-studio-foot { padding:10px 14px; } }
+    .mobile-backdrop { display:none; }
+    .mobile-menu { display:none; }
+    @media (max-width:1100px) { .app-shell{grid-template-columns:230px minmax(0,1fr)}.sidebar{padding-left:13px;padding-right:13px}.main-area{padding-left:24px;padding-right:24px}.hero-stat{padding-left:15px}.hero-stat strong{font-size:21px} }
+    @media (max-width:820px) {
+      .app-shell{display:block}.sidebar{position:fixed;left:-280px;top:0;width:264px;transition:left .25s ease;box-shadow:18px 0 50px rgba(10,15,30,.18)}.sidebar.open{left:0}.mobile-backdrop.show{display:block;position:fixed;inset:0;background:rgba(10,15,28,.42);z-index:35}.main-area{padding:0 18px 25px}.topbar{min-height:68px}.mobile-menu{display:inline-grid;place-items:center;width:37px;height:37px;background:#fff;border:1px solid #e8ebf1;border-radius:11px;color:#364057}.topbar-left{display:flex;align-items:center;gap:11px}.hero-panel{padding:21px}.hero-stat{padding-left:12px}.hero-stat strong{font-size:19px} }
+    @media (max-width:560px) {
+      .main-area{padding-left:13px;padding-right:13px}.topbar{align-items:center}.topbar-actions .btn-quiet span{display:none}.topbar-actions .btn-quiet{width:38px;height:38px;padding:0;justify-content:center}.page-title{font-size:25px}.hero-panel{padding:20px 18px}.hero-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.hero-stat,.hero-stat:first-child{border:0;padding:0}.hero-stat strong{font-size:18px}.hero-stat span{font-size:9px}.kpi-card{padding:15px;min-height:137px}.kpi-value{font-size:25px}.kpi-foot{font-size:10px}.toast-stack{right:12px;bottom:12px}.module-tab{font-size:10px;padding:8px 9px} }
+  </style>
+</head>
+<body>
+<div class="mobile-backdrop" id="mobileBackdrop" onclick="toggleSidebar(false)"></div>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="flex items-center gap-3 px-2 pb-5 border-b border-slate-100">
+      <div class="brand-mark"><i data-lucide="orbit" style="width:22px;height:22px"></i></div>
+      <div class="min-w-0"><div class="display font-extrabold text-slate-900 text-[15px] tracking-tight">Optimus <span style="color:var(--brand-primary)">Orien</span></div><div class="text-[9px] text-slate-400 tracking-[.15em] uppercase mt-0.5">Owner console</div></div>
+    </div>
+    <nav class="mt-2 flex-1 overflow-y-auto" aria-label="Main navigation">
+      <div class="nav-label">Operations</div>
+      <button class="nav-link active" data-tab="campuses" onclick="switchTab('campuses')"><i data-lucide="building-2"></i><span>Campuses & Schools</span><span class="nav-count">4</span></button>
+      <button class="nav-link" data-tab="teachers" onclick="switchTab('teachers')"><i data-lucide="graduation-cap"></i><span>Teachers & Tutors</span><span class="text-[10px] text-slate-500 ml-auto">3</span></button>
+      <div class="nav-label">Finance</div>
+      <button class="nav-link" data-tab="revenue" onclick="switchTab('revenue')"><i data-lucide="chart-no-axes-combined"></i><span>Revenue analytics</span></button>
+      <button class="nav-link" data-tab="orders" onclick="switchTab('orders')"><i data-lucide="receipt-text"></i><span>Orders & approvals</span><span class="nav-count">2</span></button>
+      <button class="nav-link" data-tab="refunds" onclick="switchTab('refunds')"><i data-lucide="refresh-ccw"></i><span>Plans & refunds</span></button>
+      <div class="nav-label">Governance</div>
+      <button class="nav-link" data-tab="grants" onclick="switchTab('grants')"><i data-lucide="badge-check"></i><span>Support grants</span></button>
+      <button class="nav-link" data-tab="leaderboard" onclick="switchTab('leaderboard')"><i data-lucide="trophy"></i><span>Public directory</span></button>
+      <button class="nav-link" data-tab="pricing" onclick="switchTab('pricing')"><i data-lucide="sliders-horizontal"></i><span>Plans & pricing</span></button>
+    </nav>
+    <div class="pt-3">
+      <button type="button" class="theme-launcher" id="themeLauncher" onclick="openThemeStudio()" aria-haspopup="dialog" aria-controls="themeStudio">
+        <span class="launcher-icon"><i data-lucide="palette" class="w-4 h-4"></i></span>
+        <span>Theme & colours</span>
+        <span class="launcher-dot" aria-hidden="true"></span>
+      </button>
+      <div class="sidebar-owner"><span class="sidebar-owner-avatar">OO</span><span class="min-w-0"><span class="block text-[10px] font-extrabold text-slate-700">Platform owner</span><span class="block text-[9px] text-slate-400">Administrator</span></span><span class="ml-auto w-1.5 h-1.5 rounded-full bg-emerald-500"></span></div>
+    </div>
+  </aside>
+
+  <main class="main-area">
+    <header class="topbar">
+      <div class="topbar-left"><button class="mobile-menu" aria-label="Open navigation" onclick="toggleSidebar(true)"><i data-lucide="menu" class="w-4 h-4"></i></button><div><div class="eyebrow">Optimus Orien <span class="mx-1 text-slate-300">/</span> <span id="crumb">Overview</span></div><div class="text-[11px] text-slate-400 mt-1 hidden sm:block">Central command for your education network</div></div></div>
+      <div class="topbar-actions flex items-center gap-2"><span class="hidden sm:inline-flex items-center gap-2 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-full px-3 py-2"><span class="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>System healthy</span><button class="btn-quiet" onclick="showToast('School workspace shortcut selected.','indigo')"><i data-lucide="external-link" class="w-4 h-4"></i><span>School workspace</span></button><button class="btn-quiet" onclick="triggerRefresh()" aria-label="Refresh dashboard"><i data-lucide="refresh-cw" id="refreshIcon" class="w-4 h-4"></i><span>Refresh</span></button><div class="w-9 h-9 rounded-xl grid place-items-center font-extrabold text-xs ml-1" style="background:var(--brand-soft);border:1px solid var(--brand-border);color:var(--brand-primary)">OO</div></div>
+    </header>
+
+    <section class="pt-7 pb-5 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4" id="pageIntro">
+      <div><div class="eyebrow mb-2">Sunday, December 13, 2026 <span class="mx-1">·</span> Owner overview</div><h1 class="page-title">Welcome to your <span style="color:var(--brand-primary)">command center.</span></h1><p class="text-[13px] text-slate-500 mt-2">Your platform, at a glance.</p></div>
+      <button class="btn-primary self-start sm:self-auto" onclick="showToast('Your owner workspace is up to date.','emerald')"><i data-lucide="sparkles" class="w-4 h-4"></i>Owner overview</button>
+    </section>
+
+    <section class="hero-panel mb-5">
+      <div class="hero-orb"></div>
+      <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+        <div class="max-w-xl"><div class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[.08] px-3 py-1 text-[9px] font-bold tracking-[.13em] uppercase text-indigo-100"><i data-lucide="activity" class="w-3 h-3"></i> Network snapshot</div><h2 class="display text-[22px] sm:text-[25px] font-extrabold tracking-[-.04em] mt-3">Education network.<br/><span>One clear view.</span></h2></div>
+        <div class="hero-metrics flex items-center gap-6 sm:gap-7 relative z-10"><div class="hero-stat"><strong>04</strong><span>Institutions</span></div><div class="hero-stat"><strong>03</strong><span>Educators</span></div><div class="hero-stat"><strong>30<span class="text-sm">d</span></strong><span>Trial window</span></div></div>
+      </div>
+    </section>
+
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 mb-5" aria-label="Platform key metrics">
+      <article class="kpi-card"><div class="flex justify-between items-start"><div><div class="kpi-label">Registered campuses</div><div class="kpi-value mt-2">04</div></div><div class="kpi-icon bg-[#f0efff] "><i data-lucide="school"></i></div></div><div class="kpi-foot"><span>All institutions registered</span><span class=" font-bold">100%</span></div></article>
+      <article class="kpi-card"><div class="flex justify-between items-start"><div><div class="kpi-label">Active students</div><div class="kpi-value mt-2">00</div></div><div class="kpi-icon bg-[#eaf8f4] text-[#18a681]"><i data-lucide="users"></i></div></div><div class="kpi-foot"><span>Onboarding phase</span><span class="text-[#159775] font-bold">Getting started</span></div></article>
+      <article class="kpi-card"><div class="flex justify-between items-start"><div><div class="kpi-label">Monthly run-rate</div><div class="kpi-value mt-2">$0<span class="text-base text-slate-400">.00</span></div></div><div class="kpi-icon bg-[#fff5e8] text-[#c8872b]"><i data-lucide="trending-up"></i></div></div><div class="kpi-foot"><span>4 campuses in free trial</span><span class="text-[#bf8739] font-bold">MRR</span></div></article>
+      <article class="kpi-card"><div class="flex justify-between items-start"><div><div class="kpi-label">Collected revenue</div><div class="kpi-value mt-2">$4,104</div></div><div class="kpi-icon bg-[#eaf7f2] text-[#159775]"><i data-lucide="wallet"></i></div></div><div class="kpi-foot"><span>Gross platform ledger</span><span class="text-[#159775] font-bold">Recorded</span></div></article>
+    </section>
+
+    <section class="grid grid-cols-1 xl:grid-cols-[1.35fr_.85fr] gap-4 mb-5">
+      <article class="soft-card p-5">
+        <div class="flex items-start justify-between gap-3"><div><div class="eyebrow">Onboarding pipeline</div><h3 class="display text-[15px] font-extrabold mt-1">Institution activation</h3><p class="text-[11px] text-slate-400 mt-1">A quick view of your current campus rollout.</p></div><span class="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-lg px-2.5 py-1.5">4 active trials</span></div>
+        <div class="grid grid-cols-3 gap-4 mt-5"><div><div class="text-[22px] font-extrabold display">04</div><div class="text-[10px] text-slate-400 mt-0.5">Registered</div></div><div><div class="text-[22px] font-extrabold display">04</div><div class="text-[10px] text-slate-400 mt-0.5">In trial</div></div><div><div class="text-[22px] font-extrabold display">00</div><div class="text-[10px] text-slate-400 mt-0.5">Paid plans</div></div></div>
+        <div class="mini-bar mt-4"><span style="width:100%"></span></div><div class="flex justify-between text-[9px] text-slate-400 mt-2"><span>Campus registration complete</span><span>4 / 4</span></div>
+      </article>
+      <article class="soft-card p-5">
+        <div class="flex items-start justify-between"><div><div class="eyebrow">Revenue snapshot</div><h3 class="display text-[15px] font-extrabold mt-1">Platform collection</h3></div><div class="w-8 h-8 rounded-lg bg-[#eaf8f4] text-[#18a681] grid place-items-center"><i data-lucide="coins" class="w-4 h-4"></i></div></div>
+        <div class="mt-4 flex items-end justify-between"><div><div class="display text-[25px] font-extrabold tracking-tight">$4,104.00</div><div class="text-[10px] text-slate-400 mt-1">Total collected to date</div></div><div class="text-right"><div class="text-[11px] font-bold text-slate-700">$0.00</div><div class="text-[9px] text-slate-400">Current MRR</div></div></div>
+        <div class="chart-bars" aria-label="Illustrative revenue history"><span style="height:24%"></span><span style="height:35%"></span><span style="height:30%"></span><span style="height:52%"></span><span style="height:45%"></span><span style="height:68%"></span><span style="height:58%"></span><span style="height:83%"></span><span style="height:72%"></span><span style="height:94%"></span><span style="height:82%"></span><span style="height:100%"></span></div>
+        <div class="flex justify-between text-[9px] text-slate-400 mt-2"><span>Collection trend illustration</span><span>12 periods</span></div>
+      </article>
+    </section>
+
+    <section class="soft-card overflow-hidden" id="workspacePanel">
+      <div class="px-5 pt-5 pb-4 border-b border-slate-100">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div><div class="eyebrow">Management workspace</div><h2 class="display text-[17px] font-extrabold mt-1" id="workspaceTitle">Campuses & institutions</h2><p class="text-[11px] text-slate-400 mt-1" id="workspaceSubtitle">Manage registrations, trial status and institution-level details.</p></div>
+          <div class="flex flex-wrap gap-2" id="moduleTabs"><button class="module-tab active" data-tab="campuses" onclick="switchTab('campuses')"><i data-lucide="building-2"></i>Campuses</button><button class="module-tab" data-tab="teachers" onclick="switchTab('teachers')"><i data-lucide="graduation-cap"></i>Educators</button><button class="module-tab" data-tab="revenue" onclick="switchTab('revenue')"><i data-lucide="chart-no-axes-combined"></i>Revenue</button><button class="module-tab" data-tab="orders" onclick="switchTab('orders')"><i data-lucide="receipt"></i>Orders</button></div>
+        </div>
+      </div>
+      <div id="campusView">
+        <div class="p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="relative flex-1 max-w-xl"><i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i><input id="searchInput" class="toolbar-input" type="search" placeholder="Search by campus, code, city or administrator…" oninput="filterCampuses()" /></div>
+          <div class="flex flex-wrap gap-2"><select id="planFilter" class="filter-select" onchange="filterCampuses()"><option value="ALL">All plans · 4</option><option value="30-Day Free Trial">30-Day Free Trial</option><option value="Enterprise Pro">Enterprise Pro</option></select><select id="statusFilter" class="filter-select" onchange="filterCampuses()"><option value="ALL">All statuses</option><option value="30-DAY TRIAL">30-day trial</option><option value="ACTIVE">Active</option><option value="EXPIRED">Expired</option></select><button class="btn-quiet" onclick="clearSearch()"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>Reset</button></div>
+        </div>
+        <div class="px-5 pb-3 flex items-center justify-between gap-3"><div class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span class="text-[10px] font-bold text-slate-600">Registered institutions</span><span id="visibleCountBadge" class="text-[9px] font-bold text-slate-400 bg-slate-100 rounded-md px-2 py-1">4 records</span></div><span class="text-[10px] text-slate-400 hidden sm:inline">Directory overview · USD / PKR ledger</span></div>
+        <div class="table-wrap">
+          <table><thead><tr><th>Institution</th><th>Organisation / Admin</th><th>Learners</th><th>Subscription</th><th>Status</th><th>Trial progress</th><th class="text-right">Monthly</th><th class="text-right">Collected</th><th class="text-right" style="padding-right:21px">Manage</th></tr></thead><tbody id="campusTableBody"></tbody></table>
+        </div>
+        <div id="emptyState" class="hidden text-center py-14 px-5"><div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 grid place-items-center mx-auto"><i data-lucide="search-x" class="w-5 h-5"></i></div><div class="display text-sm font-extrabold mt-3">No institutions found</div><p class="text-[11px] text-slate-400 mt-1">Try another search term or clear your filters.</p><button class="btn-quiet mt-4" onclick="clearSearch()">Clear filters</button></div>
+        <div class="px-5 py-3.5 border-t border-slate-100 bg-[#fcfcfd] flex flex-col sm:flex-row sm:justify-between gap-2 text-[10px] text-slate-400"><span>Financial figures are shown in USD ($) with local PKR equivalents where available.</span><span>Showing <strong class="text-slate-600" id="footerCount">4</strong> of 4 institutions</span></div>
+      </div>
+      <div id="secondaryView" class="hidden p-5">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3" id="secondaryContent"></div>
+        <div class="mt-4 rounded-2xl bg-[#f8f9fc] border border-slate-100 p-5" id="secondaryInsight"></div>
+      </div>
+    </section>
+
+    <footer class="flex flex-col sm:flex-row sm:justify-between gap-2 pt-5 text-[9px] text-slate-400"><span>© 2026 Optimus Orien · Owner Console</span><span class="flex items-center gap-1.5"><i data-lucide="lock-keyhole" class="w-3 h-3"></i>Restricted administrative workspace</span></footer>
+  </main>
+</div>
+
+
+<div class="theme-backdrop" id="themeBackdrop" onclick="closeThemeStudio()"></div>
+<aside class="theme-studio" id="themeStudio" role="dialog" aria-modal="true" aria-labelledby="themeStudioTitle" aria-hidden="true">
+  <div class="theme-studio-head">
+    <div class="flex items-center gap-3 min-w-0">
+      <span class="head-icon"><i data-lucide="sliders-horizontal" class="w-[17px] h-[17px]"></i></span>
+      <span class="min-w-0"><strong class="block text-[12px] font-extrabold tracking-tight" id="themeStudioTitle">Owner & Admin Theme Studio</strong><span class="block text-[10px] text-white/80 mt-0.5">Your brand. Your colours.</span></span>
+    </div>
+    <button type="button" class="theme-close" onclick="closeThemeStudio()" aria-label="Close theme studio"><i data-lucide="x" class="w-4 h-4"></i></button>
+  </div>
+  <div class="theme-studio-body">
+    <section class="theme-section">
+      <div class="theme-section-title">Configure audience theme</div>
+      <div class="audience-switch" role="group" aria-label="Audience theme">
+        <button type="button" class="audience-option" id="audienceTeachers" data-audience="teachers" onclick="setThemeAudience('teachers')">Independent Teachers</button>
+        <button type="button" class="audience-option" id="audienceSchools" data-audience="schools" onclick="setThemeAudience('schools')">For Schools</button>
+      </div>
+    </section>
+    <section class="theme-section">
+      <div class="theme-section-title">Fill style</div>
+      <div class="fill-options" role="group" aria-label="Fill style">
+        <button type="button" class="fill-option" id="fillGradient" onclick="setThemeFill('gradient')"><span class="fill-preview"></span><strong>Gradient</strong><small>Multi-tone blend</small></button>
+        <button type="button" class="fill-option" id="fillSolid" onclick="setThemeFill('solid')"><span class="fill-preview solid"></span><strong>Solid colourful</strong><small>Single accent</small></button>
+      </div>
+    </section>
+    <section class="theme-section">
+      <div class="theme-section-title">Quick palettes</div>
+      <div class="palette-grid">
+        <button type="button" class="palette-option" data-palette="violet-sky" onclick="selectPalette('violet-sky')"><span class="palette-swatch" style="background:linear-gradient(135deg,#7048ee,#20a9e0)"></span>Violet & Sky</button>
+        <button type="button" class="palette-option" data-palette="ocean-mint" onclick="selectPalette('ocean-mint')"><span class="palette-swatch" style="background:linear-gradient(135deg,#078eaa,#22c79a)"></span>Ocean & Mint</button>
+        <button type="button" class="palette-option" data-palette="indigo-teal" onclick="selectPalette('indigo-teal')"><span class="palette-swatch" style="background:linear-gradient(135deg,#4057c9,#0c9f91)"></span>Indigo & Teal</button>
+        <button type="button" class="palette-option" data-palette="emerald-lime" onclick="selectPalette('emerald-lime')"><span class="palette-swatch" style="background:linear-gradient(135deg,#0c9b72,#8abf28)"></span>Emerald & Lime</button>
+        <button type="button" class="palette-option" data-palette="amber-coral" onclick="selectPalette('amber-coral')"><span class="palette-swatch" style="background:linear-gradient(135deg,#ed9c22,#f05d55)"></span>Amber & Coral</button>
+        <button type="button" class="palette-option" data-palette="cobalt-navy" onclick="selectPalette('cobalt-navy')"><span class="palette-swatch" style="background:linear-gradient(135deg,#2767d8,#18315f)"></span>Cobalt & Navy</button>
+      </div>
+    </section>
+    <section class="theme-section">
+      <div class="theme-section-title">Custom brand colours</div>
+      <div class="custom-colors">
+        <div class="color-field"><input id="customPrimary" type="color" value="#7048ee" aria-label="Primary brand colour" oninput="setCustomColor('primary',this.value)"><span class="min-w-0"><label for="customPrimary">Primary</label><output id="primaryHex">#7048EE</output></span></div>
+        <div class="color-field"><input id="customSecondary" type="color" value="#20a9e0" aria-label="Secondary brand colour" oninput="setCustomColor('secondary',this.value)"><span class="min-w-0"><label for="customSecondary">Secondary</label><output id="secondaryHex">#20A9E0</output></span></div>
+      </div>
+    </section>
+  </div>
+  <div class="theme-studio-foot"><span><i class="theme-saved-dot"></i><span id="themeSaveStatus">Saved automatically in this browser</span></span><button class="theme-reset" type="button" onclick="resetTheme()"><i data-lucide="rotate-ccw" class="w-3 h-3"></i>Reset</button></div>
+</aside>
+
+<div class="modal-backdrop" id="campusModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" onclick="if(event.target===this)closeModal()">
+  <div class="modal-card"><div class="px-5 py-4 bg-[#172238] text-white flex items-center justify-between"><div class="flex items-center gap-3"><div id="modalAvatar" class="w-9 h-9 rounded-xl bg-amber-300/15 border border-amber-200/20 text-amber-200 grid place-items-center font-extrabold">B</div><div><h3 id="modalTitle" class="display text-sm font-extrabold">Campus details</h3><p id="modalCode" class="text-[9px] text-slate-400 mt-0.5 font-mono">CAMPUS-000</p></div></div><button onclick="closeModal()" class="w-8 h-8 grid place-items-center rounded-lg text-slate-300 hover:bg-white/10" aria-label="Close dialog"><i data-lucide="x" class="w-4 h-4"></i></button></div><div id="modalBody" class="p-5"></div><div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end gap-2"><button onclick="closeModal()" class="btn-quiet">Close</button><button id="modalPrimaryBtn" onclick="saveModalAction()" class="btn-primary">Save changes</button></div></div>
+</div>
+<div class="toast-stack" id="toastContainer" aria-live="polite"></div>
+
+<script>
+  const campusesData = [
+    { id:1, initial:'B', avatar:'amber', name:'Bahawalpur', code:'CAMPUS-765U', city:'Bahawalpur', organisation:'No', registrant:'Hello World', email:'hello@gmail.com', regDate:'2026-12-12', activeStudents:0, classes:0, staff:0, plan:'30-Day Free Trial', status:'30-DAY TRIAL', daysPassed:0, daysLeft:29, validUntil:'2027-01-11', monthlyUsd:'$0.00', monthlyPkr:'Rs 0', totalUsd:'$0.00', ordersCount:1 },
+    { id:2, initial:'A', avatar:'blue', name:'admij', code:'CAMPUS-802R', city:'admin', organisation:'admin', registrant:'asda ad', email:'admin@gmail.com', regDate:'2026-12-12', activeStudents:0, classes:0, staff:0, plan:'30-Day Free Trial', status:'30-DAY TRIAL', daysPassed:0, daysLeft:29, validUntil:'2027-01-11', monthlyUsd:'$0.00', monthlyPkr:'Rs 0', totalUsd:'$0.00', ordersCount:1 },
+    { id:3, initial:'O', avatar:'violet', name:'Orien Model High', code:'CAMPUS-419K', city:'Lahore', organisation:'Orien Education Trust', registrant:'Tariq Mahmood', email:'tariq.orien@gmail.com', regDate:'2026-12-12', activeStudents:0, classes:0, staff:0, plan:'30-Day Free Trial', status:'30-DAY TRIAL', daysPassed:0, daysLeft:29, validUntil:'2027-01-11', monthlyUsd:'$0.00', monthlyPkr:'Rs 0', totalUsd:'$0.00', ordersCount:1 },
+    { id:4, initial:'S', avatar:'green', name:'Crescent Scholars Academy', code:'CAMPUS-934M', city:'Islamabad', organisation:'Crescent Group', registrant:'Sara Siddiqui', email:'sara.academy@gmail.com', regDate:'2026-12-12', activeStudents:0, classes:0, staff:0, plan:'30-Day Free Trial', status:'30-DAY TRIAL', daysPassed:0, daysLeft:29, validUntil:'2027-01-11', monthlyUsd:'$0.00', monthlyPkr:'Rs 0', totalUsd:'$0.00', ordersCount:1 }
+  ];
+  const moduleData = {
+    teachers:{ title:'Independent teachers & tutors', subtitle:'Individual educator workspaces, student rosters and direct subscription oversight.', badge:'3 verified educators', cards:[['Active independent tutors','3 Educators','All profiles marked verified','violet'],['Combined private cohorts','8 Batches','Across STEM and language tracks','blue'],['Tutor subscription tier','Starter Trial','No pending compliance flags','green']], insightTitle:'Educator network', insight:'Your independent educator directory includes three verified profiles and eight private cohorts. Use this workspace to review tutor activity and keep the experience consistent across the platform.' },
+    revenue:{ title:'Platform revenue & analytics', subtitle:'A consolidated view of collections, recurring revenue and conversion opportunities.', badge:'$4,104 collected', cards:[['Gross collected revenue','$4,104.00','Recorded platform settlements','green'],['Current active MRR','$0.00 / mo','Four campuses currently in trial','violet'],['Projected trial conversion','$1,196.00 / mo','Modelled from four trial campuses','amber']], insightTitle:'Revenue outlook', insight:'Collected revenue is recorded at $4,104.00 while current recurring revenue is $0.00. Trial conversion projections are indicative estimates, not confirmed future revenue.' },
+    orders:{ title:'Subscription orders & approvals', subtitle:'Review incoming payment verification and subscription provisioning activity.', badge:'2 pending approvals', cards:[['Awaiting verification','2 Orders','Manual receipt review required','rose'],['Auto-provisioned trials','4 Orders','30-day trial access assigned','violet'],['Approval service target','< 2 Hours','Owner desk target, not a measured SLA','green']], insightTitle:'Approval queue', insight:'Two orders are listed as awaiting verification. Confirm payment evidence and the intended plan before approving any subscription or provisioning a paid license.' },
+    refunds:{ title:'Plan changes & refund requests', subtitle:'Review institution tier changes, account credits and refund activity.', badge:'0 open requests', cards:[['Pending plan upgrades','0 Requests','No upgrade requests listed','violet'],['Open refund claims','0 Claims','No open claims listed','green'],['Proration policy','Automated','Daily-cycle calculation configured','blue']], insightTitle:'Account adjustments', insight:'There are currently no open plan-change or refund requests in this sample workspace. Keep a clear approval trail for any future billing adjustment.' },
+    grants:{ title:'Governance & support grants', subtitle:'Manage education waivers, institutional support and trial extensions.', badge:'Policy active', cards:[['Active institutional grants','0 Waivers','Standard trial currently applied','violet'],['Custom trial extensions','Available','Can be reviewed per campus','amber'],['Audit trail logging','Enabled','Owner overrides are recorded','green']], insightTitle:'Governance controls', insight:'Support grants can help eligible institutions onboard. Record the reason, scope and duration of every exception so that access remains auditable.' },
+    leaderboard:{ title:'Public leaderboard & directory', subtitle:'Manage public institution visibility and directory presentation.', badge:'4 listed campuses', cards:[['Publicly listed schools','4 Campuses','Directory entries configured','violet'],['Verified shield badges','4 Active','Verification indicators shown in source data','green'],['Directory indexing','Configured','Review public visibility settings','blue']], insightTitle:'Directory presence', insight:'Four campus entries are included in the current directory dataset. Confirm each institution’s public details and consent before publishing expanded profile information.' },
+    pricing:{ title:'Landing page & plan pricing', subtitle:'Review public subscription tiers, trial duration and currency presentation.', badge:'Global tariffs', cards:[['Default trial window','30 Days','Current trial duration','amber'],['Multi-currency display','USD & PKR','Dual-currency presentation','violet'],['Institutional tiers','3 Plans','Starter, Growth and Enterprise','green']], insightTitle:'Pricing configuration', insight:'The current portal displays USD and PKR values and a 30-day trial. Verify published prices, exchange rates and plan entitlements against your billing configuration before launch.' }
+  };
+  const accentMap = { violet:['#f0efff','#6258e8'],blue:['#eaf2ff','#4d78c9'],green:['#eaf8f3','#179775'],amber:['#fff5e7','#c58a32'],rose:['#fff0f1','#c75e6b'] };
+  let currentTab='campuses';
+  let currentEditingId=null;
+  let currentModalMode='view';
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  function avatarClass(tone){ return ({amber:'bg-amber-50 text-amber-700 border-amber-200',blue:'bg-blue-50 text-blue-700 border-blue-200',violet:'bg-violet-50 text-violet-700 border-violet-200',green:'bg-emerald-50 text-emerald-700 border-emerald-200'})[tone] || 'bg-slate-50 text-slate-700 border-slate-200'; }
+  function statusClass(status){ return status==='ACTIVE'?'active-status':status==='EXPIRED'?'expired':'trial'; }
+  function renderTable(rows){
+    $('visibleCountBadge').textContent=`${rows.length} ${rows.length===1?'record':'records'}`;
+    $('footerCount').textContent=rows.length;
+    $('emptyState').classList.toggle('hidden',rows.length!==0);
+    $('campusTableBody').innerHTML=rows.map(c=>`
+      <tr>
+        <td style="padding-left:21px"><div class="flex items-start gap-3"><div class="campus-avatar ${avatarClass(c.avatar)}">${esc(c.initial)}</div><div class="min-w-0"><div class="font-bold text-[12px] text-slate-800 leading-snug">${esc(c.name)}</div><div class="flex items-center gap-1.5 mt-1"><span class="text-[9px] font-mono text-slate-400">${esc(c.code)}</span><span class="text-slate-300">·</span><span class="text-[10px] text-slate-400">${esc(c.city)}</span></div></div></div></td>
+        <td><div class="font-semibold text-[11px] text-slate-700">${esc(c.organisation)}</div><div class="text-[10px] text-slate-500 mt-1">${esc(c.registrant)}</div><div class="text-[9px] text-slate-400 mt-0.5">${esc(c.email)}</div></td>
+        <td><div class="font-extrabold text-slate-800">${c.activeStudents}</div><div class="text-[9px] text-slate-400 mt-1">${c.classes} classes · ${c.staff} staff</div></td>
+        <td><span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[9px] font-bold text-slate-600 whitespace-nowrap"><i data-lucide="calendar-days" class="w-3 h-3 text-indigo-500"></i>${esc(c.plan)}</span></td>
+        <td><span class="status-pill ${statusClass(c.status)}">${esc(c.status)}</span></td>
+        <td><div class="text-[10px] font-semibold text-slate-600">${c.daysPassed} days passed</div><div class="text-[9px] text-emerald-700 mt-1 font-bold">${c.daysLeft} days left</div><div class="text-[9px] text-slate-400 mt-0.5">Until ${esc(c.validUntil)}</div><div class="w-[82px] h-1 rounded-full bg-slate-100 mt-2 overflow-hidden"><div class="h-full bg-emerald-400 rounded-full" style="width:${Math.max(3,Math.round(c.daysPassed/30*100))}%"></div></div></td>
+        <td class="text-right whitespace-nowrap"><div class="font-bold text-slate-700">${esc(c.monthlyUsd)}</div><div class="text-[9px] text-slate-400 mt-1">${esc(c.monthlyPkr)} / mo</div></td>
+        <td class="text-right whitespace-nowrap"><div class="font-bold text-emerald-700">${esc(c.totalUsd)}</div><div class="text-[9px] text-slate-400 mt-1">${c.ordersCount} orders</div></td>
+        <td class="text-right" style="padding-right:21px"><div class="inline-flex gap-1"><button class="action-btn" onclick="openCampusModal(${c.id},'view')" title="View details" aria-label="View ${esc(c.name)}"><i data-lucide="eye"></i></button><button class="action-btn" onclick="openCampusModal(${c.id},'edit')" title="Edit campus" aria-label="Edit ${esc(c.name)}"><i data-lucide="pencil"></i></button><button class="action-btn" onclick="archiveCampus(${c.id})" title="Request archive" aria-label="Archive ${esc(c.name)}"><i data-lucide="archive"></i></button></div></td>
+      </tr>`).join('');
+    lucide.createIcons();
+  }
+  function filterCampuses(){
+    const query=$('searchInput').value.trim().toLowerCase(), plan=$('planFilter').value, status=$('statusFilter').value;
+    const filtered=campusesData.filter(c=>{const searchable=[c.name,c.code,c.city,c.organisation,c.registrant,c.email].join(' ').toLowerCase();return (!query||searchable.includes(query))&&(plan==='ALL'||c.plan===plan)&&(status==='ALL'||c.status===status);});
+    renderTable(filtered);
+  }
+  function clearSearch(){ $('searchInput').value='';$('planFilter').value='ALL';$('statusFilter').value='ALL';filterCampuses(); }
+  function switchTab(tab){
+    currentTab=tab;
+    document.querySelectorAll('.nav-link,.module-tab').forEach(el=>el.classList.toggle('active',el.dataset.tab===tab));
+    const isCampus=tab==='campuses';
+    $('campusView').classList.toggle('hidden',!isCampus);$('secondaryView').classList.toggle('hidden',isCampus);
+    const module=moduleData[tab];
+    $('crumb').textContent=isCampus?'Overview':module.title;
+    $('workspaceTitle').textContent=isCampus?'Campuses & institutions':module.title;
+    $('workspaceSubtitle').textContent=isCampus?'Manage registrations, trial status and institution-level details.':module.subtitle;
+    if(!isCampus){
+      $('secondaryContent').innerHTML=module.cards.map(([label,value,note,accent])=>{const [bg,fg]=accentMap[accent]||accentMap.violet;return `<article class="module-card"><div class="flex items-center justify-between gap-2"><div class="text-[9px] font-extrabold uppercase tracking-[.12em] text-slate-400">${esc(label)}</div><span class="w-8 h-8 rounded-xl grid place-items-center" style="background:${bg};color:${fg}"><i data-lucide="${accent==='green'?'check-circle-2':accent==='amber'?'sparkles':accent==='rose'?'clock-3':accent==='blue'?'layers':'activity'}" class="w-4 h-4"></i></span></div><div class="display font-extrabold text-[23px] tracking-tight text-slate-800 mt-4">${esc(value)}</div><div class="text-[10px] text-slate-400 mt-1.5">${esc(note)}</div></article>`;}).join('');
+      $('secondaryInsight').innerHTML=`<div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 grid place-items-center flex-shrink-0"><i data-lucide="lightbulb" class="w-4 h-4"></i></div><div><div class="display text-[12px] font-extrabold text-slate-800">${esc(module.insightTitle)}</div><p class="text-[11px] leading-relaxed text-slate-500 mt-1 max-w-3xl">${esc(module.insight)}</p></div></div>`;
+    }
+    toggleSidebar(false);lucide.createIcons();
+  }
+  function openCampusModal(id,mode){
+    const campus=campusesData.find(c=>c.id===id);if(!campus)return;
+    currentEditingId=id;currentModalMode=mode;
+    $('modalAvatar').textContent=campus.initial;$('modalTitle').textContent=mode==='edit'?`Edit ${campus.name}`:campus.name;$('modalCode').textContent=`${campus.code} · ${campus.city}`;
+    if(mode==='view'){
+      $('modalBody').innerHTML=`<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="rounded-xl bg-slate-50 border border-slate-100 p-3"><div class="eyebrow">Organisation</div><div class="text-[12px] font-bold text-slate-800 mt-1">${esc(campus.organisation)}</div></div><div class="rounded-xl bg-slate-50 border border-slate-100 p-3"><div class="eyebrow">Administrator</div><div class="text-[12px] font-bold text-slate-800 mt-1">${esc(campus.registrant)}</div></div><div class="rounded-xl bg-slate-50 border border-slate-100 p-3"><div class="eyebrow">Admin email</div><div class="text-[11px] font-semibold text-slate-700 mt-1 break-all">${esc(campus.email)}</div></div><div class="rounded-xl bg-slate-50 border border-slate-100 p-3"><div class="eyebrow">Registered</div><div class="text-[12px] font-bold text-slate-800 mt-1">${esc(campus.regDate)}</div></div></div><div class="mt-4 rounded-xl border border-amber-100 bg-amber-50/70 p-4"><div class="flex justify-between gap-3"><div><div class="text-[11px] font-extrabold text-amber-900">${esc(campus.plan)} · ${esc(campus.status)}</div><div class="text-[10px] text-amber-800 mt-1">${campus.daysLeft} days remaining · valid until ${esc(campus.validUntil)}</div></div><div class="text-sm font-extrabold text-emerald-700">${esc(campus.totalUsd)}</div></div></div><div class="mt-4 text-[10px] text-slate-400">Campus record ${esc(campus.code)} · ${campus.ordersCount} associated order(s)</div>`;
+      $('modalPrimaryBtn').textContent='Switch to edit';
+    }else{
+      $('modalBody').innerHTML=`<div class="space-y-3"><label class="block"><span class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">Campus name</span><input id="editSchoolName" class="toolbar-input !pl-3" value="${esc(campus.name)}" /></label><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="block"><span class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">Organisation</span><input id="editOrgName" class="toolbar-input !pl-3" value="${esc(campus.organisation)}" /></label><label class="block"><span class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">City</span><input id="editCityName" class="toolbar-input !pl-3" value="${esc(campus.city)}" /></label></div><label class="block"><span class="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">Subscription plan</span><select id="editPlanName" class="filter-select w-full"><option value="30-Day Free Trial" ${campus.plan==='30-Day Free Trial'?'selected':''}>30-Day Free Trial</option><option value="Enterprise Pro" ${campus.plan==='Enterprise Pro'?'selected':''}>Enterprise Pro</option></select></label><p class="text-[10px] text-slate-400 leading-relaxed">Changes are stored in this page session only. Connect this interface to your backend to persist edits.</p></div>`;
+      $('modalPrimaryBtn').textContent='Save changes';
+    }
+    $('campusModal').classList.add('open');$('modalPrimaryBtn').focus();lucide.createIcons();
+  }
+  function saveModalAction(){
+    if(currentModalMode==='view'){openCampusModal(currentEditingId,'edit');return;}
+    const campus=campusesData.find(c=>c.id===currentEditingId);if(!campus)return;
+    const name=$('editSchoolName').value.trim(),org=$('editOrgName').value.trim(),city=$('editCityName').value.trim();
+    if(!name){showToast('Campus name cannot be empty.','rose');$('editSchoolName').focus();return;}
+    campus.name=name;campus.initial=name.charAt(0).toUpperCase();campus.organisation=org;campus.city=city;campus.plan=$('editPlanName').value;
+    filterCampuses();closeModal();showToast(`Updated ${campus.name}. Changes are session-only.`,'emerald');
+  }
+  function closeModal(){ $('campusModal').classList.remove('open'); }
+  function archiveCampus(id){const campus=campusesData.find(c=>c.id===id);if(campus)showToast(`Archive request noted for ${campus.name}. No record was deleted.`,'rose');}
+  function showToast(message,tone='slate'){
+    const toast=document.createElement('div');toast.className='toast';
+    const dot=document.createElement('span');dot.className='w-2 h-2 rounded-full flex-shrink-0';dot.style.background=tone==='emerald'?'#48d6ad':tone==='rose'?'#fb8994':tone==='indigo'?'#a69eff':'#d5dbea';
+    const text=document.createElement('span');text.textContent=message;toast.append(dot,text);$('toastContainer').appendChild(toast);
+    setTimeout(()=>{toast.style.opacity='0';toast.style.transform='translateY(6px)';setTimeout(()=>toast.remove(),220);},3000);
+  }
+  function triggerRefresh(){const icon=$('refreshIcon');icon.style.transition='transform .6s ease';icon.style.transform='rotate(360deg)';setTimeout(()=>icon.style.transform='',650);if(currentTab==='campuses')filterCampuses();showToast('Dashboard view refreshed.','emerald');}
+  function toggleSidebar(open){$('sidebar').classList.toggle('open',open);$('mobileBackdrop').classList.toggle('show',open);}
+
+  // Theme Studio: live preview with automatic browser-local persistence.
+  const THEME_KEY = 'optimus-orien-owner-theme-v1';
+  const themePalettes = {
+    'violet-sky': { primary:'#7048ee', secondary:'#20a9e0' },
+    'ocean-mint': { primary:'#078eaa', secondary:'#22c79a' },
+    'indigo-teal': { primary:'#4057c9', secondary:'#0c9f91' },
+    'emerald-lime': { primary:'#0c9b72', secondary:'#8abf28' },
+    'amber-coral': { primary:'#ed9c22', secondary:'#f05d55' },
+    'cobalt-navy': { primary:'#2767d8', secondary:'#18315f' }
+  };
+  const defaultProfiles = {
+    teachers:{ fill:'gradient', palette:'violet-sky', primary:'#7048ee', secondary:'#20a9e0' },
+    schools:{ fill:'gradient', palette:'ocean-mint', primary:'#078eaa', secondary:'#22c79a' }
+  };
+  function validHex(value){ return typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value); }
+  function normalizeProfile(profile,fallback){
+    return {
+      fill:profile?.fill==='solid'?'solid':'gradient',
+      palette:themePalettes[profile?.palette] || profile?.palette==='custom' ? profile.palette : fallback.palette,
+      primary:validHex(profile?.primary)?profile.primary:fallback.primary,
+      secondary:validHex(profile?.secondary)?profile.secondary:fallback.secondary
+    };
+  }
+  function loadThemeState(){
+    try {
+      const saved=JSON.parse(localStorage.getItem(THEME_KEY)||'null');
+      const profiles={
+        teachers:{...defaultProfiles.teachers},
+        schools:{...defaultProfiles.schools}
+      };
+      if(saved?.profiles){
+        profiles.teachers=normalizeProfile(saved.profiles.teachers,defaultProfiles.teachers);
+        profiles.schools=normalizeProfile(saved.profiles.schools,defaultProfiles.schools);
+      }else if(saved && typeof saved==='object'){
+        // Migrate the earlier single-profile preference into its selected audience.
+        const audience=saved.audience==='schools'?'schools':'teachers';
+        profiles[audience]=normalizeProfile(saved,defaultProfiles[audience]);
+      }
+      return { audience:saved?.audience==='schools'?'schools':'teachers', profiles };
+    } catch(e){
+      return { audience:'teachers', profiles:{teachers:{...defaultProfiles.teachers},schools:{...defaultProfiles.schools}} };
+    }
+  }
+  const themeState=loadThemeState();
+  let activeAudience=themeState.audience;
+  let themeProfiles=themeState.profiles;
+  let themeSettings=themeProfiles[activeAudience];
+  function hexRgb(hex){ const v=hex.replace('#','');return [parseInt(v.slice(0,2),16),parseInt(v.slice(2,4),16),parseInt(v.slice(4,6),16)]; }
+  function darkenHex(hex,factor=.68){ return '#'+hexRgb(hex).map(n=>Math.round(n*factor).toString(16).padStart(2,'0')).join(''); }
+  function saveThemeState(){
+    try {
+      localStorage.setItem(THEME_KEY,JSON.stringify({audience:activeAudience,profiles:themeProfiles}));
+      if($('themeSaveStatus')) $('themeSaveStatus').textContent='Saved automatically in this browser';
+    } catch(e){
+      if($('themeSaveStatus')) $('themeSaveStatus').textContent='Preview active · browser storage unavailable';
+    }
+  }
+  function applyTheme(save=true){
+    const root=document.documentElement;
+    const [r,g,b]=hexRgb(themeSettings.primary);
+    root.style.setProperty('--brand-primary',themeSettings.primary);
+    root.style.setProperty('--brand-secondary',themeSettings.secondary);
+    root.style.setProperty('--brand-primary-rgb',`${r},${g},${b}`);
+    root.style.setProperty('--brand-deep',darkenHex(themeSettings.primary,.62));
+    root.style.setProperty('--brand-deep-secondary',darkenHex(themeSettings.secondary,.62));
+    root.style.setProperty('--brand-soft',`color-mix(in srgb, ${themeSettings.primary} 9%, white)`);
+    root.style.setProperty('--brand-border',`color-mix(in srgb, ${themeSettings.primary} 22%, white)`);
+    root.style.setProperty('--brand-fill',themeSettings.fill==='solid'?`linear-gradient(110deg,${darkenHex(themeSettings.primary,.72)},${darkenHex(themeSettings.primary,.72)})`:`linear-gradient(110deg,${darkenHex(themeSettings.primary,.72)},${darkenHex(themeSettings.secondary,.72)})`);
+    root.style.setProperty('--brand-header-fill',themeSettings.fill==='solid'?`linear-gradient(110deg,${themeSettings.primary},${themeSettings.primary})`:`linear-gradient(110deg,${themeSettings.primary},${themeSettings.secondary})`);
+    root.dataset.audience=activeAudience;
+    if($('audienceTeachers')){
+      $('audienceTeachers').classList.toggle('active',activeAudience==='teachers');
+      $('audienceSchools').classList.toggle('active',activeAudience==='schools');
+      $('audienceTeachers').setAttribute('aria-pressed',String(activeAudience==='teachers'));
+      $('audienceSchools').setAttribute('aria-pressed',String(activeAudience==='schools'));
+      $('fillGradient').classList.toggle('active',themeSettings.fill==='gradient');
+      $('fillSolid').classList.toggle('active',themeSettings.fill==='solid');
+      document.querySelectorAll('[data-palette]').forEach(btn=>btn.classList.toggle('active',btn.dataset.palette===themeSettings.palette));
+      $('customPrimary').value=themeSettings.primary;
+      $('customSecondary').value=themeSettings.secondary;
+      $('primaryHex').textContent=themeSettings.primary.toUpperCase();
+      $('secondaryHex').textContent=themeSettings.secondary.toUpperCase();
+    }
+    if(save) saveThemeState();
+  }
+  function setThemeAudience(audience){
+    activeAudience=audience==='schools'?'schools':'teachers';
+    themeSettings=themeProfiles[activeAudience];
+    applyTheme();
+  }
+  function setThemeFill(fill){ themeSettings.fill=fill==='solid'?'solid':'gradient';applyTheme(); }
+  function selectPalette(name){
+    const palette=themePalettes[name];if(!palette)return;
+    themeSettings.palette=name;themeSettings.primary=palette.primary;themeSettings.secondary=palette.secondary;applyTheme();
+  }
+  function setCustomColor(which,value){
+    if(!validHex(value))return;
+    themeSettings.palette='custom';themeSettings[which==='secondary'?'secondary':'primary']=value;applyTheme();
+  }
+  function resetTheme(){
+    themeProfiles[activeAudience]={...defaultProfiles[activeAudience]};
+    themeSettings=themeProfiles[activeAudience];applyTheme();
+    showToast(`${activeAudience==='schools'?'School':'Teacher'} theme reset.`,'indigo');
+  }
+  function openThemeStudio(){ $('themeBackdrop').classList.add('open');$('themeStudio').classList.add('open');$('themeStudio').setAttribute('aria-hidden','false');applyTheme(false);$('themeStudio').querySelector('.theme-close').focus(); }
+  function closeThemeStudio(){ $('themeBackdrop').classList.remove('open');$('themeStudio').classList.remove('open');$('themeStudio').setAttribute('aria-hidden','true');$('themeLauncher').focus(); }
+
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();closeThemeStudio();toggleSidebar(false);}});
+  document.addEventListener('DOMContentLoaded',()=>{applyTheme(false);renderTable(campusesData);lucide.createIcons();});
+</script>
+</body>
+</html>
