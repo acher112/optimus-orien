@@ -221,7 +221,7 @@ const McTodayCard: React.FC<{ pick: McPick | null; onOpen?: () => void }> = ({ p
   // No readable schedule yet: show a sample card so the layout is always visible
   const p: McPick = pick || { room: { subject: 'English', name: '8th' }, start: '10:00', end: '11:00', date: new Date(), isToday: true };
   const { room, start, end, date, isToday } = p;
-  const gradeLabel = /^\d+(st|nd|rd|th)$/i.test(String(room.name || '').trim()) ? `${room.name} Grade` : String(room.name || '');
+  const gradeLabel = room._groupName ? capFirst(String(room._groupName)) : /^\d+(st|nd|rd|th)$/i.test(String(room.name || '').trim()) ? `${room.name} Grade` : String(room.name || '');
   return (
     <div className="mcx-today" style={{ cursor: onOpen ? 'pointer' : 'default' }} onClick={onOpen} role={onOpen ? 'button' : undefined} tabIndex={onOpen ? 0 : undefined} onKeyDown={e => { if (onOpen && e.key === 'Enter') onOpen(); }}>
       <div className="mcx-today-panel">
@@ -663,106 +663,78 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           ) : (
             <>
               {classGroups.length > 0 && (
-                <div className="ind-grid-cards">
+                <div className="mcx-layout">
+                <div className="mcx-stack">
                   {classGroups.map((g: any) => (
                     <div
                       key={g.id}
+                      className="mcx-card"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => { setSelectedClassGroup(g); setView('class_detail'); fetchClassGroupDetail(g.id); }}
-                      style={{
-                        background: '#ffffff',
-                        border: '1px solid #eef0f6',
-                        borderRadius: 18,
-                        padding: '20px 22px',
-                        cursor: 'pointer',
-                        transition: 'transform 0.18s ease, box-shadow 0.18s ease',
-                        boxShadow: '0 2px 12px rgba(15,23,42,0.06)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        position: 'relative',
-                        overflow: 'hidden'
-                      }}
+                      onKeyDown={e => { if (e.key === 'Enter') { setSelectedClassGroup(g); setView('class_detail'); fetchClassGroupDetail(g.id); } }}
                     >
-                      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: g.color || 'var(--brand-primary, #06b6d4)' }} />
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                          <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--brand-primary, #4f46e5)', background: 'var(--brand-primary-light, #eef2ff)', padding: '3px 9px', borderRadius: 6, textTransform: 'uppercase' }}>
-                            {g.subject_count || 0} Subject{g.subject_count === 1 ? '' : 's'}
-                          </span>
-                          <span style={{ fontSize: 11, color: '#7b8794', fontWeight: 600 }}>
-                            {g.curriculum || g.academic_year || 'Active'}
-                          </span>
-                        </div>
-
-                        <h3 style={{ margin: '0 0 8px', fontSize: 19, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>
-                          {g.name}
-                        </h3>
-
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
-                          {(g.subjects || []).length === 0 ? (
-                            <span style={{ fontSize: 12, color: '#9ca3af', fontStyle: 'italic' }}>No subjects added yet</span>
-                          ) : (
-                            (g.subjects || []).map((s: any) => (
-                              <button
-                                key={s.id}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedClassGroup(g);
-                                  setSelectedClassroom(s);
-                                  setView('classroom_detail');
-                                  setClassTab('analytics');
-                                  fetchClassroomDetail(s.id);
-                                }}
-                                style={{
-                                  background: '#f0f9ff',
-                                  border: '1px solid #bae6fd',
-                                  color: '#0369a1',
-                                  borderRadius: 999,
-                                  padding: '3px 10px',
-                                  fontSize: 11.5,
-                                  fontWeight: 700,
-                                  cursor: 'pointer'
-                                }}
-                                title={`Open ${s.subject} workspace`}
-                              >
-                                {s.subject} ({s.student_count || 0})
-                              </button>
-                            ))
-                          )}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setAddSubjectTargetGroup(g);
-                            }}
-                            style={{
-                              background: '#ecfdf5',
-                              border: '1px dashed #6ee7b7',
-                              color: '#047857',
-                              borderRadius: 999,
-                              padding: '3px 10px',
-                              fontSize: 11.5,
-                              fontWeight: 700,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            + Add Subject
-                          </button>
+                      <div className="mcx-card-top">
+                        <span className="mcx-code">{g.subject_count || 0} Subject{g.subject_count === 1 ? '' : 's'}</span>
+                        <span className="mcx-status"><i />{g.curriculum || g.academic_year || 'Active'}</span>
+                      </div>
+                      <div className="mcx-body" style={{ alignItems: 'flex-start' }}>
+                        <McBookIcon />
+                        <div className="mcx-info">
+                          <h3>{g.name}</h3>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                            {(g.subjects || []).length === 0 ? (
+                              <span style={{ fontSize: 13, color: '#9ca3af', fontStyle: 'italic' }}>No subjects added yet</span>
+                            ) : (
+                              (g.subjects || []).map((s: any) => (
+                                <button
+                                  key={s.id}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedClassGroup(g);
+                                    setSelectedClassroom(s);
+                                    setView('classroom_detail');
+                                    setClassTab('analytics');
+                                    fetchClassroomDetail(s.id);
+                                  }}
+                                  style={{ background: '#f0f9ff', border: '1px solid #bae6fd', color: '#0369a1', borderRadius: 999, padding: '4px 11px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+                                  title={`Open ${s.subject} workspace`}
+                                >
+                                  {s.subject} ({s.student_count || 0})
+                                </button>
+                              ))
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setAddSubjectTargetGroup(g); }}
+                              style={{ background: '#ecfdf5', border: '1px dashed #6ee7b7', color: '#047857', borderRadius: 999, padding: '4px 11px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              + Add Subject
+                            </button>
+                          </div>
                         </div>
                       </div>
-
-                      <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--portal-text-color, #334155)' }}>
-                          <Users size={16} style={{ color: 'var(--brand-primary, #6366f1)' }} />
+                      <div className="mcx-foot">
+                        <div className="mcx-st">
+                          <span className="mcx-ic"><Users size={19} /></span>
                           <span>{g.unique_student_count || 0} student{g.unique_student_count === 1 ? '' : 's'}</span>
                         </div>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand-primary, #4f46e5)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                          Manage Class &amp; Subjects <ChevronRight size={15} />
-                        </span>
+                        <span className="mcx-open" style={{ fontSize: 16 }}>Manage Class &amp; Subjects <ChevronRight size={20} /></span>
                       </div>
                     </div>
                   ))}
+                </div>
+                {(() => {
+                  const enriched = classrooms.map(c => ({ ...c, _groupName: classGroups.find((g: any) => g.id === c.class_group_id)?.name }));
+                  const pick = pickTodaySession(enriched);
+                  const openRoom = (c: any) => {
+                    const g = classGroups.find((x: any) => x.id === c.class_group_id);
+                    if (g) setSelectedClassGroup(g);
+                    setSelectedClassroom(c); setView('classroom_detail'); setClassTab('analytics'); fetchClassroomDetail(c.id);
+                  };
+                  return <McTodayCard pick={pick} onOpen={pick ? () => openRoom(pick.room) : undefined} />;
+                })()}
                 </div>
               )}
 
@@ -775,13 +747,13 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
                     <h3 className="mcx-sub">
                       <span>{classGroups.length > 0 ? 'Standalone Subject Classrooms' : `My Independent Classrooms (${standalone.length})`}</span>
                     </h3>
-                    <div className="mcx-layout">
-                      <div className="mcx-stack">
+                    <div className={`mcx-layout${classGroups.length > 0 ? ' is-single' : ''}`}>
+                      <div className="mcx-stack" style={classGroups.length > 0 ? { display: 'contents' } : undefined}>
                         {standalone.map(c => (
                           <McClassCard key={c.id} room={c} onOpen={() => openRoom(c)} />
                         ))}
                       </div>
-                      <McTodayCard pick={pick} onOpen={pick ? () => openRoom(pick.room) : undefined} />
+                      {classGroups.length === 0 && <McTodayCard pick={pick} onOpen={pick ? () => openRoom(pick.room) : undefined} />}
                     </div>
                   </div>
                 );
