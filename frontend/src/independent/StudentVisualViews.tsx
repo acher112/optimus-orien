@@ -1941,14 +1941,15 @@ export const StudentScheduleCalendarView: React.FC<StudentViewProps> = ({
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
+                      gap: 4,
                       fontSize: 11,
                       fontWeight: 800,
                     }}
                   >
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
-                      {(cls.subject || cls.name).slice(0, 10)}
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }}>
+                      {cls.subject || cls.name}
                     </span>
-                    <span style={{ fontSize: 9.5, opacity: 0.85, flexShrink: 0, marginLeft: 4 }}>
+                    <span style={{ fontSize: 9.5, opacity: 0.85, flexShrink: 0, whiteSpace: 'nowrap' }}>
                       {slot}–{slotEndTimes[rowIdx]}
                     </span>
                   </div>
