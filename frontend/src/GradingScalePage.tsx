@@ -607,14 +607,15 @@ export default function GradingScalePage({
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <button
                   type="button"
-                  className="outline-btn"
+                  className="outline-btn save-preset-button"
                   onClick={() => setPresetModalOpen(true)}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, height: 32, padding: '0 10px', color: '#6366f1', borderColor: '#c7d2fe' }}
                   title="Save current weight distribution as a reusable preset"
                 >
-                  <BookmarkPlus size={14} /> + Save Current Breakdown as Preset
+                  <BookmarkPlus size={14} />
+                  <span className="save-preset-button-text">+ Save Current Breakdown as Preset</span>
                 </button>
-                <span className="pill purple" style={{ fontSize: 11, padding: '3px 8px' }}>
+                <span className="pill purple grading-studio-pill" style={{ fontSize: 11, padding: '3px 8px' }}>
                   {isIndependent
                     ? 'Teacher Studio (All Classrooms)'
                     : `Campus: ${String(campuses.find((c: any) => c.id === effectiveCampusId)?.name || 'All Campuses')}`}
@@ -993,12 +994,13 @@ export default function GradingScalePage({
             </div>
 
             {/* Additional Policy Settings */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 20 }}>
-              <div>
+            <div className="grading-policy-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 20 }}>
+              <div className="grading-policy-field">
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
                   Criteria / Scale Name:
                 </label>
                 <input
+                  className="grading-policy-input"
                   type="text"
                   value={scaleName}
                   onChange={e => setScaleName(e.target.value)}
@@ -1007,12 +1009,13 @@ export default function GradingScalePage({
                 />
               </div>
 
-              <div>
+              <div className="grading-policy-field">
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
                   Passing Threshold Percentage:
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <input
+                    className="grading-policy-input"
                     type="number"
                     min="0"
                     max="100"
@@ -1025,16 +1028,17 @@ export default function GradingScalePage({
                 </div>
               </div>
 
-              <div style={{ gridColumn: '1 / -1' }}>
+              <div className="grading-policy-field grading-policy-description" style={{ gridColumn: '1 / -1' }}>
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
                   Policy Description / Notes:
                 </label>
-                <input
-                  type="text"
+                <textarea
+                  className="grading-policy-input"
                   value={description}
                   onChange={e => setDescription(e.target.value)}
                   placeholder="e.g. Approved criteria for 2025-2026 academic session."
-                  style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1' }}
+                  rows={3}
+                  style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', resize: 'vertical', minHeight: 72 }}
                 />
               </div>
             </div>

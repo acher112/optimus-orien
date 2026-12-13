@@ -127,6 +127,21 @@
     max-width: 100%;
   }
 
+  .grading-preset-header .grading-studio-pill,
+  .grading-preset-header .save-preset-button-text {
+    display: none !important;
+  }
+
+  .grading-preset-header .save-preset-button {
+    width: 44px !important;
+    min-width: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    padding: 0 !important;
+    flex: 0 0 44px;
+    justify-content: center;
+  }
+
   .grading-preset-grid {
     grid-template-columns: minmax(0, 1fr) !important;
   }
@@ -176,6 +191,30 @@
   }
 
   .grading-weight-grid input {
+    max-width: 100%;
+  }
+
+  .grading-policy-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+
+  .grading-policy-field {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .grading-policy-description {
+    grid-column: auto !important;
+  }
+
+  .grading-policy-input {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .grading-scale-page .primary-btn {
     max-width: 100%;
   }
 }
