@@ -2448,16 +2448,12 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
               <div style={{ background: '#f7f8fc', padding: 14, borderRadius: 8, border: '1px solid #eef0f6', marginTop: 10 }}>
                 <div className="ind-flex-between" style={{ alignItems: 'flex-start' }}>
                   <div className="ind-flex-main">
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
-                      <input
-                        type="checkbox"
-                        checked={tutorProfile.is_publicly_discoverable || false}
-                        onChange={e => setTutorProfile({ ...tutorProfile, is_publicly_discoverable: e.target.checked })}
-                      />
-                      <span>Make My Profile Publicly Discoverable on the Tutor Directory</span>
-                    </label>
-                    <p style={{ margin: '4px 0 0 24px', fontSize: 12, color: '#7b8794' }}>
-                      When enabled, parents and students can browse your profile and submit trial booking inquiries.
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
+                      <Globe size={15} color="#0891b2" />
+                      <span>Included in the Tutor Directory</span>
+                    </div>
+                    <p style={{ margin: '4px 0 0 23px', fontSize: 12, color: '#7b8794' }}>
+                      Every registered independent teacher appears automatically. Parents and students can browse your profile and submit trial booking inquiries.
                     </p>
                   </div>
                   <button

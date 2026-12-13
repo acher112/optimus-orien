@@ -84,6 +84,8 @@ export interface CommunityDirectoryItem {
   handle?: string;
   grade?: string;
   school?: string;
+  teacher_name?: string;
+  teachers?: string[];
   city?: string;
   curriculum?: string;
   status: 'active_user' | 'connected' | 'received_request' | 'sent_request' | 'not_connected' | 'no_account' | 'verified' | 'provisional';
@@ -104,6 +106,8 @@ export interface StudentProfileData {
   handle: string;
   bio: string;
   school: string;
+  teacher_name?: string;
+  profile_label?: string;
   city: string;
   curriculum: string;
   grade: string;

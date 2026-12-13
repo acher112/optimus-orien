@@ -256,7 +256,12 @@ export default function CommunityView({ notify }: CommunityViewProps) {
                           </div>
                           {it.school && (
                             <div style={{ fontSize: 12, color: '#1e1633', marginTop: 3, fontWeight: 600 }}>
-                              {it.school}
+                              School / Center: {it.school}
+                            </div>
+                          )}
+                          {it.teacher_name && (
+                            <div style={{ fontSize: 12, color: '#475569', marginTop: 3 }}>
+                              Teacher: {it.teacher_name}
                             </div>
                           )}
                         </div>
@@ -544,7 +549,7 @@ export default function CommunityView({ notify }: CommunityViewProps) {
                     <div className="comm-profile-hero">
                       <div>
                         <span style={{ fontSize: 11, fontWeight: 700, color: '#ea580c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                          {selectedProfileType === 'student' ? 'Verified Institutional Learner' : selectedProfileType === 'teacher' ? 'Verified Faculty Educator' : 'Verified Institutional Leader'}
+                          {profileData?.profile_label || (selectedProfileType === 'student' ? 'Verified Institutional Learner' : selectedProfileType === 'teacher' ? 'Verified Faculty Educator' : 'Verified Institutional Leader')}
                         </span>
                         <h3 style={{ fontSize: 17, fontWeight: 800, color: '#1e1633', margin: '4px 0 6px 0' }}>{profileData.name}</h3>
                         <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.55, margin: 0 }}>

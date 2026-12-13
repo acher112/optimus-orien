@@ -137,7 +137,7 @@ export default function PublicTutorsPage({ onNavigate, authenticated }: PublicTu
           </div>
           <h1 style={{ margin: '0 0 8px', fontSize: 28, fontWeight: 900 }}>Find Your Ideal Tutor &amp; Book a Trial Session</h1>
           <p style={{ margin: '0 0 18px', fontSize: 14, opacity: 0.92, maxWidth: 640 }}>
-            Browse independent educators who have made their profiles publicly discoverable, filter by subject, grade, or teaching mode, and send a direct trial booking inquiry.
+            Browse every registered independent educator, filter by subject, grade, or teaching mode, and send a direct trial booking inquiry.
           </p>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, background: 'rgba(255,255,255,0.96)', padding: 12, borderRadius: 14, color: '#0f172a' }}>
@@ -193,7 +193,7 @@ export default function PublicTutorsPage({ onNavigate, authenticated }: PublicTu
             </div>
             <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800 }}>No Public Tutors Listed Yet</h3>
             <p style={{ margin: '0 auto', maxWidth: 460, fontSize: 13.5, color: '#64748b', lineHeight: 1.6 }}>
-              Independent teachers can appear here by enabling <b>&quot;Make My Profile Publicly Discoverable on the Tutor Directory&quot;</b> in their Tutor Profile &amp; Fees page.
+              Registered independent teachers will appear here automatically.
             </p>
           </div>
         ) : (

@@ -3061,10 +3061,14 @@ def independent_remedial_worksheet_detail(request, worksheet_id):
 @permission_classes([AllowAny])
 def independent_tutors_directory(request):
     """
-    Public directory of independent tutors and private teachers.
+    Public directory of every active independent tutor and private teacher.
     Filterable by search query (q), subject, grade, and mode (online, in_person).
     """
-    qs = IndependentTeacherProfile.objects.filter(is_publicly_discoverable=True).select_related('user')
+    qs = User.objects.filter(
+        role='teacher',
+        is_independent=True,
+        is_active=True,
+    ).select_related('independent_teacher_profile')
 
     q = (request.query_params.get('q') or '').strip()
     subject = (request.query_params.get('subject') or '').strip()
@@ -3073,46 +3077,49 @@ def independent_tutors_directory(request):
 
     if q:
         qs = qs.filter(
-            Q(user__first_name__icontains=q) |
-            Q(user__last_name__icontains=q) |
-            Q(user__username__icontains=q) |
-            Q(headline__icontains=q) |
-            Q(bio__icontains=q) |
-            Q(qualification__icontains=q) |
-            Q(subjects_offered__icontains=q)
+            Q(first_name__icontains=q) |
+            Q(last_name__icontains=q) |
+            Q(username__icontains=q) |
+            Q(independent_teacher_profile__headline__icontains=q) |
+            Q(independent_teacher_profile__bio__icontains=q) |
+            Q(independent_teacher_profile__qualification__icontains=q) |
+            Q(independent_teacher_profile__subjects_offered__icontains=q)
         )
     if subject and subject != 'all':
-        qs = qs.filter(subjects_offered__icontains=subject)
+        qs = qs.filter(independent_teacher_profile__subjects_offered__icontains=subject)
     if grade and grade != 'all':
-        qs = qs.filter(grades_offered__icontains=grade)
+        qs = qs.filter(independent_teacher_profile__grades_offered__icontains=grade)
     if mode and mode != 'all':
-        qs = qs.filter(mode=mode)
+        qs = qs.filter(independent_teacher_profile__mode=mode)
 
     results = []
-    for p in qs:
-        cls_qs = IndependentClassroom.objects.filter(teacher=p.user, archived=False)
+    for teacher in qs:
+        p = getattr(teacher, 'independent_teacher_profile', None)
+        cls_qs = IndependentClassroom.objects.filter(teacher=teacher, archived=False)
         cls_subjects = list(cls_qs.values_list('subject', flat=True).distinct())
         cls_grades = list(cls_qs.values_list('grade', flat=True).distinct())
-        merged_subjects = list(dict.fromkeys([s for s in (p.subjects_offered or []) + cls_subjects if s]))
-        merged_grades = list(dict.fromkeys([g for g in (p.grades_offered or []) + cls_grades if g]))
+        profile_subjects = p.subjects_offered if p else []
+        profile_grades = p.grades_offered if p else []
+        merged_subjects = list(dict.fromkeys([s for s in profile_subjects + cls_subjects if s]))
+        merged_grades = list(dict.fromkeys([g for g in profile_grades + cls_grades if g]))
         results.append({
-            'id': p.id,
-            'teacher_user_id': p.user_id,
-            'name': p.user.get_full_name() or p.user.username,
-            'headline': p.headline,
-            'bio': p.bio,
-            'qualification': p.qualification,
-            'is_verified': p.is_verified,
+            'id': p.id if p else teacher.id,
+            'teacher_user_id': teacher.id,
+            'name': teacher.get_full_name() or teacher.username,
+            'headline': p.headline if p else 'Independent Educator',
+            'bio': p.bio if p else '',
+            'qualification': p.qualification if p else '',
+            'is_verified': p.is_verified if p else False,
             'subjects': merged_subjects,
             'grades': merged_grades,
-            'hourly_rate': str(p.hourly_rate) if p.hourly_rate else None,
-            'monthly_rate': str(p.monthly_rate) if p.monthly_rate else None,
-            'currency': p.currency,
-            'mode': p.mode,
-            'phone_number': p.phone_number,
-            'whatsapp_number': p.whatsapp_number,
+            'hourly_rate': str(p.hourly_rate) if p and p.hourly_rate else None,
+            'monthly_rate': str(p.monthly_rate) if p and p.monthly_rate else None,
+            'currency': p.currency if p else 'USD',
+            'mode': p.mode if p else 'both',
+            'phone_number': p.phone_number if p else '',
+            'whatsapp_number': p.whatsapp_number if p else '',
             'classroom_count': cls_qs.count(),
-            'student_count': IndependentEnrollment.objects.filter(classroom__teacher=p.user, status='active').count(),
+            'student_count': IndependentEnrollment.objects.filter(classroom__teacher=teacher, status='active').count(),
         })
     return Response(results)
 
@@ -3121,14 +3128,16 @@ def independent_tutors_directory(request):
 @permission_classes([AllowAny])
 def independent_tutor_trial_inquiry(request, teacher_user_id):
     """
-    Allows parents, students, or visitors to submit a trial session inquiry to a discoverable tutor.
+    Allows parents, students, or visitors to submit a trial session inquiry to a registered tutor.
     """
-    profile = IndependentTeacherProfile.objects.filter(
-        user_id=teacher_user_id,
-        is_publicly_discoverable=True
-    ).select_related('user').first()
-    if not profile:
-        raise Http404("Discoverable tutor profile not found.")
+    teacher = User.objects.filter(
+        pk=teacher_user_id,
+        role='teacher',
+        is_independent=True,
+        is_active=True,
+    ).first()
+    if not teacher:
+        raise Http404("Independent tutor not found.")
 
     data = request.data
     inquirer_name = str(data.get('name', '')).strip()
@@ -3140,7 +3149,7 @@ def independent_tutor_trial_inquiry(request, teacher_user_id):
         raise APIValidationError({'detail': 'Your name and phone/email contact are required.'})
 
     Notification.objects.create(
-        user=profile.user,
+        user=teacher,
         title=f"New Trial Inquiry from {inquirer_name}"[:180],
         body=(
             f"{inquirer_name} ({contact}) requested a {preferred_mode.replace('_', ' ')} trial session"

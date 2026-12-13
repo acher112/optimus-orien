@@ -4,13 +4,71 @@ from django.utils import timezone
 from core.models import (
     User, Notification, IndependentClassroom, IndependentEnrollment, IndependentAssessment,
     IndependentGrade, IndependentAttendance, IndependentHomework,
-    IndependentHomeworkSubmission, IndependentFeeInvoice
+    IndependentHomeworkSubmission, IndependentFeeInvoice, IndependentTeacherProfile
 )
 
 
 class IndependentEcosystemTests(TestCase):
     def setUp(self):
         self.client = Client()
+
+    def test_independent_directories_show_all_registered_teachers_and_students(self):
+        teacher = User.objects.create_user(
+            username='directory_teacher',
+            password='StrongPassword!2026',
+            first_name='Amina',
+            last_name='Khan',
+            role='teacher',
+            is_independent=True,
+        )
+        IndependentTeacherProfile.objects.create(
+            user=teacher,
+            headline='Independent Mathematics Tutor',
+            is_publicly_discoverable=False,
+        )
+        classroom = IndependentClassroom.objects.create(
+            teacher=teacher,
+            name='Mathematics Cohort',
+            code='DIR-MATH',
+            grade='Grade 9',
+            subject='Mathematics',
+        )
+        student_user = User.objects.create_user(
+            username='directory_student',
+            password='StrongPassword!2026',
+            first_name='Sara',
+            last_name='Ali',
+            role='student',
+            is_independent=True,
+        )
+        IndependentEnrollment.objects.create(
+            classroom=classroom,
+            student_user=student_user,
+            student_name='Sara Ali',
+        )
+
+        tutors_response = self.client.get('/api/v1/independent/tutors/')
+        self.assertEqual(tutors_response.status_code, 200)
+        tutors = tutors_response.json()
+        self.assertEqual(len(tutors), 1)
+        self.assertEqual(tutors[0]['name'], 'Amina Khan')
+        self.assertFalse(tutors[0]['is_verified'])
+
+        self.client.force_login(teacher)
+        community_response = self.client.get('/api/v1/communication/community/directory/?category=students')
+        self.assertEqual(community_response.status_code, 200)
+        students = community_response.json()['results']
+        self.assertEqual(len(students), 1)
+        self.assertEqual(students[0]['name'], 'Sara Ali')
+        self.assertEqual(students[0]['teacher_name'], 'Amina Khan')
+        self.assertEqual(students[0]['school'], 'Independent Tutoring')
+
+        profile_response = self.client.get(
+            f'/api/v1/communication/community/profile/student/{student_user.id}/'
+        )
+        self.assertEqual(profile_response.status_code, 200)
+        self.assertEqual(profile_response.json()['teacher_name'], 'Amina Khan')
+        self.assertEqual(profile_response.json()['profile_label'], 'Independent Learner')
 
     def test_complete_independent_classroom_workflow(self):
         # 1. Independent teacher registers

@@ -27,7 +27,7 @@ from core.models import (
     CalculatedSubjectResult, PublicCampusListing,
     SchoolNetworkSetting, NetworkProfile, ConnectionRequest, Connection,
     QuizCompetition, QuizQuestion, QuizAttempt, Notification,
-    Enrollment, SchoolClass
+    Enrollment, SchoolClass, IndependentEnrollment
 )
 from core.services.quiz_generator import (
     generate_quiz_questions,
@@ -569,92 +569,188 @@ class CommunityDirectoryView(CommunicationBaseAPIView):
                 received_request_map[req.from_user_id] = req.id
 
         data = []
+        independent_context = bool(user and user.is_independent)
 
         if category == 'students':
-            students_qs = Student.objects.select_related('school', 'school__organisation', 'user').order_by(
-                Case(When(user_id__isnull=False, then=0), default=1, output_field=IntegerField()),
-                '-id'
-            )
-            if query:
-                students_qs = _apply_multiword_search(
-                    students_qs,
-                    query,
-                    ['first_name', 'last_name', 'admission_number', 'user__username', 'school__name', 'school__city', 'school__organisation__name']
+            if independent_context:
+                enrollments_qs = IndependentEnrollment.objects.filter(
+                    status='active',
+                    student_user__is_active=True,
+                ).select_related(
+                    'student_user',
+                    'classroom',
+                    'classroom__teacher',
+                    'classroom__teacher__school',
+                    'classroom__teacher__organisation',
+                    'classroom__class_group',
+                ).order_by('student_name', 'classroom__teacher__first_name', 'classroom__teacher__last_name')
+                if query:
+                    enrollments_qs = enrollments_qs.filter(
+                        Q(student_name__icontains=query)
+                        | Q(admission_number__icontains=query)
+                        | Q(student_user__username__icontains=query)
+                        | Q(classroom__teacher__first_name__icontains=query)
+                        | Q(classroom__teacher__last_name__icontains=query)
+                        | Q(classroom__teacher__username__icontains=query)
+                        | Q(classroom__teacher__school__name__icontains=query)
+                        | Q(classroom__teacher__organisation__name__icontains=query)
+                        | Q(classroom__class_group__name__icontains=query)
+                    )
+
+                students_by_user = {}
+                for enrollment in enrollments_qs:
+                    student_user = enrollment.student_user
+                    teacher = enrollment.classroom.teacher
+                    teacher_name = teacher.get_full_name() or teacher.username
+                    center_name = (
+                        teacher.school.name if teacher.school else
+                        teacher.organisation.name if teacher.organisation else
+                        enrollment.classroom.class_group.name if enrollment.classroom.class_group else
+                        'Independent Tutoring'
+                    )
+                    item = students_by_user.setdefault(student_user.id, {
+                        'id': student_user.id,
+                        'user_id': student_user.id,
+                        'target_type': 'student',
+                        'has_account': True,
+                        'request_id': None,
+                        'name': enrollment.student_name or student_user.get_full_name() or student_user.username,
+                        'handle': f"@{student_user.username}",
+                        'grade': enrollment.classroom.grade or enrollment.classroom.class_group.grade or 'Independent Learner',
+                        'school': center_name,
+                        'city': teacher.school.city if teacher.school else 'Independent',
+                        'curriculum': enrollment.classroom.curriculum or 'Independent Tutoring',
+                        'teacher_name': '',
+                        'teachers': [],
+                        'status': 'not_connected',
+                        'avatar_color': ['#715ee8', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'][student_user.id % 6],
+                        'badges': [],
+                        'average': None,
+                    })
+                    if teacher_name not in item['teachers']:
+                        item['teachers'].append(teacher_name)
+                    if item['school'] == 'Independent Tutoring' and center_name != 'Independent Tutoring':
+                        item['school'] = center_name
+
+                for item in students_by_user.values():
+                    item['teacher_name'] = ', '.join(item['teachers'])
+                    peer_user_id = item['user_id']
+                    if user and peer_user_id == user.id:
+                        item['status'] = 'active_user'
+                    elif peer_user_id in connected_ids:
+                        item['status'] = 'connected'
+                    elif peer_user_id in sent_request_ids:
+                        item['status'] = 'sent_request'
+                        item['request_id'] = sent_request_map.get(peer_user_id)
+                    elif peer_user_id in received_request_ids:
+                        item['status'] = 'received_request'
+                        item['request_id'] = received_request_map.get(peer_user_id)
+                    data.append(item)
+            else:
+                students_qs = Student.objects.select_related('school', 'school__organisation', 'user').order_by(
+                    Case(When(user_id__isnull=False, then=0), default=1, output_field=IntegerField()),
+                    '-id'
                 )
+                if query:
+                    students_qs = _apply_multiword_search(
+                        students_qs,
+                        query,
+                        ['first_name', 'last_name', 'admission_number', 'user__username', 'school__name', 'school__city', 'school__organisation__name']
+                    )
 
-            for st in students_qs[:100]:
-                school = st.school
-                school_name = school.name if school else (st.school.organisation.name if school and school.organisation else 'Optimus Campus')
-                city = school.city if school else 'National'
-                listing = PublicCampusListing.objects.filter(school=school).first() if school else None
-                curriculum = infer_curriculum(city, listing.boards if listing else None)
+                for st in students_qs[:100]:
+                    school = st.school
+                    school_name = school.name if school else (st.school.organisation.name if school and school.organisation else 'Optimus Campus')
+                    city = school.city if school else 'National'
+                    listing = PublicCampusListing.objects.filter(school=school).first() if school else None
+                    curriculum = infer_curriculum(city, listing.boards if listing else None)
 
-                avg_res = CalculatedStudentResult.objects.filter(
-                    student=st,
-                    overall_percentage__isnull=False
-                ).aggregate(a=Avg('overall_percentage'))['a']
-                avg_val = round_dec(avg_res) if avg_res is not None else 0.0
+                    avg_res = CalculatedStudentResult.objects.filter(
+                        student=st,
+                        overall_percentage__isnull=False
+                    ).aggregate(a=Avg('overall_percentage'))['a']
+                    avg_val = round_dec(avg_res) if avg_res is not None else 0.0
 
-                peer_user_id = st.user_id
-                has_account = bool(peer_user_id)
-                req_id = None
-                if not peer_user_id:
-                    conn_status = 'no_account'
-                elif user and peer_user_id == user.id:
-                    conn_status = 'active_user'
-                elif peer_user_id in connected_ids:
-                    conn_status = 'connected'
-                elif peer_user_id in sent_request_ids:
-                    conn_status = 'sent_request'
-                    req_id = sent_request_map.get(peer_user_id)
-                elif peer_user_id in received_request_ids:
-                    conn_status = 'received_request'
-                    req_id = received_request_map.get(peer_user_id)
-                else:
-                    conn_status = 'not_connected'
+                    peer_user_id = st.user_id
+                    has_account = bool(peer_user_id)
+                    req_id = None
+                    if not peer_user_id:
+                        conn_status = 'no_account'
+                    elif user and peer_user_id == user.id:
+                        conn_status = 'active_user'
+                    elif peer_user_id in connected_ids:
+                        conn_status = 'connected'
+                    elif peer_user_id in sent_request_ids:
+                        conn_status = 'sent_request'
+                        req_id = sent_request_map.get(peer_user_id)
+                    elif peer_user_id in received_request_ids:
+                        conn_status = 'received_request'
+                        req_id = received_request_map.get(peer_user_id)
+                    else:
+                        conn_status = 'not_connected'
 
-                badges = []
-                if avg_val >= 90.0:
-                    badges.append('High Distinction')
-                elif avg_val >= 80.0:
-                    badges.append('Merit')
+                    badges = []
+                    if avg_val >= 90.0:
+                        badges.append('High Distinction')
+                    elif avg_val >= 80.0:
+                        badges.append('Merit')
 
-                avatar_colors = ['#715ee8', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6']
-                color = avatar_colors[st.id % len(avatar_colors)]
+                    avatar_colors = ['#715ee8', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6']
+                    color = avatar_colors[st.id % len(avatar_colors)]
 
-                data.append({
-                    'id': st.id,
-                    'user_id': peer_user_id,
-                    'target_type': 'student',
-                    'has_account': has_account,
-                    'request_id': req_id,
-                    'name': f"{st.first_name} {st.last_name}".strip() or f"Student #{st.id}",
-                    'handle': f"@{st.user.username}" if st.user else (f"@{st.first_name.lower()}.{st.id}" if st.first_name else f"@learner.{st.id}"),
-                    'grade': getattr(st, 'grade_level', None) or 'Senior Cohort',
-                    'school': school_name,
-                    'city': city,
-                    'curriculum': curriculum,
-                    'status': conn_status,
-                    'avatar_color': color,
-                    'badges': badges,
-                    'average': avg_val if avg_val > 0 else None
-                })
+                    data.append({
+                        'id': st.id,
+                        'user_id': peer_user_id,
+                        'target_type': 'student',
+                        'has_account': has_account,
+                        'request_id': req_id,
+                        'name': f"{st.first_name} {st.last_name}".strip() or f"Student #{st.id}",
+                        'handle': f"@{st.user.username}" if st.user else (f"@{st.first_name.lower()}.{st.id}" if st.first_name else f"@learner.{st.id}"),
+                        'grade': getattr(st, 'grade_level', None) or 'Senior Cohort',
+                        'school': school_name,
+                        'city': city,
+                        'curriculum': curriculum,
+                        'status': conn_status,
+                        'avatar_color': color,
+                        'badges': badges,
+                        'average': avg_val if avg_val > 0 else None
+                    })
 
         elif category == 'teachers':
-            teachers_qs = User.objects.filter(role='teacher', is_active=True).select_related('school', 'organisation').order_by('-id')
+            teachers_qs = User.objects.filter(
+                role='teacher',
+                is_active=True,
+                is_independent=independent_context,
+            ).select_related('school', 'organisation', 'independent_teacher_profile').order_by('-id')
             if query:
                 teachers_qs = _apply_multiword_search(
                     teachers_qs,
                     query,
-                    ['first_name', 'last_name', 'username', 'school__name', 'school__city', 'organisation__name']
+                    [
+                        'first_name', 'last_name', 'username', 'school__name', 'school__city',
+                        'organisation__name', 'independent_teacher_profile__headline',
+                        'independent_teacher_profile__bio', 'independent_teacher_profile__qualification',
+                        'independent_teacher_profile__subjects_offered',
+                    ]
                 )
 
-            for t in teachers_qs[:100]:
+            if not independent_context:
+                teachers_qs = teachers_qs[:100]
+            for t in teachers_qs:
                 school = t.school
-                school_name = _user_institution_label(t) if (t.school or t.organisation) else 'Affiliated Campus'
+                school_name = (
+                    _user_institution_label(t) if (t.school or t.organisation) else
+                    'Independent Tutoring' if independent_context else
+                    'Affiliated Campus'
+                )
                 city = school.city if school else 'National'
                 listing = PublicCampusListing.objects.filter(school=school).first() if school else None
                 curriculum = infer_curriculum(city, listing.boards if listing else None)
+                tutor_profile = getattr(t, 'independent_teacher_profile', None)
+                classroom_qs = IndependentClassroom.objects.filter(teacher=t, archived=False)
+                subjects = tutor_profile.subjects_offered if tutor_profile else []
+                if independent_context and not subjects:
+                    subjects = list(classroom_qs.values_list('subject', flat=True).distinct())
 
                 req_id = None
                 if user and t.id == user.id:
@@ -680,14 +776,15 @@ class CommunityDirectoryView(CommunicationBaseAPIView):
                     'has_account': True,
                     'request_id': req_id,
                     'name': t.get_full_name() or t.username,
-                    'subject': 'Sciences & Mathematics' if t.id % 2 == 0 else 'Pure Mathematics',
+                    'subject': ', '.join(subjects) if subjects else ('Sciences & Mathematics' if t.id % 2 == 0 else 'Pure Mathematics'),
                     'school': school_name,
                     'city': city,
                     'experience': '8+ Years',
                     'curriculum': curriculum,
                     'status': conn_status,
                     'avatar_color': color,
-                    'classes': 4
+                    'classes': classroom_qs.count() if independent_context else 4,
+                    'students': IndependentEnrollment.objects.filter(classroom__teacher=t, status='active').count() if independent_context else None,
                 })
 
         elif category == 'principals':
@@ -770,12 +867,20 @@ class CommunityDirectoryView(CommunicationBaseAPIView):
                     'status': 'verified' if student_count > 0 else 'provisional'
                 })
 
-        category_counts = {
-            'students': Student.objects.count(),
-            'teachers': User.objects.filter(role='teacher', is_active=True).count(),
-            'principals': User.objects.filter(role__in=['principal', 'school_admin', 'organisation_admin'], is_active=True).count(),
-            'schools': School.objects.count()
-        }
+        if independent_context:
+            category_counts = {
+                'students': IndependentEnrollment.objects.filter(status='active').values('student_user_id').distinct().count(),
+                'teachers': User.objects.filter(role='teacher', is_independent=True, is_active=True).count(),
+                'principals': 0,
+                'schools': 0,
+            }
+        else:
+            category_counts = {
+                'students': Student.objects.count(),
+                'teachers': User.objects.filter(role='teacher', is_active=True).count(),
+                'principals': User.objects.filter(role__in=['principal', 'school_admin', 'organisation_admin'], is_active=True).count(),
+                'schools': School.objects.count()
+            }
 
         return Response({
             'category': category,
@@ -791,6 +896,74 @@ class MemberProfileDetailView(CommunicationBaseAPIView):
     """
     def get(self, request, member_type, pk):
         if member_type == 'student':
+            if request.user.is_authenticated and request.user.is_independent:
+                independent_enrollments = list(
+                    IndependentEnrollment.objects.filter(
+                        student_user_id=pk,
+                        status='active',
+                    ).select_related(
+                        'student_user',
+                        'classroom',
+                        'classroom__teacher',
+                        'classroom__teacher__school',
+                        'classroom__teacher__organisation',
+                        'classroom__class_group',
+                    ).order_by('classroom__teacher__first_name', 'classroom__teacher__last_name')
+                )
+                if independent_enrollments:
+                    first_enrollment = independent_enrollments[0]
+                    student_user = first_enrollment.student_user
+                    teacher_names = []
+                    center_names = []
+                    grades = []
+                    curricula = []
+                    for enrollment in independent_enrollments:
+                        teacher = enrollment.classroom.teacher
+                        teacher_name = teacher.get_full_name() or teacher.username
+                        center_name = (
+                            teacher.school.name if teacher.school else
+                            teacher.organisation.name if teacher.organisation else
+                            enrollment.classroom.class_group.name if enrollment.classroom.class_group else
+                            'Independent Tutoring'
+                        )
+                        if teacher_name not in teacher_names:
+                            teacher_names.append(teacher_name)
+                        if center_name not in center_names:
+                            center_names.append(center_name)
+                        if enrollment.classroom.grade and enrollment.classroom.grade not in grades:
+                            grades.append(enrollment.classroom.grade)
+                        if enrollment.classroom.curriculum and enrollment.classroom.curriculum not in curricula:
+                            curricula.append(enrollment.classroom.curriculum)
+
+                    return Response({
+                        'id': student_user.id,
+                        'user_id': student_user.id,
+                        'name': first_enrollment.student_name or student_user.get_full_name() or student_user.username,
+                        'handle': f"@{student_user.username}",
+                        'bio': f"Independent learner registered with {', '.join(teacher_names)}.",
+                        'school': ', '.join(center_names),
+                        'teacher_name': ', '.join(teacher_names),
+                        'city': 'Independent',
+                        'curriculum': ', '.join(curricula) or 'Independent Tutoring',
+                        'grade': ', '.join(grades) or 'Independent Learner',
+                        'profile_label': 'Independent Learner',
+                        'connection_status': 'active_profile',
+                        'kpis': {
+                            'academic_average': 0,
+                            'global_rank': 0,
+                            'assessments_taken': 0,
+                            'competitions_entered': 0,
+                            'badges_earned': 0,
+                        },
+                        'quiz_summary': {
+                            'attempts': 0,
+                            'average_score': 0,
+                            'best_score': 0,
+                        },
+                        'badges': [],
+                        'verified_records': [],
+                    })
+
             st = Student.objects.filter(pk=pk).select_related('school', 'user').first()
             if not st:
                 return Response({'error': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
