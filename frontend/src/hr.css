@@ -64,6 +64,122 @@
   .fx-tabs button{flex-shrink:0;white-space:nowrap}
 }
 
+/* Mobile layout for grading scales and assessment criteria */
+.grading-scale-page,
+.grading-scale-page * {
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .grading-scale-page {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: hidden;
+  }
+
+  .grading-scale-page .page-header {
+    align-items: flex-start !important;
+  }
+
+  .grading-scale-page h1 {
+    font-size: 21px !important;
+    line-height: 1.25;
+  }
+
+  .grading-scale-tabs {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    overflow: visible !important;
+    padding-bottom: 0;
+  }
+
+  .grading-scale-tabs button {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+    padding: 8px 6px;
+  }
+
+  .grading-preset-panel,
+  .grading-weight-panel {
+    width: 100%;
+    max-width: 100%;
+    padding: 14px 12px !important;
+  }
+
+  .grading-preset-header {
+    align-items: flex-start !important;
+  }
+
+  .grading-preset-header > div,
+  .grading-preset-header > div[style] {
+    width: 100%;
+  }
+
+  .grading-preset-header .outline-btn,
+  .grading-preset-header .pill {
+    max-width: 100%;
+  }
+
+  .grading-preset-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .preset-card-pro {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .preset-card-pro > div {
+    min-width: 0;
+  }
+
+  .preset-card-pro strong {
+    overflow-wrap: anywhere;
+  }
+
+  .grading-weight-header,
+  .grading-weight-actions {
+    width: 100%;
+  }
+
+  .grading-weight-header h3 {
+    font-size: 16px !important;
+  }
+
+  .grading-weight-actions {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .grading-weight-actions .outline-btn,
+  .grading-weight-actions > div {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  .grading-weight-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px;
+  }
+
+  .grading-weight-grid > div {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .grading-weight-grid input {
+    max-width: 100%;
+  }
+}
+
 /* ------------------------------------------------------------- */
 /* PRO MODERN GRADEBOOK & EXAM GRID STYLES                       */
 /* ------------------------------------------------------------- */

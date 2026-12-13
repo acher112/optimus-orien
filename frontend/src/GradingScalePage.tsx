@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { request, type User, type Resource } from './api';
 import { getGradeBadgeStyle, getScoreColorStyle } from './performanceColors';
+import './hr.css';
 
 export interface CustomComponentItem {
   id: string;
@@ -518,7 +519,7 @@ export default function GradingScalePage({
   }, [activeTab, effectiveCampusId, isIndependent]);
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto', paddingBottom: 60 }}>
+    <div className="grading-scale-page" style={{ maxWidth: 1200, margin: '0 auto', paddingBottom: 60, minWidth: 0, width: '100%', boxSizing: 'border-box' }}>
       {/* Page Header */}
       <div className="page-header" style={{ marginBottom: 16 }}>
         <div>
@@ -563,7 +564,7 @@ export default function GradingScalePage({
       )}
 
       {/* Navigation Sub-Tabs */}
-      <nav className="fx-tabs" aria-label="Grading scale sections">
+      <nav className="fx-tabs grading-scale-tabs" aria-label="Grading scale sections">
         <button
           className={activeTab === 'criteria' ? 'on' : ''}
           onClick={() => setActiveTab('criteria')}
@@ -596,8 +597,8 @@ export default function GradingScalePage({
       {activeTab === 'criteria' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Preset Templates Card */}
-          <section className="panel" style={{ padding: '16px 20px', borderTop: '4px solid #6366f1' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+          <section className="panel grading-preset-panel" style={{ padding: '16px 20px', borderTop: '4px solid #6366f1' }}>
+            <div className="grading-preset-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
                   Institutional Criteria Presets
@@ -621,7 +622,7 @@ export default function GradingScalePage({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+            <div className="grading-preset-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
               {/* Built-in Presets */}
               {PRESET_TEMPLATES.map((p, i) => {
                 const isActive = (
@@ -745,15 +746,15 @@ export default function GradingScalePage({
           </section>
 
           {/* Core Weightage Form */}
-          <section className="panel" style={{ padding: '22px 24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
+          <section className="panel grading-weight-panel" style={{ padding: '22px 24px' }}>
+            <div className="grading-weight-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
                   Component Weightage Breakdown
                 </h3>
               </div>
 
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div className="grading-weight-actions" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="outline-btn"
@@ -800,7 +801,7 @@ export default function GradingScalePage({
               })}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 16, marginBottom: 24 }}>
+            <div className="grading-weight-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 16, marginBottom: 24 }}>
               {/* 1. Exam Weight */}
               <div style={{ padding: 16, borderRadius: 10, background: '#faf5ff', border: '1px solid #e9d5ff' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, color: '#6b21a8' }}>
