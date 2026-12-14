@@ -5,7 +5,7 @@ import {
   Briefcase,
   Building2, CalendarDays, Camera, Check, CheckCircle2, ChevronDown, ChevronLeft,
   ClipboardCheck, ClipboardList, Download, FileBarChart, GraduationCap,
-  HeartHandshake, LayoutDashboard, LogOut, Megaphone, Menu, MessageSquare, MoreHorizontal,
+  HeartHandshake, LayoutDashboard, LogOut, Mail, Megaphone, Menu, MessageSquare, MoreHorizontal,
   Pencil, Plus, Receipt, RefreshCw, Search, Settings2, ShieldCheck, ShieldAlert, SlidersHorizontal,
   Sparkles, Sun, Moon, Trash2, TrendingUp, Upload, UploadCloud, UserCheck, UserRound, Users,
   Wallet, X, AlertCircle, Clock, FileSpreadsheet, KeyRound, PhoneCall, AlertTriangle,
@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, Line, ComposedChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts';
 import {
-  request, login, register, registerIndependentTeacher, logout, list, create, update, destroy,
+  request, login, register, registerIndependentTeacher, verifyIndependentTeacherEmail, resendIndependentTeacherVerification, logout, list, create, update, destroy,
   createAccount, registerCampus, schoolUsers, updateProfile, forgotPassword, resetPassword,
   type User, type Dashboard, type Resource
 } from './api';
@@ -4868,11 +4868,22 @@ function App() {
             )
           )}
           {['Independent Classrooms', 'Classrooms & Tutoring', 'My Classrooms'].includes(page) && (
-            <IndependentTeacherWorkspace
-              user={user}
-              notify={notify}
-              onNavigate={switchPage}
-            />
+            user.is_independent && user.role === 'teacher' && user.email_verified === false ? (
+              <IndependentEmailVerificationGate
+                user={user}
+                notify={notify}
+                onVerified={(verifiedUser) => {
+                  setUser(verifiedUser);
+                  try { localStorage.setItem('optimus_user', JSON.stringify(verifiedUser)); } catch {}
+                }}
+              />
+            ) : (
+              <IndependentTeacherWorkspace
+                user={user}
+                notify={notify}
+                onNavigate={switchPage}
+              />
+            )
           )}
           {['My Independent Classes', 'Student Learning Portal'].includes(page) && (
             <IndependentStudentPortal
@@ -6387,6 +6398,86 @@ function Empty({
   );
 }
 
+function IndependentEmailVerificationGate({
+  user,
+  notify,
+  onVerified,
+}: {
+  user: User;
+  notify: (msg: string, type?: 'info' | 'error' | 'success') => void;
+  onVerified: (u: User) => void;
+}) {
+  const [code, setCode] = useState('');
+  const [pending, setPending] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [err, setErr] = useState('');
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!code.trim()) return;
+    setPending(true);
+    setErr('');
+    try {
+      const verifiedUser = await verifyIndependentTeacherEmail({ email: user.email || '', code: code.trim() });
+      notify('Email verified! Welcome to Teacher Studio.', 'success');
+      onVerified(verifiedUser);
+    } catch (e: any) {
+      setErr(e?.message || 'Verification failed.');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const handleResend = async () => {
+    setResending(true);
+    setErr('');
+    try {
+      const res = await resendIndependentTeacherVerification(user.email || '');
+      notify(res.message || 'Verification email sent!', 'success');
+    } catch (e: any) {
+      setErr(e?.message || 'Could not resend verification email.');
+    } finally {
+      setResending(false);
+    }
+  };
+
+  return (
+    <div style={{ maxWidth: 460, margin: '48px auto', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 28, boxShadow: '0 8px 30px rgba(15, 23, 42, 0.06)' }}>
+      <div style={{ width: 46, height: 46, borderRadius: 12, background: '#ecfeff', color: '#0891b2', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
+        <Mail size={22} />
+      </div>
+      <h2 style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 800, color: '#0f172a' }}>Verify your email address</h2>
+      <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
+        Please verify <strong>{user.email}</strong> to activate your Independent Teacher Studio. Enter the 6-digit code from your email or click the verification link we sent.
+      </p>
+      {err && <div className="login-error" style={{ marginBottom: 12 }}><AlertCircle size={16} />{err}</div>}
+      <form onSubmit={handleVerify} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <input
+          required
+          value={code}
+          onChange={e => setCode(e.target.value)}
+          placeholder="Enter 6-digit verification code"
+          style={{ width: '100%', padding: '10px 12px', borderRadius: 9, border: '1px solid #cbd5e1', fontSize: 15, letterSpacing: 2, textAlign: 'center', fontWeight: 700 }}
+        />
+        <button type="submit" disabled={pending} className="login-submit">
+          {pending ? 'Verifying…' : 'Verify & Open Studio'} <ArrowRight size={16} />
+        </button>
+      </form>
+      <div style={{ marginTop: 14, display: 'flex', justifyContent: 'center' }}>
+        <button
+          type="button"
+          onClick={handleResend}
+          disabled={resending}
+          style={{ background: 'none', border: 'none', color: '#0891b2', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+        >
+          {resending ? 'Sending…' : 'Resend Verification Email'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+
 function Login({ onLogin }: { onLogin: (user: User, isNewRegistration?: boolean) => void }) {
   const [tab, setTab] = useState<'signin' | 'register' | 'forgot'>(() =>
     window.location.search.includes('tab=register') || window.location.pathname === '/register' ? 'register' : 'signin'
@@ -6441,6 +6532,29 @@ function Login({ onLogin }: { onLogin: (user: User, isNewRegistration?: boolean)
   });
   const [pending, setPending] = useState(false), [error, setError] = useState('');
   const [forgotMsg, setForgotMsg] = useState('');
+  const [verifyEmailAddress, setVerifyEmailAddress] = useState('');
+  const [verifyCode, setVerifyCode] = useState('');
+  const [verifyMsg, setVerifyMsg] = useState('');
+
+  useEffect(() => {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const token = urlParams.get('verify_email');
+      if (token) {
+        setPending(true);
+        verifyIndependentTeacherEmail({ token })
+          .then((verifiedUser) => {
+            try { localStorage.setItem('optimus_user', JSON.stringify(verifiedUser)); } catch {}
+            window.history.replaceState(null, '', '/app');
+            onLogin(verifiedUser, true);
+          })
+          .catch((err) => {
+            setError(err instanceof Error ? err.message : 'Email verification link is invalid or expired.');
+          })
+          .finally(() => setPending(false));
+      }
+    } catch {}
+  }, []);
 
   useEffect(() => {
     const syncTab = () => {
@@ -6483,8 +6597,14 @@ function Login({ onLogin }: { onLogin: (user: User, isNewRegistration?: boolean)
         localStorage.setItem('optimus_user', JSON.stringify(u));
       } catch {}
       onLogin(u);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Sign in failed');
+    } catch (e: any) {
+      if (e?.info?.requires_email_verification) {
+        setVerifyEmailAddress(e.info.email || name);
+        setVerifyMsg('Please verify your email address to sign in.');
+        setError('');
+      } else {
+        setError(e instanceof Error ? e.message : 'Sign in failed');
+      }
     } finally {
       setPending(false);
     }
@@ -6498,12 +6618,51 @@ function Login({ onLogin }: { onLogin: (user: User, isNewRegistration?: boolean)
       const newUser = regMode === 'teacher'
         ? await registerIndependentTeacher(teacherRegForm)
         : await register(regForm);
+      if (regMode === 'teacher' && newUser.requires_email_verification && newUser.email_verified === false) {
+        setVerifyEmailAddress(newUser.email || teacherRegForm.email);
+        setVerifyMsg(`We sent a 6-digit verification code and link to ${newUser.email || teacherRegForm.email}.`);
+        return;
+      }
       try {
         localStorage.setItem('optimus_user', JSON.stringify(newUser));
       } catch {}
       onLogin(newUser, true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Registration failed');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleVerifyEmailCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (!verifyCode.trim()) return;
+    setPending(true);
+    setError('');
+    try {
+      const verifiedUser = await verifyIndependentTeacherEmail({
+        email: verifyEmailAddress,
+        code: verifyCode.trim(),
+      });
+      try {
+        localStorage.setItem('optimus_user', JSON.stringify(verifiedUser));
+      } catch {}
+      onLogin(verifiedUser, true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Verification failed');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    setPending(true);
+    setError('');
+    try {
+      const res = await resendIndependentTeacherVerification(verifyEmailAddress);
+      setVerifyMsg(res.message || `Verification email sent to ${verifyEmailAddress}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not resend verification email');
     } finally {
       setPending(false);
     }
@@ -6613,7 +6772,53 @@ function Login({ onLogin }: { onLogin: (user: User, isNewRegistration?: boolean)
             </button>
           </div>
 
-          {tab === 'forgot' ? (
+          {verifyEmailAddress ? (
+            <>
+              <span className="eyebrow">EMAIL VERIFICATION REQUIRED</span>
+              <h2>Verify your email</h2>
+              <p className="login-subtitle">
+                Enter the 6-digit code sent to <strong>{verifyEmailAddress}</strong> or click the link in your email.
+              </p>
+              {verifyMsg && (
+                <div style={{ background: '#ecfeff', border: '1px solid #a5f3fc', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#0e7490', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Mail size={16} /> {verifyMsg}
+                </div>
+              )}
+              {error && <div className="login-error"><AlertCircle size={16} />{error}</div>}
+              <form onSubmit={handleVerifyEmailCode}>
+                <label>
+                  6-Digit Verification Code
+                  <input
+                    required
+                    value={verifyCode}
+                    onChange={e => setVerifyCode(e.target.value)}
+                    placeholder="e.g. 482910"
+                    style={{ letterSpacing: 3, fontWeight: 700, textAlign: 'center', fontSize: 16 }}
+                  />
+                </label>
+                <button type="submit" className="login-submit" disabled={pending} style={{ marginTop: 8 }}>
+                  {pending ? 'Verifying…' : 'Verify & Continue'} <ArrowRight size={18} />
+                </button>
+              </form>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={pending}
+                  style={{ background: 'none', border: 'none', color: '#0891b2', fontWeight: 700, fontSize: 13, cursor: 'pointer', padding: 0 }}
+                >
+                  Resend verification email
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setVerifyEmailAddress(''); setVerifyCode(''); setVerifyMsg(''); setError(''); switchTab('signin'); }}
+                  style={{ background: 'none', border: 'none', color: '#64748b', fontWeight: 600, fontSize: 13, cursor: 'pointer', padding: 0 }}
+                >
+                  Back to Sign In
+                </button>
+              </div>
+            </>
+          ) : tab === 'forgot' ? (
             <>
               <span className="eyebrow">ACCOUNT RECOVERY</span>
               <h2>Reset password</h2>

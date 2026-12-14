@@ -463,6 +463,8 @@ urlpatterns = [
 
     # Independent Classroom Ecosystem (Teacher, Student & Parent)
     path('independent/register/', independent_views.independent_teacher_register),
+    path('independent/verify-email/', independent_views.independent_teacher_verify_email),
+    path('independent/resend-verification/', independent_views.independent_teacher_resend_verification),
     path('independent/class-groups/', independent_views.independent_class_groups_list_create),
     path('independent/class-groups/<int:group_id>/', independent_views.independent_class_group_detail),
     path('independent/class-groups/<int:group_id>/subjects/', independent_views.independent_class_group_add_subject),

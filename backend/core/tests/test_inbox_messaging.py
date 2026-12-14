@@ -295,3 +295,63 @@ class InboxMessagingTests(TestCase):
         t_row_after = next(r for r in lb_after.data['results'] if r['id'] == teacher.id)
         self.assertEqual(t_row_after['pass_rate'], '50.0%')
         self.assertEqual(t_row_after['class_average'], 60.0)
+
+    def test_independent_teacher_email_verification_flow(self):
+        """
+        First-time independent teacher signup requires email verification:
+        - register returns requires_email_verification=True, email_verified=False
+        - login is blocked with 403 until verified
+        - verify-email with 6-digit code marks email_verified=True and allows login
+        """
+        from core.models import IndependentTeacherProfile
+
+        self.client.logout()
+        reg = self.client.post('/api/v1/independent/register/', {
+            'first_name': 'Nadia',
+            'last_name': 'Malik',
+            'email': 'nadia.verify@example.com',
+            'password': 'StrongPassword123!',
+        }, format='json')
+        self.assertEqual(reg.status_code, 201)
+        self.assertTrue(reg.data['requires_email_verification'])
+        self.assertFalse(reg.data['email_verified'])
+
+        profile = IndependentTeacherProfile.objects.get(user_id=reg.data['id'])
+        self.assertFalse(profile.email_verified)
+        self.assertEqual(len(profile.email_verification_code), 6)
+
+        # Login before verification must be blocked (403)
+        self.client.logout()
+        login_blocked = self.client.post('/api/v1/auth/login/', {
+            'username': 'nadia.verify@example.com',
+            'password': 'StrongPassword123!',
+        }, format='json')
+        self.assertEqual(login_blocked.status_code, 403)
+        self.assertTrue(login_blocked.data['requires_email_verification'])
+
+        # Wrong code is rejected
+        bad_verify = self.client.post('/api/v1/independent/verify-email/', {
+            'email': 'nadia.verify@example.com',
+            'code': '000000',
+        }, format='json')
+        self.assertEqual(bad_verify.status_code, 400)
+
+        # Valid 6-digit code verifies and logs in
+        good_verify = self.client.post('/api/v1/independent/verify-email/', {
+            'email': 'nadia.verify@example.com',
+            'code': profile.email_verification_code,
+        }, format='json')
+        self.assertEqual(good_verify.status_code, 200)
+        self.assertTrue(good_verify.data['email_verified'])
+
+        profile.refresh_from_db()
+        self.assertTrue(profile.email_verified)
+
+        # Login now succeeds
+        self.client.logout()
+        login_ok = self.client.post('/api/v1/auth/login/', {
+            'username': 'nadia.verify@example.com',
+            'password': 'StrongPassword123!',
+        }, format='json')
+        self.assertEqual(login_ok.status_code, 200)
+        self.assertTrue(login_ok.data['email_verified'])

@@ -25,6 +25,8 @@ export type User = {
     is_verified: boolean;
   } | null;
   must_change_password?: boolean;
+  email_verified?: boolean;
+  requires_email_verification?: boolean;
   student_id?: number | null;
   currency?: string;
   csrfToken?: string;
@@ -239,7 +241,11 @@ export async function request<T>(url: string, options: RequestInit = {}): Promis
 
     if (info) {
       if (typeof info === 'string') throw new Error(info);
-      if (info.detail) throw new Error(info.detail);
+      if (info.detail) {
+        const err: any = new Error(info.detail);
+        err.info = info;
+        throw err;
+      }
       if (Array.isArray(info.non_field_errors) && info.non_field_errors.length) throw new Error(info.non_field_errors.join(', '));
       const entries = Object.entries(info);
       if (entries.length > 0) {
@@ -289,6 +295,24 @@ export const registerIndependentTeacher = async (data: Record<string, unknown>) 
     csrfToken = u.csrfToken;
   }
   return u;
+};
+
+export const verifyIndependentTeacherEmail = async (data: { token?: string; email?: string; code?: string }) => {
+  const u = await request<User & { csrfToken?: string; verified?: boolean }>('independent/verify-email/', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+  if (u.csrfToken) {
+    csrfToken = u.csrfToken;
+  }
+  return u;
+};
+
+export const resendIndependentTeacherVerification = async (email?: string) => {
+  return request<{ ok: boolean; already_verified?: boolean; message: string }>('independent/resend-verification/', {
+    method: 'POST',
+    body: JSON.stringify(email ? { email } : {}),
+  });
 };
 
 export const logout = async () => {

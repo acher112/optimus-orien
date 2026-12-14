@@ -96,6 +96,20 @@ PADDLE_PRODUCT_ID_PREMIUM = os.getenv('PADDLE_PRODUCT_ID_PREMIUM', '')
 FRONTEND_BASE_URL = os.getenv('FRONTEND_BASE_URL', 'http://localhost:5173')
 FRONTEND_URL = os.getenv('FRONTEND_URL', 'https://optimusorien.com')
 
+# Transactional Email Configuration (Free-tier friendly: Resend HTTP API, Brevo/Gmail SMTP, or console)
+EMAIL_PROVIDER = os.getenv('EMAIL_PROVIDER', 'auto').lower()
+RESEND_API_KEY = os.getenv('RESEND_API_KEY', '')
+EMAIL_HOST = os.getenv('EMAIL_HOST', '')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'true').lower() == 'true'
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Optimus Orien <noreply@optimusorien.com>')
+EMAIL_BACKEND = os.getenv(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.smtp.EmailBackend' if EMAIL_HOST else 'django.core.mail.backends.console.EmailBackend'
+)
+
 LOGGING={'version':1,'disable_existing_loggers':False,'handlers':{'console':{'class':'logging.StreamHandler'}},'loggers':{'django.request':{'handlers':['console'],'level':'WARNING','propagate':False},'core':{'handlers':['console'],'level':'INFO','propagate':False}}}
 
 if 'test' in sys.argv:

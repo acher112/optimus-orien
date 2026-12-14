@@ -219,6 +219,24 @@ def _make_independent_credentials_receipt(teacher, classroom, student_user, temp
 # 1. AUTHENTICATION & TEACHER REGISTRATION
 # ============================================================================
 
+def _issue_teacher_verification(user, profile, request):
+    import secrets
+    from django.conf import settings
+    from django.core.signing import TimestampSigner
+    from core.services.email_service import send_teacher_verification_email
+
+    code = f"{secrets.randbelow(900000) + 100000}"
+    profile.email_verification_code = code
+    profile.email_verification_sent_at = timezone.now()
+    profile.save(update_fields=['email_verification_code', 'email_verification_sent_at'])
+
+    token = TimestampSigner(salt='teacher-email-verify').sign(f"{user.id}:{code}")
+    origin = (request.META.get('HTTP_ORIGIN') or '').strip().rstrip('/')
+    base_url = origin or getattr(settings, 'FRONTEND_BASE_URL', 'http://localhost:5173').rstrip('/')
+    verify_url = f"{base_url}/login?verify_email={urllib.parse.quote(token)}"
+    return send_teacher_verification_email(user, code, verify_url)
+
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def independent_teacher_register(request):
@@ -276,16 +294,110 @@ def independent_teacher_register(request):
             phone_number=phone,
             whatsapp_number=phone,
             is_publicly_discoverable=False,
+            email_verified=False,
             plan_code='free',
             subscription_status='trial',
             paid_until=timezone.now() + timedelta(days=30),
         )
 
+    delivery = _issue_teacher_verification(user, profile, request)
     login(request, user)
     payload = user_payload(user)
     payload['is_independent'] = True
     payload['headline'] = profile.headline
+    payload['email_verified'] = False
+    payload['requires_email_verification'] = True
+    payload['email_delivery'] = delivery
     return Response(payload, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def independent_teacher_verify_email(request):
+    """
+    Verifies an independent teacher's email via either:
+      - signed `token` from the verification link, or
+      - `email` + 6-digit `code`.
+    """
+    from django.core.signing import TimestampSigner, BadSignature, SignatureExpired
+
+    data = request.data or {}
+    token = str(data.get('token', '')).strip()
+    email = str(data.get('email', '')).strip().lower()
+    code = str(data.get('code', '')).strip()
+
+    user = None
+    profile = None
+
+    if token:
+        try:
+            raw = TimestampSigner(salt='teacher-email-verify').unsign(token, max_age=86400)
+            uid_str, tok_code = raw.split(':', 1)
+            user = User.objects.filter(pk=int(uid_str), role='teacher', is_independent=True).first()
+            profile = getattr(user, 'independent_teacher_profile', None) if user else None
+            if not user or not profile:
+                raise APIValidationError({'detail': 'Invalid verification link.'})
+            if not profile.email_verified and profile.email_verification_code != tok_code:
+                raise APIValidationError({'detail': 'Verification link is no longer valid. Request a new code.'})
+        except SignatureExpired:
+            raise APIValidationError({'detail': 'Verification link has expired. Please request a new verification email.'})
+        except (BadSignature, ValueError):
+            raise APIValidationError({'detail': 'Invalid verification link.'})
+    else:
+        if not email or not code:
+            raise APIValidationError({'detail': 'Email and 6-digit verification code are required.'})
+        user = User.objects.filter(email__iexact=email, role='teacher', is_independent=True).first()
+        profile = getattr(user, 'independent_teacher_profile', None) if user else None
+        if not user or not profile:
+            raise APIValidationError({'detail': 'No independent teacher account found for this email.'})
+        if not profile.email_verified:
+            if not profile.email_verification_sent_at or (timezone.now() - profile.email_verification_sent_at) > timedelta(hours=24):
+                raise APIValidationError({'detail': 'Verification code has expired. Please request a new code.'})
+            if profile.email_verification_code != code:
+                raise APIValidationError({'detail': 'Incorrect verification code. Please check your email and try again.'})
+
+    if not profile.email_verified:
+        profile.email_verified = True
+        profile.email_verification_code = ''
+        profile.save(update_fields=['email_verified', 'email_verification_code'])
+
+    login(request, user)
+    payload = user_payload(user)
+    payload['verified'] = True
+    payload['email_verified'] = True
+    return Response(payload, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def independent_teacher_resend_verification(request):
+    """
+    Resends the 6-digit email verification code & link to an unverified independent teacher.
+    """
+    email = str((request.data or {}).get('email', '')).strip().lower()
+    user = None
+    if email:
+        user = User.objects.filter(email__iexact=email, role='teacher', is_independent=True).first()
+    elif request.user.is_authenticated and getattr(request.user, 'is_independent', False) and request.user.role == 'teacher':
+        user = request.user
+
+    if not user:
+        raise APIValidationError({'detail': 'Independent teacher account not found for this email.'})
+
+    profile, _ = IndependentTeacherProfile.objects.get_or_create(user=user)
+    if profile.email_verified:
+        return Response({'ok': True, 'already_verified': True, 'message': 'Email is already verified.'})
+
+    if profile.email_verification_sent_at and (timezone.now() - profile.email_verification_sent_at) < timedelta(seconds=30):
+        raise APIValidationError({'detail': 'Please wait 30 seconds before requesting another verification email.'})
+
+    delivery = _issue_teacher_verification(user, profile, request)
+    if not delivery.get('ok'):
+        return Response({
+            'ok': False,
+            'detail': delivery.get('error') or 'Failed to send verification email. Check your email provider settings.',
+        }, status=status.HTTP_502_BAD_GATEWAY)
+    return Response({'ok': True, 'provider': delivery.get('provider'), 'message': f'Verification email sent to {user.email}.'})
 
 
 # ============================================================================

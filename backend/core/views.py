@@ -127,6 +127,14 @@ def _signin_api(request):
  if not user or not user.is_active:
   PerAccountLoginLockoutThrottle.record_failure(identifier)
   return Response({'detail':'Invalid credentials'},status=400)
+ if getattr(user, 'is_independent', False) and user.role == 'teacher':
+  tp = getattr(user, 'independent_teacher_profile', None)
+  if tp and not tp.email_verified:
+   return Response({
+    'detail': 'Please verify your email address before signing in.',
+    'requires_email_verification': True,
+    'email': user.email,
+   }, status=403)
  PerAccountLoginLockoutThrottle.reset(identifier)
  login(request,user)
  from django.middleware.csrf import get_token
@@ -315,6 +323,7 @@ def user_payload(u):
     'paid_until': tp.paid_until.isoformat() if tp.paid_until else None,
     'max_students': tp.max_students,
     'is_verified': bool(tp.is_verified),
+    'email_verified': bool(tp.email_verified),
    }
  return {
   'id': u.id,
@@ -333,6 +342,7 @@ def user_payload(u):
   'school_name': u.school.name if u.school else None,
   'currency': school_currency or 'USD',
   'is_staff': u.is_staff,
+  'email_verified': bool(ind_sub.get('email_verified', True)) if ind_sub else True,
   'is_independent': is_ind,
   'independent_subscription': ind_sub,
   'must_change_password': getattr(u, 'must_change_password', False),
