@@ -70,6 +70,44 @@ class IndependentEcosystemTests(TestCase):
         self.assertEqual(profile_response.json()['teacher_name'], 'Amina Khan')
         self.assertEqual(profile_response.json()['profile_label'], 'Independent Learner')
 
+    def test_teacher_performance_overview_counts_enrolled_students(self):
+        teacher = User.objects.create_user(
+            username='performance_teacher',
+            password='StrongPassword!2026',
+            first_name='Mariam',
+            last_name='Iqbal',
+            role='teacher',
+            is_independent=True,
+        )
+        classroom = IndependentClassroom.objects.create(
+            teacher=teacher,
+            name='Grade 7 Science',
+            code='PERF-SCI',
+            grade='Grade 7',
+            subject='Science',
+        )
+        student_user = User.objects.create_user(
+            username='performance_student',
+            password='StrongPassword!2026',
+            first_name='Ali',
+            last_name='Khan',
+            role='student',
+            is_independent=True,
+        )
+        IndependentEnrollment.objects.create(
+            classroom=classroom,
+            student_user=student_user,
+            student_name='Ali Khan',
+        )
+        self.client.force_login(teacher)
+
+        response = self.client.get('/api/v1/independent/teacher/performance/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['total_students'], 1)
+        self.assertEqual(response.json()['classes'][0]['student_count'], 1)
+        self.assertEqual(response.json()['classes'][0]['grade_level'], 'Grade 7')
+
     def test_complete_independent_classroom_workflow(self):
         # 1. Independent teacher registers
         reg_resp = self.client.post('/api/v1/independent/register/', {

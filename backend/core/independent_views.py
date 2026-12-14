@@ -5641,7 +5641,7 @@ def independent_teacher_performance_overview(request):
             'classroom_id': c.id,
             'classroom_name': c.name,
             'subject': c.subject,
-            'grade_level': c.grade_level,
+            'grade_level': c.grade,
             'student_count': enroll_counts.get(c.id, 0),
             'average_pct': avg_pct,
             'pass_rate': pass_rate,
