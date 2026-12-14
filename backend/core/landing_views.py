@@ -1,3 +1,4 @@
+from decimal import Decimal, InvalidOperation
 import re
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -207,8 +208,34 @@ LANDING_COLOR_DEFAULTS = {
     'landing_cta_button_color': '',
     'landing_cta_button_premium_color': '',
     'landing_leaderboard_badge_color': '',
+    # Plan card text & button text overrides for School landing page
+    'landing_std_card_text_color': '',
+    'landing_std_btn_text_color': '',
+    'landing_prem_card_text_color': '',
+    'landing_prem_btn_text_color': '',
+    # Plan card text, button & button text overrides for Independent Teacher landing page
+    'independent_basic_card_text_color': '',
+    'independent_basic_btn_color': '',
+    'independent_basic_btn_text_color': '',
+    'independent_prem_card_text_color': '',
+    'independent_prem_btn_color': '',
+    'independent_prem_btn_text_color': '',
+}
+
+INDEPENDENT_PLAN_PRICE_DEFAULTS = {
+    'independent_basic_price_pkr': '399',
+    'independent_basic_price_usd': '1.45',
+    'independent_premium_price_pkr': '599',
+    'independent_premium_price_usd': '2.15',
 }
 _HEX_COLOR_RE = re.compile(r'^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$')
+
+
+def _merged_landing_settings_map():
+    settings_map = {**LANDING_COLOR_DEFAULTS, **INDEPENDENT_PLAN_PRICE_DEFAULTS}
+    for st in LandingSiteSetting.objects.all():
+        settings_map[st.key] = st.value
+    return settings_map
 
 
 @api_view(['GET', 'PUT'])
@@ -219,10 +246,10 @@ def admin_landing_settings_view(request):
         return Response({'detail': 'Only platform administrators can manage landing settings.'}, status=status.HTTP_403_FORBIDDEN)
 
     if request.method == 'GET':
-        settings_map = dict(LANDING_COLOR_DEFAULTS)
-        for st in LandingSiteSetting.objects.all():
-            settings_map[st.key] = st.value
-        return _no_cache_response({'settings': settings_map, 'defaults': LANDING_COLOR_DEFAULTS})
+        return _no_cache_response({
+            'settings': _merged_landing_settings_map(),
+            'defaults': {**LANDING_COLOR_DEFAULTS, **INDEPENDENT_PLAN_PRICE_DEFAULTS},
+        })
 
     data = request.data or {}
     if data.get('reset'):
@@ -245,8 +272,25 @@ def admin_landing_settings_view(request):
                     key=key,
                     defaults={'value': val, 'value_ur': val, 'description': 'Landing page theme color'},
                 )
+        for key in INDEPENDENT_PLAN_PRICE_DEFAULTS:
+            if key in data:
+                raw_val = str(data[key]).strip()
+                try:
+                    dec_val = Decimal(raw_val)
+                except (InvalidOperation, ValueError):
+                    return Response(
+                        {'detail': f"Invalid numeric price for '{key}'."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if dec_val < 0:
+                    return Response(
+                        {'detail': f"Price for '{key}' cannot be negative."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                norm_val = str(int(dec_val)) if key.endswith('_pkr') and dec_val == dec_val.to_integral_value() else f"{dec_val:.2f}"
+                LandingSiteSetting.objects.update_or_create(
+                    key=key,
+                    defaults={'value': norm_val, 'value_ur': norm_val, 'description': 'Independent teacher plan price'},
+                )
 
-    settings_map = dict(LANDING_COLOR_DEFAULTS)
-    for st in LandingSiteSetting.objects.all():
-        settings_map[st.key] = st.value
-    return _no_cache_response({'message': 'Landing page settings updated.', 'settings': settings_map})
+    return _no_cache_response({'message': 'Landing page settings updated.', 'settings': _merged_landing_settings_map()})

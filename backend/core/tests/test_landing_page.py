@@ -369,3 +369,49 @@ class LandingPageCmsTests(TestCase):
         landing_plan = LandingPlan.objects.get(slug='standard')
         self.assertEqual(str(landing_plan.price_usd_per_student), '4.50')
         self.assertEqual(str(landing_plan.price_pkr_per_student), '750.00')
+
+    def test_plan_card_colors_and_independent_plan_prices(self):
+        self.client.force_login(self.owner)
+
+        res = self.client.put(
+            '/api/v1/platform-admin/landing/settings/',
+            data={
+                'landing_std_card_text_color': '#112233',
+                'landing_std_btn_text_color': '#FFFFFF',
+                'landing_prem_card_text_color': '#223344',
+                'landing_prem_btn_text_color': '#0F172A',
+                'independent_basic_card_text_color': '#334455',
+                'independent_basic_btn_color': '#445566',
+                'independent_basic_btn_text_color': '#FAFAFA',
+                'independent_prem_card_text_color': '#556677',
+                'independent_prem_btn_color': '#667788',
+                'independent_prem_btn_text_color': '#FEFEFE',
+                'independent_basic_price_pkr': '450',
+                'independent_basic_price_usd': '1.60',
+                'independent_premium_price_pkr': '799',
+                'independent_premium_price_usd': '2.85',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 200)
+        settings_payload = res.json()['settings']
+        self.assertEqual(settings_payload['landing_std_card_text_color'], '#112233')
+        self.assertEqual(settings_payload['independent_prem_btn_color'], '#667788')
+        self.assertEqual(settings_payload['independent_basic_price_pkr'], '450')
+        self.assertEqual(settings_payload['independent_premium_price_usd'], '2.85')
+
+        res_pub = self.client.get('/api/v1/public/landing/?locale=en')
+        self.assertEqual(res_pub.status_code, 200)
+        pub_settings = res_pub.json()['settings']
+        self.assertEqual(pub_settings['landing_prem_btn_text_color'], '#0F172A')
+        self.assertEqual(pub_settings['independent_basic_btn_text_color'], '#FAFAFA')
+        self.assertEqual(pub_settings['independent_basic_price_usd'], '1.60')
+        self.assertEqual(pub_settings['independent_premium_price_pkr'], '799')
+
+        # Reject invalid/negative independent plan price
+        res_bad = self.client.put(
+            '/api/v1/platform-admin/landing/settings/',
+            data={'independent_basic_price_pkr': '-10'},
+            content_type='application/json',
+        )
+        self.assertEqual(res_bad.status_code, 400)

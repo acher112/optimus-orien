@@ -5,7 +5,7 @@ import './landing.css';
 
 import ContactModal from './ContactModal';
 import ParticleField from './ParticleField';
-import { getLandingThemeCss } from './landingThemeCss';
+import { getLandingThemeCss, isLightHex } from './landingThemeCss';
 import {
   AlertTriangle, ArrowRight, Award, BarChart3, Bell, BookOpen, Calendar, CheckCircle2,
   ClipboardList, Crown, FileText, GraduationCap, KeyRound, Menu, MessageSquare, MessagesSquare,
@@ -18,6 +18,44 @@ const INK = '#1E1B4B';
 const PRIMARY = 'var(--p)';
 const SECONDARY = 'var(--s)';
 const GRADIENT = 'linear-gradient(135deg, var(--p), var(--s))';
+
+const INDEPENDENT_THEME_STORAGE_KEY = 'optimus_independent_landing_theme_v1';
+
+function readCachedIndependentTheme(): Record<string, string> | null {
+  try {
+    const raw = localStorage.getItem(INDEPENDENT_THEME_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.independent_landing_primary_color) {
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeCachedIndependentTheme(settings: Record<string, string>) {
+  try {
+    const payload = {
+      independent_landing_primary_color: settings.independent_landing_primary_color || '#7C3AED',
+      independent_landing_secondary_color: settings.independent_landing_secondary_color || '#0EA5E9',
+      independent_basic_card_text_color: settings.independent_basic_card_text_color || '',
+      independent_basic_btn_color: settings.independent_basic_btn_color || '',
+      independent_basic_btn_text_color: settings.independent_basic_btn_text_color || '',
+      independent_prem_card_text_color: settings.independent_prem_card_text_color || '',
+      independent_prem_btn_color: settings.independent_prem_btn_color || '',
+      independent_prem_btn_text_color: settings.independent_prem_btn_text_color || '',
+      independent_basic_price_pkr: settings.independent_basic_price_pkr || '399',
+      independent_basic_price_usd: settings.independent_basic_price_usd || '1.45',
+      independent_premium_price_pkr: settings.independent_premium_price_pkr || '599',
+      independent_premium_price_usd: settings.independent_premium_price_usd || '2.15',
+    };
+    localStorage.setItem(INDEPENDENT_THEME_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface IndependentTeacherLandingProps {
   authenticated: boolean;
@@ -605,8 +643,19 @@ function PortalsSection() {
 
 // ─── Section: Pricing ─────────────────────────────────────────────────────────
 
-function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: string) => void }) {
+function PricingSection({
+  onSelectPlan,
+  settings,
+}: {
+  onSelectPlan: (plan: string) => void;
+  settings: Record<string, string>;
+}) {
   const [currency, setCurrency] = useState<'PKR' | 'USD'>('PKR');
+
+  const basicPricePkr = parseFloat(settings.independent_basic_price_pkr || '399');
+  const basicPriceUsd = parseFloat(settings.independent_basic_price_usd || '1.45');
+  const premPricePkr = parseFloat(settings.independent_premium_price_pkr || '599');
+  const premPriceUsd = parseFloat(settings.independent_premium_price_usd || '2.15');
 
   return (
     <section id="pricing" className="ito-section ito-section-grey">
@@ -641,26 +690,60 @@ function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: string) => void
 
         <div className="ito-plans">
           {PRICING_PLANS.map(plan => {
-            const price = currency === 'PKR' ? `Rs ${plan.pricePkr}` : `$${plan.priceUsd.toFixed(2)}`;
-            const equivalent = currency === 'PKR' ? `≈ $${plan.priceUsd.toFixed(2)} USD / month` : `≈ Rs ${plan.pricePkr} PKR / month`;
+            const pkrVal = plan.isPremium
+              ? (Number.isFinite(premPricePkr) ? premPricePkr : plan.pricePkr)
+              : (Number.isFinite(basicPricePkr) ? basicPricePkr : plan.pricePkr);
+            const usdVal = plan.isPremium
+              ? (Number.isFinite(premPriceUsd) ? premPriceUsd : plan.priceUsd)
+              : (Number.isFinite(basicPriceUsd) ? basicPriceUsd : plan.priceUsd);
+            const pkrDisplay = Number.isInteger(pkrVal) ? String(pkrVal) : pkrVal.toFixed(2);
+            const price = currency === 'PKR' ? `Rs ${pkrDisplay}` : `$${usdVal.toFixed(2)}`;
+            const equivalent = currency === 'PKR' ? `≈ $${usdVal.toFixed(2)} USD / month` : `≈ Rs ${pkrDisplay} PKR / month`;
+
+            const cardTextColor = plan.isPremium
+              ? (settings.independent_prem_card_text_color || '')
+              : (settings.independent_basic_card_text_color || '');
+            const btnBgColor = plan.isPremium
+              ? (settings.independent_prem_btn_color || '')
+              : (settings.independent_basic_btn_color || '');
+            const btnTextColor = plan.isPremium
+              ? (settings.independent_prem_btn_text_color || (btnBgColor ? (isLightHex(btnBgColor) ? '#0f172a' : '#ffffff') : ''))
+              : (settings.independent_basic_btn_text_color || (btnBgColor ? (isLightHex(btnBgColor) ? '#0f172a' : '#ffffff') : ''));
+
             return (
-              <article key={plan.id} className={`ito-plan${plan.isPremium ? ' premium' : ''}`}>
+              <article
+                key={plan.id}
+                className={`ito-plan${plan.isPremium ? ' premium' : ''}`}
+                style={cardTextColor ? { color: cardTextColor } : undefined}
+              >
                 <div className="ito-plan-top">
                   <span className="ito-plan-badge">{plan.isPremium ? <Crown size={13} /> : <Sparkles size={13} />} {plan.badge}</span>
-                  <small>{plan.tagline}</small>
+                  <small style={cardTextColor ? { color: cardTextColor, opacity: 0.85 } : undefined}>{plan.tagline}</small>
                 </div>
-                <div className="ito-price">{price}<span> / month</span></div>
-                <p className="ito-equiv">{equivalent}</p>
-                <div className="ito-meter">
+                <div className="ito-price" style={cardTextColor ? { color: cardTextColor } : undefined}>
+                  {price}<span style={cardTextColor ? { color: cardTextColor, opacity: 0.8 } : undefined}> / month</span>
+                </div>
+                <p className="ito-equiv" style={cardTextColor ? { color: cardTextColor, opacity: 0.78 } : undefined}>{equivalent}</p>
+                <div className="ito-meter" style={cardTextColor ? { color: cardTextColor } : undefined}>
                   <div className="ito-progress"><i style={{ width: plan.meter, background: GRADIENT }} /></div>
                   <span>{plan.capLabel}</span>
                 </div>
                 <ul>
                   {plan.features.map(f => (
-                    <li key={f}><CheckCircle2 size={15} color={plan.isPremium ? SECONDARY : PRIMARY} strokeWidth={2.5} /> {f}</li>
+                    <li key={f} style={cardTextColor ? { color: cardTextColor } : undefined}>
+                      <CheckCircle2 size={15} color={plan.isPremium ? SECONDARY : PRIMARY} strokeWidth={2.5} /> {f}
+                    </li>
                   ))}
                 </ul>
-                <button type="button" className={`ito-btn ${plan.isPremium ? 'ito-btn-grad' : 'ito-btn-dark'}`} onClick={() => onSelectPlan(plan.plan)}>
+                <button
+                  type="button"
+                  className={`ito-btn ${plan.isPremium ? 'ito-btn-grad' : 'ito-btn-dark'}`}
+                  style={{
+                    ...(btnBgColor ? { background: btnBgColor, boxShadow: 'none' } : {}),
+                    ...(btnTextColor ? { color: btnTextColor } : {}),
+                  }}
+                  onClick={() => onSelectPlan(plan.plan)}
+                >
                   {plan.btnLabel} <ArrowRight size={15} />
                 </button>
               </article>
@@ -783,10 +866,16 @@ function ITFooter({ onContact }: { onContact: () => void }) {
 
 export default function IndependentTeacherLanding({ authenticated }: IndependentTeacherLandingProps) {
   const [contactModalOpen, setContactModalOpen] = useState(false);
-  const [landingColors, setLandingColors] = useState({
-    primary: '#7C3AED',
-    secondary: '#0EA5E9',
-  });
+  const [cachedSettings] = useState<Record<string, string> | null>(() => readCachedIndependentTheme());
+  const [landingReady, setLandingReady] = useState<boolean>(() => readCachedIndependentTheme() !== null);
+  const [liveSettings, setLiveSettings] = useState<Record<string, string> | null>(null);
+
+  const settings = liveSettings || cachedSettings || {};
+  const landingColors = {
+    primary: settings.independent_landing_primary_color || '#7C3AED',
+    secondary: settings.independent_landing_secondary_color || '#0EA5E9',
+  };
+
   const itoCss = useMemo(
     () => getLandingThemeCss(landingColors.primary, landingColors.secondary, INK),
     [landingColors.primary, landingColors.secondary]
@@ -799,22 +888,29 @@ export default function IndependentTeacherLanding({ authenticated }: Independent
 
   useEffect(() => {
     let cancelled = false;
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled) setLandingReady(true);
+    }, 2500);
+
     request<{ settings?: Record<string, string> }>('public/landing/?locale=en', {
       cache: 'no-store',
       headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', Pragma: 'no-cache' },
     })
-      .then(({ settings }) => {
-        if (cancelled || !settings) return;
-        setLandingColors({
-          primary: settings.independent_landing_primary_color || '#7C3AED',
-          secondary: settings.independent_landing_secondary_color || '#0EA5E9',
-        });
+      .then(({ settings: fetched }) => {
+        if (cancelled || !fetched) return;
+        setLiveSettings(fetched);
+        writeCachedIndependentTheme(fetched);
       })
       .catch((error: unknown) => {
         console.warn('Could not load independent landing theme; using default colors:', error);
+      })
+      .finally(() => {
+        window.clearTimeout(fallbackTimer);
+        if (!cancelled) setLandingReady(true);
       });
     return () => {
       cancelled = true;
+      window.clearTimeout(fallbackTimer);
     };
   }, []);
 
@@ -822,6 +918,26 @@ export default function IndependentTeacherLanding({ authenticated }: Independent
     try { localStorage.setItem('optimus_trial_plan', plan); } catch { /* storage unavailable */ }
     navigate(`/login?tab=register&plan=${encodeURIComponent(plan)}&mode=independent`);
   };
+
+  if (!landingReady) {
+    return (
+      <div className="ito">
+        <style>{itoCss}</style>
+        <header className="ito-nav is-solid">
+          <div className="ito-nav-inner">
+            <button type="button" className="ito-brand" onClick={() => navigate('/independent-teachers')}>
+              <span className="ito-wordmark" style={{ color: '#0A0A0A' }}>
+                OPTIMUS <span style={{ color: '#475569' }}>ORIEN</span>
+              </span>
+              <span className="ito-tag" style={{ color: '#334155', background: '#f1f5f9', borderColor: '#cbd5e1' }}>
+                Independent Teachers
+              </span>
+            </button>
+          </div>
+        </header>
+      </div>
+    );
+  }
 
   return (
     <div className="ito">
@@ -851,7 +967,7 @@ export default function IndependentTeacherLanding({ authenticated }: Independent
         <FeaturesSection />
         <HowSection />
         <PortalsSection />
-        <PricingSection onSelectPlan={handleSelectPlan} />
+        <PricingSection onSelectPlan={handleSelectPlan} settings={settings} />
         <CloserAndFaq onSelectPlan={handleSelectPlan} onContact={() => setContactModalOpen(true)} />
       </main>
 

@@ -31,7 +31,7 @@ import './landing/landing.css';
 
 import ContactModal from './landing/ContactModal';
 import ParticleField from './landing/ParticleField';
-import { getLandingThemeCss, hexToRgba } from './landing/landingThemeCss';
+import { getLandingThemeCss, hexToRgba, isLightHex } from './landing/landingThemeCss';
 import type { CoreFeatureItem } from './landing/FeaturesSection';
 import type { PlanItem } from './landing/PricingCarouselSection';
 import type { FaqItem } from './landing/FaqSection';
@@ -88,6 +88,10 @@ function writeCachedLandingTheme(settings: Record<string, string>) {
       landing_cta_button_color: settings.landing_cta_button_color || '',
       landing_cta_button_premium_color: settings.landing_cta_button_premium_color || '',
       landing_leaderboard_badge_color: settings.landing_leaderboard_badge_color || '',
+      landing_std_card_text_color: settings.landing_std_card_text_color || '',
+      landing_std_btn_text_color: settings.landing_std_btn_text_color || '',
+      landing_prem_card_text_color: settings.landing_prem_card_text_color || '',
+      landing_prem_btn_text_color: settings.landing_prem_btn_text_color || '',
     };
     localStorage.setItem(LANDING_THEME_STORAGE_KEY, JSON.stringify(payload));
   } catch {
@@ -1005,20 +1009,34 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                     ? `or $${parseFloat(p.price_usd_per_student || '0').toFixed(2)} USD / student / mo`
                     : `or ${Math.round(parseFloat(p.price_pkr_per_student || '0'))} PKR / student / mo`;
 
+                const cardTextColor = isPrem
+                  ? (settings.landing_prem_card_text_color || '')
+                  : (settings.landing_std_card_text_color || '');
+                const btnBgColor = isPrem
+                  ? (settings.landing_cta_button_premium_color || '')
+                  : (settings.landing_cta_button_color || '');
+                const btnTextColor = isPrem
+                  ? (settings.landing_prem_btn_text_color || (btnBgColor ? (isLightHex(btnBgColor) ? '#0f172a' : '#ffffff') : ''))
+                  : (settings.landing_std_btn_text_color || (btnBgColor ? (isLightHex(btnBgColor) ? '#0f172a' : '#ffffff') : ''));
+
                 return (
-                  <div key={p.id || p.slug} className={`ito-plan${isPrem ? ' premium' : ''}`}>
+                  <div
+                    key={p.id || p.slug}
+                    className={`ito-plan${isPrem ? ' premium' : ''}`}
+                    style={cardTextColor ? { color: cardTextColor } : undefined}
+                  >
                     <div className="ito-plan-top">
                       <span className="ito-plan-badge">
                         {isPrem ? <Crown size={12} /> : <ShieldCheck size={12} />} {p.name}
                       </span>
-                      <small>{p.tagline}</small>
+                      <small style={cardTextColor ? { color: cardTextColor, opacity: 0.85 } : undefined}>{p.tagline}</small>
                     </div>
-                    <div className="ito-price">
+                    <div className="ito-price" style={cardTextColor ? { color: cardTextColor } : undefined}>
                       {priceDisplay}
-                      <span> / student / mo</span>
+                      <span style={cardTextColor ? { color: cardTextColor, opacity: 0.8 } : undefined}> / student / mo</span>
                     </div>
-                    <p className="ito-equiv">{equivDisplay}</p>
-                    <div className="ito-meter">
+                    <p className="ito-equiv" style={cardTextColor ? { color: cardTextColor, opacity: 0.78 } : undefined}>{equivDisplay}</p>
+                    <div className="ito-meter" style={cardTextColor ? { color: cardTextColor } : undefined}>
                       <span>{isPrem ? 'Full Intelligence + Community' : 'Core Operations Suite'}</span>
                       <div className="ito-progress">
                         <i
@@ -1033,7 +1051,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                     </div>
                     <ul>
                       {(p.features || []).map((f) => (
-                        <li key={f}>
+                        <li key={f} style={cardTextColor ? { color: cardTextColor } : undefined}>
                           <CheckCircle2 size={15} color={secondaryColor} /> {f}
                         </li>
                       ))}
@@ -1041,6 +1059,10 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                     <button
                       type="button"
                       className={`ito-btn ${isPrem ? 'ito-btn-primary' : 'ito-btn-dark'}`}
+                      style={{
+                        ...(btnBgColor ? { background: btnBgColor, boxShadow: 'none' } : {}),
+                        ...(btnTextColor ? { color: btnTextColor } : {}),
+                      }}
                       onClick={() => handleSelectPlan(p.slug)}
                     >
                       Get Started with {p.name} <ArrowRight size={15} />
@@ -1135,6 +1157,14 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                 <button
                   type="button"
                   className="ito-btn ito-btn-dark"
+                  style={{
+                    ...(settings.landing_cta_button_color ? { background: settings.landing_cta_button_color, boxShadow: 'none' } : {}),
+                    ...(settings.landing_std_btn_text_color
+                      ? { color: settings.landing_std_btn_text_color }
+                      : settings.landing_cta_button_color
+                        ? { color: isLightHex(settings.landing_cta_button_color) ? '#0f172a' : '#ffffff' }
+                        : {}),
+                  }}
                   onClick={() => handleSelectPlan(stdPlan.slug)}
                 >
                   Choose {stdPlan.name} <ArrowRight size={15} />
@@ -1216,6 +1246,14 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                 <button
                   type="button"
                   className="ito-btn ito-btn-primary"
+                  style={{
+                    ...(settings.landing_cta_button_premium_color ? { background: settings.landing_cta_button_premium_color, boxShadow: 'none' } : {}),
+                    ...(settings.landing_prem_btn_text_color
+                      ? { color: settings.landing_prem_btn_text_color }
+                      : settings.landing_cta_button_premium_color
+                        ? { color: isLightHex(settings.landing_cta_button_premium_color) ? '#0f172a' : '#ffffff' }
+                        : {}),
+                  }}
                   onClick={() => handleSelectPlan(premPlan.slug)}
                 >
                   Choose {premPlan.name} <ArrowRight size={15} />

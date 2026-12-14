@@ -19,12 +19,31 @@ interface LandingColors {
   landing_secondary_color: string;
   landing_bg_color: string;
   landing_text_color: string;
+  independent_landing_primary_color: string;
+  independent_landing_secondary_color: string;
   landing_navbar_accent_color: string;
   landing_role_pill_color: string;
   landing_pricing_badge_color: string;
   landing_cta_button_color: string;
   landing_cta_button_premium_color: string;
   landing_leaderboard_badge_color: string;
+  landing_std_card_text_color: string;
+  landing_std_btn_text_color: string;
+  landing_prem_card_text_color: string;
+  landing_prem_btn_text_color: string;
+  independent_basic_card_text_color: string;
+  independent_basic_btn_color: string;
+  independent_basic_btn_text_color: string;
+  independent_prem_card_text_color: string;
+  independent_prem_btn_color: string;
+  independent_prem_btn_text_color: string;
+}
+
+interface IndependentPlanPrices {
+  independent_basic_price_pkr: string;
+  independent_basic_price_usd: string;
+  independent_premium_price_pkr: string;
+  independent_premium_price_usd: string;
 }
 
 const DEFAULT_COLORS: LandingColors = {
@@ -32,20 +51,86 @@ const DEFAULT_COLORS: LandingColors = {
   landing_secondary_color: '#0891b2',
   landing_bg_color: '#ffffff',
   landing_text_color: '#1a1a2e',
+  independent_landing_primary_color: '#7C3AED',
+  independent_landing_secondary_color: '#0EA5E9',
   landing_navbar_accent_color: '',
   landing_role_pill_color: '',
   landing_pricing_badge_color: '',
   landing_cta_button_color: '',
   landing_cta_button_premium_color: '',
   landing_leaderboard_badge_color: '',
+  landing_std_card_text_color: '',
+  landing_std_btn_text_color: '',
+  landing_prem_card_text_color: '',
+  landing_prem_btn_text_color: '',
+  independent_basic_card_text_color: '',
+  independent_basic_btn_color: '',
+  independent_basic_btn_text_color: '',
+  independent_prem_card_text_color: '',
+  independent_prem_btn_color: '',
+  independent_prem_btn_text_color: '',
 };
 
-const LANDING_THEME_STORAGE_KEY = 'optimus_landing_theme_v1';
+const DEFAULT_IND_PRICES: IndependentPlanPrices = {
+  independent_basic_price_pkr: '399',
+  independent_basic_price_usd: '1.45',
+  independent_premium_price_pkr: '599',
+  independent_premium_price_usd: '2.15',
+};
 
-function cacheLandingTheme(theme: LandingColors) {
+function extractLandingColors(s: Record<string, string>, fallback: LandingColors): LandingColors {
+  return {
+    landing_primary_color: s.landing_primary_color || fallback.landing_primary_color,
+    landing_secondary_color: s.landing_secondary_color || fallback.landing_secondary_color,
+    landing_bg_color: s.landing_bg_color || fallback.landing_bg_color,
+    landing_text_color: s.landing_text_color || fallback.landing_text_color,
+    independent_landing_primary_color: s.independent_landing_primary_color || fallback.independent_landing_primary_color,
+    independent_landing_secondary_color: s.independent_landing_secondary_color || fallback.independent_landing_secondary_color,
+    landing_navbar_accent_color: s.landing_navbar_accent_color ?? fallback.landing_navbar_accent_color,
+    landing_role_pill_color: s.landing_role_pill_color ?? fallback.landing_role_pill_color,
+    landing_pricing_badge_color: s.landing_pricing_badge_color ?? fallback.landing_pricing_badge_color,
+    landing_cta_button_color: s.landing_cta_button_color ?? fallback.landing_cta_button_color,
+    landing_cta_button_premium_color: s.landing_cta_button_premium_color ?? fallback.landing_cta_button_premium_color,
+    landing_leaderboard_badge_color: s.landing_leaderboard_badge_color ?? fallback.landing_leaderboard_badge_color,
+    landing_std_card_text_color: s.landing_std_card_text_color ?? fallback.landing_std_card_text_color,
+    landing_std_btn_text_color: s.landing_std_btn_text_color ?? fallback.landing_std_btn_text_color,
+    landing_prem_card_text_color: s.landing_prem_card_text_color ?? fallback.landing_prem_card_text_color,
+    landing_prem_btn_text_color: s.landing_prem_btn_text_color ?? fallback.landing_prem_btn_text_color,
+    independent_basic_card_text_color: s.independent_basic_card_text_color ?? fallback.independent_basic_card_text_color,
+    independent_basic_btn_color: s.independent_basic_btn_color ?? fallback.independent_basic_btn_color,
+    independent_basic_btn_text_color: s.independent_basic_btn_text_color ?? fallback.independent_basic_btn_text_color,
+    independent_prem_card_text_color: s.independent_prem_card_text_color ?? fallback.independent_prem_card_text_color,
+    independent_prem_btn_color: s.independent_prem_btn_color ?? fallback.independent_prem_btn_color,
+    independent_prem_btn_text_color: s.independent_prem_btn_text_color ?? fallback.independent_prem_btn_text_color,
+  };
+}
+
+function extractIndPrices(s: Record<string, string>, fallback: IndependentPlanPrices): IndependentPlanPrices {
+  return {
+    independent_basic_price_pkr: s.independent_basic_price_pkr || fallback.independent_basic_price_pkr,
+    independent_basic_price_usd: s.independent_basic_price_usd || fallback.independent_basic_price_usd,
+    independent_premium_price_pkr: s.independent_premium_price_pkr || fallback.independent_premium_price_pkr,
+    independent_premium_price_usd: s.independent_premium_price_usd || fallback.independent_premium_price_usd,
+  };
+}
+const LANDING_THEME_STORAGE_KEY = 'optimus_landing_theme_v1';
+const INDEPENDENT_THEME_STORAGE_KEY = 'optimus_independent_landing_theme_v1';
+
+function cacheLandingTheme(theme: LandingColors, indPrices?: IndependentPlanPrices) {
   try {
-    // Store all keys so the index.html inline script can apply them on next load
+    // Store all keys so the landing pages can apply them immediately on next load
     localStorage.setItem(LANDING_THEME_STORAGE_KEY, JSON.stringify(theme));
+    localStorage.setItem(INDEPENDENT_THEME_STORAGE_KEY, JSON.stringify({
+      independent_landing_primary_color: theme.independent_landing_primary_color,
+      independent_landing_secondary_color: theme.independent_landing_secondary_color,
+      independent_basic_card_text_color: theme.independent_basic_card_text_color,
+      independent_basic_btn_color: theme.independent_basic_btn_color,
+      independent_basic_btn_text_color: theme.independent_basic_btn_text_color,
+      independent_prem_card_text_color: theme.independent_prem_card_text_color,
+      independent_prem_btn_color: theme.independent_prem_btn_color,
+      independent_prem_btn_text_color: theme.independent_prem_btn_text_color,
+      ...(indPrices || {}),
+    }));
   } catch {
     // ignore storage errors
   }
@@ -55,6 +140,8 @@ export const LandingAndPlansAdminTab: React.FC<{
   notify: (msg: string) => void;
 }> = ({ notify }) => {
   const [colors, setColors] = useState<LandingColors>(DEFAULT_COLORS);
+  const [indPrices, setIndPrices] = useState<IndependentPlanPrices>(DEFAULT_IND_PRICES);
+  const [savingIndPrices, setSavingIndPrices] = useState(false);
   const [loadingColors, setLoadingColors] = useState(true);
   const [savingColors, setSavingColors] = useState(false);
 
@@ -74,20 +161,11 @@ export const LandingAndPlansAdminTab: React.FC<{
         request<{ results: PlanRow[] }>('platform-admin/billing/plans/'),
       ]);
       if (settingsRes?.settings) {
-        const nextColors = {
-          landing_primary_color: settingsRes.settings.landing_primary_color || DEFAULT_COLORS.landing_primary_color,
-          landing_secondary_color: settingsRes.settings.landing_secondary_color || DEFAULT_COLORS.landing_secondary_color,
-          landing_bg_color: settingsRes.settings.landing_bg_color || DEFAULT_COLORS.landing_bg_color,
-          landing_text_color: settingsRes.settings.landing_text_color || DEFAULT_COLORS.landing_text_color,
-          landing_navbar_accent_color: settingsRes.settings.landing_navbar_accent_color ?? '',
-          landing_role_pill_color: settingsRes.settings.landing_role_pill_color ?? '',
-          landing_pricing_badge_color: settingsRes.settings.landing_pricing_badge_color ?? '',
-          landing_cta_button_color: settingsRes.settings.landing_cta_button_color ?? '',
-          landing_cta_button_premium_color: settingsRes.settings.landing_cta_button_premium_color ?? '',
-          landing_leaderboard_badge_color: settingsRes.settings.landing_leaderboard_badge_color ?? '',
-        };
+        const nextColors = extractLandingColors(settingsRes.settings, DEFAULT_COLORS);
+        const nextIndPrices = extractIndPrices(settingsRes.settings, DEFAULT_IND_PRICES);
         setColors(nextColors);
-        cacheLandingTheme(nextColors);
+        setIndPrices(nextIndPrices);
+        cacheLandingTheme(nextColors, nextIndPrices);
       }
       if (plansRes?.results) {
         setPlans(plansRes.results);
@@ -115,22 +193,13 @@ export const LandingAndPlansAdminTab: React.FC<{
         },
       );
       if (res?.settings) {
-        const nextColors = {
-          landing_primary_color: res.settings.landing_primary_color || colors.landing_primary_color,
-          landing_secondary_color: res.settings.landing_secondary_color || colors.landing_secondary_color,
-          landing_bg_color: res.settings.landing_bg_color || colors.landing_bg_color,
-          landing_text_color: res.settings.landing_text_color || colors.landing_text_color,
-          landing_navbar_accent_color: res.settings.landing_navbar_accent_color ?? colors.landing_navbar_accent_color,
-          landing_role_pill_color: res.settings.landing_role_pill_color ?? colors.landing_role_pill_color,
-          landing_pricing_badge_color: res.settings.landing_pricing_badge_color ?? colors.landing_pricing_badge_color,
-          landing_cta_button_color: res.settings.landing_cta_button_color ?? colors.landing_cta_button_color,
-          landing_cta_button_premium_color: res.settings.landing_cta_button_premium_color ?? colors.landing_cta_button_premium_color,
-          landing_leaderboard_badge_color: res.settings.landing_leaderboard_badge_color ?? colors.landing_leaderboard_badge_color,
-        };
+        const nextColors = extractLandingColors(res.settings, colors);
+        const nextIndPrices = extractIndPrices(res.settings, indPrices);
         setColors(nextColors);
-        cacheLandingTheme(nextColors);
+        setIndPrices(nextIndPrices);
+        cacheLandingTheme(nextColors, nextIndPrices);
       } else {
-        cacheLandingTheme(colors);
+        cacheLandingTheme(colors, indPrices);
       }
       notify(res?.message || 'Landing page colors updated.');
     } catch (err: any) {
@@ -151,12 +220,37 @@ export const LandingAndPlansAdminTab: React.FC<{
         },
       );
       setColors(DEFAULT_COLORS);
-      cacheLandingTheme(DEFAULT_COLORS);
+      cacheLandingTheme(DEFAULT_COLORS, indPrices);
       notify(res?.message || 'Landing page colors reset to defaults.');
     } catch (err: any) {
       notify(err?.message || 'Failed to reset landing colors.');
     } finally {
       setSavingColors(false);
+    }
+  };
+
+  const handleSaveIndPrices = async () => {
+    setSavingIndPrices(true);
+    try {
+      const res = await request<{ message: string; settings: Record<string, string> }>(
+        'platform-admin/landing/settings/',
+        {
+          method: 'PUT',
+          body: JSON.stringify(indPrices),
+        },
+      );
+      if (res?.settings) {
+        const nextIndPrices = extractIndPrices(res.settings, indPrices);
+        setIndPrices(nextIndPrices);
+        cacheLandingTheme(colors, nextIndPrices);
+      } else {
+        cacheLandingTheme(colors, indPrices);
+      }
+      notify('Independent teacher plan prices updated (synced with Independent Teacher landing page).');
+    } catch (err: any) {
+      notify(err?.message || 'Failed to save independent teacher plan prices.');
+    } finally {
+      setSavingIndPrices(false);
     }
   };
 
@@ -208,6 +302,16 @@ export const LandingAndPlansAdminTab: React.FC<{
       hint: 'Headings and main body copy',
     },
     {
+      key: 'independent_landing_primary_color',
+      label: 'Independent Teacher Primary Color',
+      hint: 'Buttons, highlights, and particles on the Independent Teacher landing page',
+    },
+    {
+      key: 'independent_landing_secondary_color',
+      label: 'Independent Teacher Secondary Color',
+      hint: 'Links, badges, and gradients on the Independent Teacher landing page',
+    },
+    {
       key: 'landing_navbar_accent_color',
       label: 'Navbar "ORIEN" Accent',
       hint: 'Color of the "ORIEN" word in the top navigation bar. Leave empty to follow Primary.',
@@ -227,14 +331,74 @@ export const LandingAndPlansAdminTab: React.FC<{
     },
     {
       key: 'landing_cta_button_color',
-      label: '"Get Started" CTA Button',
-      hint: 'The "Get Started with Standard/Premium Tier" button color. Leave empty to follow Primary.',
+      label: 'School Standard Plan Button',
+      hint: 'Button background color for the School Standard plan card & calculator. Leave empty for default.',
+      optional: true,
+    },
+    {
+      key: 'landing_std_btn_text_color',
+      label: 'School Standard Button Text',
+      hint: 'Text color on the School Standard plan button. Leave empty for auto contrast.',
+      optional: true,
+    },
+    {
+      key: 'landing_std_card_text_color',
+      label: 'School Standard Card Text',
+      hint: 'Text color inside the School Standard plan card. Leave empty for default.',
       optional: true,
     },
     {
       key: 'landing_cta_button_premium_color',
-      label: '"Choose Premium Tier" Button',
-      hint: 'The "Choose Premium Tier" button in the Investment Calculator. Defaults to orange (#fb923c) if empty.',
+      label: 'School Premium Plan Button',
+      hint: 'Button background color for the School Premium plan card & calculator. Leave empty for default.',
+      optional: true,
+    },
+    {
+      key: 'landing_prem_btn_text_color',
+      label: 'School Premium Button Text',
+      hint: 'Text color on the School Premium plan button. Leave empty for auto contrast.',
+      optional: true,
+    },
+    {
+      key: 'landing_prem_card_text_color',
+      label: 'School Premium Card Text',
+      hint: 'Text color inside the School Premium plan card. Leave empty for default.',
+      optional: true,
+    },
+    {
+      key: 'independent_basic_btn_color',
+      label: 'Independent Basic Plan Button',
+      hint: 'Button background color for the Independent Teacher Basic plan card. Leave empty for default.',
+      optional: true,
+    },
+    {
+      key: 'independent_basic_btn_text_color',
+      label: 'Independent Basic Button Text',
+      hint: 'Text color on the Independent Basic plan button. Leave empty for auto contrast.',
+      optional: true,
+    },
+    {
+      key: 'independent_basic_card_text_color',
+      label: 'Independent Basic Card Text',
+      hint: 'Text color inside the Independent Basic plan card. Leave empty for default.',
+      optional: true,
+    },
+    {
+      key: 'independent_prem_btn_color',
+      label: 'Independent Premium Plan Button',
+      hint: 'Button background color for the Independent Teacher Premium plan card. Leave empty for default.',
+      optional: true,
+    },
+    {
+      key: 'independent_prem_btn_text_color',
+      label: 'Independent Premium Button Text',
+      hint: 'Text color on the Independent Premium plan button. Leave empty for auto contrast.',
+      optional: true,
+    },
+    {
+      key: 'independent_prem_card_text_color',
+      label: 'Independent Premium Card Text',
+      hint: 'Text color inside the Independent Premium plan card. Leave empty for default.',
       optional: true,
     },
     {
@@ -589,6 +753,101 @@ export const LandingAndPlansAdminTab: React.FC<{
             ))}
           </div>
         )}
+
+        {/* Independent Teacher Plan Pricing */}
+        <div style={{ marginTop: 26, paddingTop: 22, borderTop: '1px solid #e2e8f0' }}>
+          <div style={{ marginBottom: 14 }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+              Independent Teacher Plan Pricing
+            </h3>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748b' }}>
+              Flat monthly pricing shown on the Independent Teacher landing page in PKR and USD.
+            </p>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 16, background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <span style={{ alignSelf: 'flex-start', fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', color: '#4338ca', background: '#e0e7ff', padding: '3px 9px', borderRadius: 999 }}>
+                Basic Plan
+              </span>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 4 }}>PKR / mo (Rs)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={indPrices.independent_basic_price_pkr}
+                    onChange={(e) => setIndPrices((p) => ({ ...p, independent_basic_price_pkr: e.target.value }))}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, fontWeight: 700, boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 4 }}>USD / mo ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={indPrices.independent_basic_price_usd}
+                    onChange={(e) => setIndPrices((p) => ({ ...p, independent_basic_price_usd: e.target.value }))}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, fontWeight: 700, boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: 16, background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <span style={{ alignSelf: 'flex-start', fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', color: '#7c3aed', background: '#ede9fe', padding: '3px 9px', borderRadius: 999 }}>
+                Premium Plan
+              </span>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 4 }}>PKR / mo (Rs)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={indPrices.independent_premium_price_pkr}
+                    onChange={(e) => setIndPrices((p) => ({ ...p, independent_premium_price_pkr: e.target.value }))}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, fontWeight: 700, boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 4 }}>USD / mo ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={indPrices.independent_premium_price_usd}
+                    onChange={(e) => setIndPrices((p) => ({ ...p, independent_premium_price_usd: e.target.value }))}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, fontWeight: 700, boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style={{ marginTop: 14 }}>
+            <button
+              type="button"
+              onClick={handleSaveIndPrices}
+              disabled={savingIndPrices || loadingColors}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '9px 16px',
+                borderRadius: 8,
+                border: 'none',
+                background: '#059669',
+                color: '#ffffff',
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <CheckCircle2 size={15} /> {savingIndPrices ? 'Saving...' : 'Save Independent Teacher Prices'}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

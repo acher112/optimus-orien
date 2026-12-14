@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   X,
@@ -11,7 +11,7 @@ import {
   Zap,
   Users
 } from 'lucide-react';
-import { type User } from './api';
+import { request, type User } from './api';
 import { UpgradeCheckoutModal } from './UpgradeCheckoutModal';
 
 interface RegistrationPlanSelectionProps {
@@ -30,6 +30,31 @@ export const RegistrationPlanSelection: React.FC<RegistrationPlanSelectionProps>
   notify
 }) => {
   const [currency, setCurrency] = useState<'USD' | 'PKR'>('USD');
+  const [liveRates, setLiveRates] = useState({
+    standardUsd: 3.60,
+    standardPkr: 1000,
+    premiumUsd: 7.20,
+    premiumPkr: 2000,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    request<{ plans?: Array<{ code: string; price_usd_per_student: string; price_pkr_per_student: string }> }>('subscription/plans/')
+      .then((res) => {
+        if (cancelled || !res?.plans) return;
+        const std = res.plans.find((p) => p.code === 'standard');
+        const prem = res.plans.find((p) => p.code === 'premium');
+        setLiveRates((prev) => ({
+          standardUsd: std ? (parseFloat(std.price_usd_per_student) || prev.standardUsd) : prev.standardUsd,
+          standardPkr: std ? (parseFloat(std.price_pkr_per_student) || prev.standardPkr) : prev.standardPkr,
+          premiumUsd: prem ? (parseFloat(prem.price_usd_per_student) || prev.premiumUsd) : prev.premiumUsd,
+          premiumPkr: prem ? (parseFloat(prem.price_pkr_per_student) || prev.premiumPkr) : prev.premiumPkr,
+        }));
+      })
+      .catch(() => { /* keep defaults on error */ });
+    return () => { cancelled = true; };
+  }, []);
+
   const [upgradeModal, setUpgradeModal] = useState<{
     isOpen: boolean;
     planCode: 'standard' | 'premium';
@@ -39,8 +64,8 @@ export const RegistrationPlanSelection: React.FC<RegistrationPlanSelectionProps>
   });
 
   // Rates per student per month
-  const standardRate = currency === 'USD' ? '$3.60' : '₨ 1,000';
-  const premiumRate = currency === 'USD' ? '$7.20' : '₨ 2,000';
+  const standardRate = currency === 'USD' ? `$${liveRates.standardUsd.toFixed(2)}` : `₨ ${Math.round(liveRates.standardPkr).toLocaleString()}`;
+  const premiumRate = currency === 'USD' ? `$${liveRates.premiumUsd.toFixed(2)}` : `₨ ${Math.round(liveRates.premiumPkr).toLocaleString()}`;
 
   const handleOpenUpgrade = (planCode: 'standard' | 'premium') => {
     setUpgradeModal({

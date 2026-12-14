@@ -234,7 +234,30 @@ export function useOwnerTheme() {
         method: 'PUT',
         body: JSON.stringify(settings),
       })
-        .then(() => setSaveStatus('saved'))
+        .then(() => {
+          setSaveStatus('saved');
+          try {
+            if (themeState.audience === 'teachers') {
+              const prevRaw = localStorage.getItem('optimus_independent_landing_theme_v1');
+              const prev = prevRaw ? JSON.parse(prevRaw) : {};
+              localStorage.setItem('optimus_independent_landing_theme_v1', JSON.stringify({
+                ...prev,
+                independent_landing_primary_color: activeProfile.primary,
+                independent_landing_secondary_color: activeProfile.secondary,
+              }));
+            } else {
+              const prevRaw = localStorage.getItem('optimus_landing_theme_v1');
+              const prev = prevRaw ? JSON.parse(prevRaw) : {};
+              localStorage.setItem('optimus_landing_theme_v1', JSON.stringify({
+                ...prev,
+                landing_primary_color: activeProfile.primary,
+                landing_secondary_color: activeProfile.secondary,
+              }));
+            }
+          } catch {
+            // ignore storage errors
+          }
+        })
         .catch((error: unknown) => {
           setSaveStatus('error');
           setSaveError(error instanceof Error ? error.message : 'Could not save landing colors.');
