@@ -620,6 +620,7 @@ export interface InboxConversation {
   unread_count: number;
   who_msg_first: 'you' | 'peer' | 'none';
   who_msg_first_label: string;
+  is_inquiry?: boolean;
   last_message: {
     text?: string;
     ciphertext?: string;

@@ -9,15 +9,18 @@ import { request } from '../api';
 // ============================================================================
 export const BehaviourObservationsTab: React.FC<{
   classroom: any;
+  classrooms?: any[];
   students: any[];
   notify: (msg: string) => void;
-}> = ({ classroom, students, notify }) => {
+}> = ({ classroom, classrooms = [], students, notify }) => {
   const [records, setRecords] = useState<any[]>([]);
+  const [allStudents, setAllStudents] = useState<any[]>(students);
   const [categories, setCategories] = useState<string[]>([
     'Classroom Behaviour', 'Participation', 'Punctuality',
     'Homework Discipline', 'Positive Contribution',
     'Area Requiring Improvement', 'Important Observation',
   ]);
+  const [filterClass, setFilterClass] = useState('');
   const [filterStudent, setFilterStudent] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -33,18 +36,24 @@ export const BehaviourObservationsTab: React.FC<{
   const load = useCallback(async () => {
     try {
       const p = new URLSearchParams();
+      if (filterClass) p.set('classroom_id', filterClass);
       if (filterStudent) p.set('student_user_id', filterStudent);
       if (filterCategory) p.set('category', filterCategory);
       const [recRes, catRes]: any = await Promise.all([
-        request(`independent/classrooms/${classroom.id}/behaviours/?${p.toString()}`),
+        request(`independent/behaviours/?${p.toString()}`),
         request('independent/teacher/behaviour-categories/'),
       ]);
-      setRecords(recRes || []);
+      setRecords(recRes?.records || []);
+      if (Array.isArray(recRes?.students)) {
+        setAllStudents(recRes.students);
+      } else {
+        setAllStudents(students);
+      }
       if (catRes?.all_categories) setCategories(catRes.all_categories);
     } catch (err: any) {
       notify(err?.message || 'Failed to load observation records.');
     }
-  }, [classroom.id, filterStudent, filterCategory, notify]);
+  }, [filterClass, filterStudent, filterCategory, students, notify]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -66,7 +75,8 @@ export const BehaviourObservationsTab: React.FC<{
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!studentId) return;
-    await request(`independent/classrooms/${classroom.id}/behaviours/`, {
+    const targetClassroomId = filterClass || classroom.id;
+    await request(`independent/classrooms/${targetClassroomId}/behaviours/`, {
       method: 'POST',
       body: JSON.stringify({
         student_user_id: studentId,
@@ -119,9 +129,21 @@ export const BehaviourObservationsTab: React.FC<{
 
       {/* Filters */}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
+        <select
+          value={filterClass}
+          onChange={e => { setFilterClass(e.target.value); setFilterStudent(''); }}
+          style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '6px 10px', fontSize: 12.5 }}
+        >
+          <option value="">All Classes</option>
+          {classrooms.map(c => (
+            <option key={c.id} value={String(c.id)}>
+              {c.name}{c.subject ? ` (${c.subject})` : ''}
+            </option>
+          ))}
+        </select>
         <select value={filterStudent} onChange={e => setFilterStudent(e.target.value)} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '6px 10px', fontSize: 12.5 }}>
           <option value="">All Students</option>
-          {students.map(s => <option key={s.student_user_id} value={s.student_user_id}>{s.name}</option>)}
+          {allStudents.map(s => <option key={s.student_user_id} value={s.student_user_id}>{s.name}</option>)}
         </select>
         <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)} style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '6px 10px', fontSize: 12.5 }}>
           <option value="">All Categories</option>
@@ -160,6 +182,11 @@ export const BehaviourObservationsTab: React.FC<{
                   </div>
                 </div>
                 <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--portal-text-color, #0f172a)' }}>{r.student_name}</div>
+                {r.classroom_name && (
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#0e7490', background: '#ecfeff', padding: '2px 7px', borderRadius: 6, alignSelf: 'flex-start' }}>
+                    {r.classroom_name}
+                  </div>
+                )}
                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand-primary, #4f46e5)' }}>{r.category}</div>
                 {r.note && <p style={{ margin: 0, fontSize: 12.5, color: '#4b5563', lineHeight: 1.45 }}>{r.note}</p>}
                 <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 'auto' }}>{r.created_at.slice(0, 10)}</div>

@@ -53,7 +53,7 @@ export const InboxView: React.FC<InboxViewProps> = ({
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'all' | 'unread' | 'friends'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'unread' | 'friends' | 'inquiries'>('all');
 
   // Mobile layout state
   const [mobileChatActive, setMobileChatActive] = useState<boolean>(false);
@@ -128,6 +128,10 @@ export const InboxView: React.FC<InboxViewProps> = ({
   // Total unread count across all conversations
   const totalUnreadCount = useMemo(() => {
     return conversations.reduce((acc, c) => acc + (c.unread_count || 0), 0);
+  }, [conversations]);
+
+  const inquiryCount = useMemo(() => {
+    return conversations.filter((c) => Boolean(c.is_inquiry)).length;
   }, [conversations]);
 
   // 2. Open or Create Conversation with Peer
@@ -317,6 +321,9 @@ export const InboxView: React.FC<InboxViewProps> = ({
       if (activeTab === 'friends' && c.total_messages <= 0) {
         return false;
       }
+      if (activeTab === 'inquiries' && !c.is_inquiry) {
+        return false;
+      }
 
       // Search filter
       if (searchQuery.trim()) {
@@ -407,6 +414,13 @@ export const InboxView: React.FC<InboxViewProps> = ({
                 onClick={() => setActiveTab('friends')}
               >
                 Active Chats
+              </button>
+              <button
+                type="button"
+                className={`inbox-filter-tab ${activeTab === 'inquiries' ? 'active' : ''}`}
+                onClick={() => setActiveTab('inquiries')}
+              >
+                Inquiries {inquiryCount > 0 ? `(${inquiryCount})` : ''}
               </button>
             </div>
           </div>
@@ -504,6 +518,14 @@ export const InboxView: React.FC<InboxViewProps> = ({
 
                       {/* Who Messaged First & Message Count Indicators */}
                       <div className="inbox-meta-tags-row">
+                        {convo.is_inquiry && (
+                          <span
+                            className="inbox-first-sender-tag"
+                            style={{ color: '#0e7490', background: '#ecfeff', border: '1px solid #a5f3fc' }}
+                          >
+                            Inquiry
+                          </span>
+                        )}
                         {convo.who_msg_first === 'you' && (
                           <span className="inbox-first-sender-tag you">
                             You initiated

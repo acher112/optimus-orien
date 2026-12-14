@@ -27,7 +27,8 @@ from core.models import (
     CalculatedSubjectResult, PublicCampusListing,
     SchoolNetworkSetting, NetworkProfile, ConnectionRequest, Connection,
     QuizCompetition, QuizQuestion, QuizAttempt, Notification,
-    Enrollment, SchoolClass, IndependentEnrollment
+    Enrollment, SchoolClass, IndependentEnrollment,
+    IndependentGrade, IndependentTeacherProfile
 )
 from core.services.quiz_generator import (
     generate_quiz_questions,
@@ -293,21 +294,39 @@ class LeaderboardTeachersView(CommunicationBaseAPIView):
             listing = PublicCampusListing.objects.filter(school=school).first() if school else None
             curriculum = infer_curriculum(city, listing.boards if listing else None)
 
-            # Calculate real class average and pass rate from student results of their school
-            if school:
+            # Calculate real class average and pass rate from independent grades or school student results
+            ind_grades = list(
+                IndependentGrade.objects.filter(
+                    assessment__classroom__teacher=t,
+                    status='recorded',
+                    score__isnull=False,
+                    assessment__max_marks__gt=0,
+                ).select_related('assessment')
+            )
+            if ind_grades:
+                pcts = [(float(g.score) / float(g.assessment.max_marks)) * 100.0 for g in ind_grades]
+                class_avg = round_dec(sum(pcts) / len(pcts))
+                passed_res = sum(1 for p in pcts if p >= 50.0)
+                pass_rate = f"{round_dec((passed_res / len(pcts)) * 100.0, 1)}%"
+                total_res = len({g.student_user_id for g in ind_grades})
+            elif school:
                 results_qs = CalculatedStudentResult.objects.filter(
                     student__school=school,
                     overall_percentage__isnull=False
                 )
                 total_res = results_qs.count()
-                avg_res = results_qs.aggregate(a=Avg('overall_percentage'))['a']
-                passed_res = results_qs.filter(overall_percentage__gte=50.0).count()
-                pass_rate = f"{round_dec((passed_res / total_res) * 100.0, 1)}%" if total_res > 0 else '95.0%'
-                class_avg = round_dec(avg_res) if avg_res is not None else 85.0
+                if total_res > 0:
+                    avg_res = results_qs.aggregate(a=Avg('overall_percentage'))['a']
+                    passed_res = results_qs.filter(overall_percentage__gte=50.0).count()
+                    pass_rate = f"{round_dec((passed_res / total_res) * 100.0, 1)}%"
+                    class_avg = round_dec(avg_res) if avg_res is not None else 0.0
+                else:
+                    class_avg = 0.0
+                    pass_rate = '0.0%'
             else:
-                class_avg = 85.0
-                pass_rate = '95.0%'
-                total_res = 35
+                class_avg = 0.0
+                pass_rate = '0.0%'
+                total_res = 0
 
             badges = []
             if class_avg >= 90.0:
@@ -315,8 +334,16 @@ class LeaderboardTeachersView(CommunicationBaseAPIView):
                 badges.append('Senior Academic Fellow')
             elif class_avg >= 80.0:
                 badges.append('Faculty Excellence')
-            else:
+            elif class_avg > 0.0:
                 badges.append('Certified Educator')
+            else:
+                badges.append('New Educator')
+
+            prof = IndependentTeacherProfile.objects.filter(user=t).first()
+            if prof and prof.subjects_offered:
+                subject_label = ', '.join(str(s) for s in prof.subjects_offered[:2])
+            else:
+                subject_label = 'Pure & Applied Sciences' if t.id % 2 == 0 else 'Mathematics & Advanced Calculus'
 
             teachers_list.append({
                 'id': t.id,
@@ -324,12 +351,12 @@ class LeaderboardTeachersView(CommunicationBaseAPIView):
                 'avatar_image': getattr(t, 'avatar_image', '') or '',
                 'avatar_color': getattr(t, 'avatar_color', '#4f46e5'),
                 'gender': getattr(t, 'gender', ''),
-                'subject': 'Pure & Applied Sciences' if t.id % 2 == 0 else 'Mathematics & Advanced Calculus',
+                'subject': subject_label,
                 'school': school_name,
                 'curriculum': curriculum,
                 'pass_rate': pass_rate,
                 'class_average': class_avg,
-                'students_taught': total_res or 45,
+                'students_taught': total_res,
                 'badges': badges
             })
 

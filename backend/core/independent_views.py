@@ -2449,6 +2449,67 @@ def independent_classroom_analytics(request, classroom_id):
 # 7. BEHAVIOUR, RECOGNITION & STICKERS
 # ============================================================================
 
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def independent_teacher_behaviours_list(request):
+    """
+    GET: List behaviour records across all classrooms owned by the teacher,
+         with optional classroom_id, student_user_id, and category filters.
+    """
+    user = request.user
+    if user.role != 'teacher' and not user.is_superuser:
+        raise PermissionDenied("Only teachers can view all-class behaviour records.")
+
+    qs = IndependentBehaviourRecord.objects.filter(
+        classroom__teacher=user
+    ).select_related('student_user', 'classroom').order_by('-created_at')
+
+    classroom_filter = request.query_params.get('classroom_id')
+    if classroom_filter and classroom_filter != 'all':
+        qs = qs.filter(classroom_id=int(classroom_filter))
+
+    student_filter = request.query_params.get('student_user_id')
+    if student_filter:
+        qs = qs.filter(student_user_id=int(student_filter))
+
+    category_filter = request.query_params.get('category')
+    if category_filter:
+        qs = qs.filter(category__iexact=category_filter.strip())
+
+    records = [{
+        'id': r.id,
+        'classroom_id': r.classroom_id,
+        'classroom_name': f"{r.classroom.name} ({r.classroom.subject})" if r.classroom.subject else r.classroom.name,
+        'student_user_id': r.student_user_id,
+        'student_name': r.student_user.get_full_name() or r.student_user.username,
+        'category': r.category,
+        'type': r.type,
+        'badge_icon': r.badge_icon,
+        'note': r.note,
+        'is_private': r.is_private,
+        'created_at': r.created_at.isoformat(),
+    } for r in qs[:200]]
+
+    enroll_qs = IndependentEnrollment.objects.filter(
+        classroom__teacher=user,
+        status='active',
+    ).select_related('student_user')
+    if classroom_filter and classroom_filter != 'all':
+        enroll_qs = enroll_qs.filter(classroom_id=int(classroom_filter))
+
+    seen_sids = set()
+    all_students = []
+    for en in enroll_qs:
+        if en.student_user_id not in seen_sids:
+            seen_sids.add(en.student_user_id)
+            all_students.append({
+                'student_user_id': en.student_user_id,
+                'name': en.student_user.get_full_name() or en.student_user.username,
+            })
+
+    return Response({'records': records, 'students': all_students})
+
+
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def independent_behaviour_views(request, classroom_id):
@@ -3157,7 +3218,66 @@ def independent_tutor_trial_inquiry(request, teacher_user_id):
             f"{message}"
         ).strip()[:400]
     )
-    return Response({'ok': True, 'message': 'Trial session inquiry sent to the tutor.'}, status=status.HTTP_201_CREATED)
+
+    conv_id = None
+    in_inbox = False
+    if request.user.is_authenticated and request.user.id != teacher.id:
+        from core.models import Block, Conversation, EncryptedMessage
+        from core.services.inbox_service import backend_encrypt_text
+        is_blocked = Block.objects.filter(
+            Q(blocker=request.user, blocked=teacher) | Q(blocker=teacher, blocked=request.user)
+        ).exists()
+        if not is_blocked:
+            p_a, p_b = (request.user, teacher) if request.user.id < teacher.id else (teacher, request.user)
+            conv, _ = Conversation.objects.get_or_create(
+                participant_a=p_a,
+                participant_b=p_b,
+                defaults={'status': 'active', 'is_inquiry': True}
+            )
+            update_fields = []
+            if not conv.is_inquiry:
+                conv.is_inquiry = True
+                update_fields.append('is_inquiry')
+            if conv.status != 'active':
+                conv.status = 'active'
+                update_fields.append('status')
+            if update_fields:
+                conv.save(update_fields=update_fields)
+
+            inq_lines = [f"Trial Session Inquiry from {inquirer_name}"]
+            if subject:
+                inq_lines.append(f"Subject: {subject}")
+            inq_lines.append(f"Preferred Mode: {preferred_mode.replace('_', ' ').title()}")
+            inq_lines.append(f"Contact: {contact}")
+            if message:
+                inq_lines.append(f"Message: {message}")
+            inquiry_text = "\n".join(inq_lines)
+
+            enc_ct, enc_nonce = backend_encrypt_text(
+                inquiry_text,
+                conv.id,
+                conv.participant_a_id,
+                conv.participant_b_id,
+            )
+            EncryptedMessage.objects.create(
+                conversation=conv,
+                sender=request.user,
+                ciphertext=enc_ct,
+                nonce=enc_nonce,
+                sender_signature='',
+                size_bytes=len(enc_ct.encode('utf-8')),
+            )
+            conv.last_activity_at = timezone.now()
+            conv.save(update_fields=['last_activity_at'])
+            conv_id = conv.id
+            in_inbox = True
+
+    return Response({
+        'ok': True,
+        'message': 'Trial session inquiry sent to the tutor.',
+        'conversation_id': conv_id,
+        'in_inbox': in_inbox,
+    }, status=status.HTTP_201_CREATED)
 
 
 @api_view(['GET', 'PATCH'])

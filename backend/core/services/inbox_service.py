@@ -106,12 +106,18 @@ def get_or_create_inbox_conversation(user_1: User, user_2: User) -> Conversation
     if user_1.id == user_2.id:
         raise ValidationError("Cannot start a conversation with yourself.")
 
-    # 1. Verify mutual active connection
+    # 1. Verify mutual active connection (or existing inquiry conversation)
+    p_a, p_b = (user_1, user_2) if user_1.id < user_2.id else (user_2, user_1)
     has_conn = Connection.objects.filter(
         Q(user_a=user_1, user_b=user_2) | Q(user_a=user_2, user_b=user_1),
         status='active'
     ).exists()
-    if not has_conn:
+    existing_inquiry = Conversation.objects.filter(
+        participant_a=p_a,
+        participant_b=p_b,
+        is_inquiry=True,
+    ).exists()
+    if not has_conn and not existing_inquiry:
         raise PermissionDenied("You can only message accepted connections. Send a connection request first.")
 
     # 2. Check blocks
@@ -121,8 +127,6 @@ def get_or_create_inbox_conversation(user_1: User, user_2: User) -> Conversation
         raise PermissionDenied("Messaging is unavailable due to an active block.")
 
     # 3. Canonical ordering (participant_a_id < participant_b_id per model constraint)
-    p_a, p_b = (user_1, user_2) if user_1.id < user_2.id else (user_2, user_1)
-
     conv, _ = Conversation.objects.get_or_create(
         participant_a=p_a,
         participant_b=p_b,
@@ -231,6 +235,7 @@ def list_inbox_conversations(user: User) -> list:
             'unread_count': unread_count,
             'who_msg_first': who_msg_first,
             'who_msg_first_label': who_msg_first_label,
+            'is_inquiry': bool(c.is_inquiry),
             'last_message': last_message_data,
             'last_activity_at': c.last_activity_at.isoformat()
         })
@@ -266,6 +271,7 @@ def list_inbox_conversations(user: User) -> list:
             'unread_count': 0,
             'who_msg_first': 'none',
             'who_msg_first_label': 'Start a new conversation',
+            'is_inquiry': False,
             'last_message': None,
             'last_activity_at': conn.created_at.isoformat()
         })
@@ -297,12 +303,12 @@ def send_inbox_message(
 
     peer = conv.participant_b if conv.participant_a_id == sender.id else conv.participant_a
 
-    # Check connection still active
+    # Check connection still active (inquiry conversations are exempt from Connection requirement)
     has_conn = Connection.objects.filter(
         Q(user_a=sender, user_b=peer) | Q(user_a=peer, user_b=sender),
         status='active'
     ).exists()
-    if not has_conn:
+    if not has_conn and not conv.is_inquiry:
         raise PermissionDenied("Conversation is locked because mutual connection is no longer active.")
 
     # Check blocks

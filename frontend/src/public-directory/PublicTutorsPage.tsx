@@ -74,7 +74,12 @@ export default function PublicTutorsPage({ onNavigate, authenticated }: PublicTu
         const d = await res.json().catch(() => ({}));
         throw new Error(d?.detail || 'Failed to send inquiry.');
       }
-      setInqSuccess(`Trial inquiry sent to ${inquiryTutor.name}! They will contact you shortly.`);
+      const data = await res.json().catch(() => ({}));
+      setInqSuccess(
+        data?.in_inbox
+          ? `Trial inquiry sent to ${inquiryTutor.name}! It has been added to your Inbox Inquiries.`
+          : `Trial inquiry sent to ${inquiryTutor.name}! They will contact you shortly.`
+      );
       setInqName('');
       setInqContact('');
       setInqSubject('');
@@ -119,13 +124,15 @@ export default function PublicTutorsPage({ onNavigate, authenticated }: PublicTu
           >
             Schools Directory
           </button>
-          <button
-            type="button"
-            onClick={() => onNavigate(authenticated ? '/app' : '/login')}
-            style={{ background: '#06b6d4', color: '#ffffff', border: 'none', borderRadius: 9, padding: '8px 16px', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            {authenticated ? 'Back to Studio' : 'Sign In / Register'} <ArrowRight size={14} />
-          </button>
+          {!authenticated && (
+            <button
+              type="button"
+              onClick={() => onNavigate('/login')}
+              style={{ background: '#06b6d4', color: '#ffffff', border: 'none', borderRadius: 9, padding: '8px 16px', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              Sign In / Register <ArrowRight size={14} />
+            </button>
+          )}
         </div>
       </header>
 
@@ -295,7 +302,16 @@ export default function PublicTutorsPage({ onNavigate, authenticated }: PublicTu
             {inqSuccess ? (
               <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, padding: 16, color: '#065f46', fontSize: 13 }}>
                 <b>Success!</b> {inqSuccess}
-                <div style={{ marginTop: 12, textAlign: 'right' }}>
+                <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  {authenticated && (
+                    <button
+                      type="button"
+                      onClick={() => { setInquiryTutor(null); onNavigate('/app/inbox'); }}
+                      style={{ background: '#06b6d4', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 14px', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Open Inbox
+                    </button>
+                  )}
                   <button type="button" onClick={() => setInquiryTutor(null)} style={{ background: '#059669', color: '#ffffff', border: 'none', borderRadius: 8, padding: '7px 16px', fontWeight: 700, cursor: 'pointer' }}>Done</button>
                 </div>
               </div>

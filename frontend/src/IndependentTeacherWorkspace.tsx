@@ -2136,6 +2136,7 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
         {classTab === 'stickers' && (
           <BehaviourObservationsTab
             classroom={selectedClassroom}
+            classrooms={classrooms}
             students={studentsList}
             notify={notify}
           />

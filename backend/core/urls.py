@@ -496,6 +496,7 @@ urlpatterns = [
     path('independent/homework/<int:homework_id>/submit/', independent_views.independent_homework_submit),
 
     # Behaviour & Observation Records
+    path('independent/behaviours/', independent_views.independent_teacher_behaviours_list),
     path('independent/classrooms/<int:classroom_id>/behaviours/', independent_views.independent_behaviour_views),
     path('independent/behaviours/<int:record_id>/', independent_views.independent_behaviour_detail),
     path('independent/teacher/behaviour-categories/', independent_views.independent_behaviour_categories),

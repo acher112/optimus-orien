@@ -3711,6 +3711,7 @@ class Conversation(models.Model):
         default='active',
         db_index=True
     )
+    is_inquiry = models.BooleanField(default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     last_activity_at = models.DateTimeField(auto_now=True, db_index=True)
 
