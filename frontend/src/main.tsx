@@ -93,6 +93,15 @@ import { IndependentTeacherWorkspace } from './IndependentTeacherWorkspace';
 import { IndependentStudentPortal } from './IndependentStudentPortal';
 import ParentPortal from './ParentPortal';
 
+function isPurePlatformOwner(u: User | null | undefined): boolean {
+  if (!u) return false;
+  return Boolean(
+    u.is_superuser ||
+    ['platform_admin', 'owner'].includes(u.role) ||
+    (u.is_staff && !u.school && !(u as any).organisation)
+  );
+}
+
 const ViewLoadingSkeleton = () => (
   <div style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
     <div style={{ height: '32px', width: '220px', background: 'var(--border, #e2e8f0)', borderRadius: '6px', opacity: 0.6 }} />
@@ -1241,6 +1250,7 @@ function App() {
     try {
       localStorage.removeItem('optimus_active_campus_id');
       localStorage.removeItem('optimus_user');
+      localStorage.removeItem('optimus_auth_scope');
       localStorage.removeItem('optimus_subscription');
       localStorage.removeItem('optimus_entitlements');
       sessionStorage.clear();
@@ -1454,6 +1464,10 @@ function App() {
       try {
         localStorage.setItem('optimus_user', JSON.stringify(u));
       } catch {}
+      const scope = (() => { try { return localStorage.getItem('optimus_auth_scope'); } catch { return null; } })();
+      if (isPurePlatformOwner(u) && scope === 'admin' && !window.location.pathname.startsWith('/admin')) {
+        return;
+      }
       if (['principal', 'school_admin', 'teacher', 'student'].includes(u.role)) {
         if (u.school) {
           setActiveCampusId(u.school);
@@ -2300,12 +2314,14 @@ function App() {
           onLogin={(u) => {
             try {
               localStorage.setItem('optimus_user', JSON.stringify(u));
+              localStorage.setItem('optimus_auth_scope', 'admin');
             } catch {}
             setUser(u);
             window.history.replaceState(null, '', '/admin');
             setCurrentPathname('/admin');
           }}
           onGoToApp={() => {
+            try { localStorage.setItem('optimus_auth_scope', 'app'); } catch {}
             window.history.pushState(null, '', '/app');
             setCurrentPathname('/app');
             setPage('Overview');
@@ -2326,6 +2342,7 @@ function App() {
             setCurrentPathname('/admin');
           }}
           onGoToApp={() => {
+            try { localStorage.setItem('optimus_auth_scope', 'app'); } catch {}
             window.history.pushState(null, '', '/app');
             setCurrentPathname('/app');
             setPage('Overview');
@@ -2336,14 +2353,18 @@ function App() {
     );
   }
 
+  const authScope = (() => { try { return localStorage.getItem('optimus_auth_scope'); } catch { return null; } })();
+  const isAdminOnlySession = Boolean(isPurePlatformOwner(user) && authScope === 'admin');
+  const appUser = isAdminOnlySession ? null : user;
+
   if (isPublicHomeRoute) {
-    return <PublicHome authenticated={Boolean(user)} />;
+    return <PublicHome authenticated={Boolean(appUser)} />;
   }
 
   if (isPublicForTeachersRoute) {
     return (
       <React.Suspense fallback={<div className="loader-screen"><div className="loader-brand-title">OPTIMUS <span>ORIEN</span></div><div>Loading...</div></div>}>
-        <IndependentTeacherLanding authenticated={Boolean(user)} />
+        <IndependentTeacherLanding authenticated={Boolean(appUser)} />
       </React.Suspense>
     );
   }
@@ -2351,7 +2372,7 @@ function App() {
   if (isPublicInfoRoute) {
     return (
       <React.Suspense fallback={<div className="loader-screen"><div className="loader-brand-title">OPTIMUS <span>ORIEN</span></div><div>Loading...</div></div>}>
-        <PublicInfoPage initialPath={currentPathname} authenticated={Boolean(user)} />
+        <PublicInfoPage initialPath={currentPathname} authenticated={Boolean(appUser)} />
       </React.Suspense>
     );
   }
@@ -2383,14 +2404,14 @@ function App() {
     if (subpath && !subpath.includes('/')) {
       return (
         <React.Suspense fallback={<div className="loader-screen"><div className="loader-brand-title">OPTIMUS <span>ORIEN</span></div><div>Loading Campus Profile…</div></div>}>
-          <PublicSchoolProfilePage slug={subpath} onNavigate={handleNav} authenticated={Boolean(user)} />
+          <PublicSchoolProfilePage slug={subpath} onNavigate={handleNav} authenticated={Boolean(appUser)} />
         </React.Suspense>
       );
     }
 
     return (
       <React.Suspense fallback={<div className="loader-screen"><div className="loader-brand-title">OPTIMUS <span>ORIEN</span></div><div>Loading Campus Directory…</div></div>}>
-        <PublicSchoolsPage onNavigate={handleNav} authenticated={Boolean(user)} />
+        <PublicSchoolsPage onNavigate={handleNav} authenticated={Boolean(appUser)} />
       </React.Suspense>
     );
   }
@@ -2403,17 +2424,18 @@ function App() {
     };
     return (
       <React.Suspense fallback={<div className="loader-screen"><div className="loader-brand-title">OPTIMUS <span>ORIEN</span></div><div>Loading Tutor Directory…</div></div>}>
-        <PublicTutorsPage onNavigate={handleNav} authenticated={Boolean(user)} />
+        <PublicTutorsPage onNavigate={handleNav} authenticated={Boolean(appUser)} />
       </React.Suspense>
     );
   }
 
-  if (!user && (isAuthRoute || currentPathname === '/login' || currentPathname === '/register' || !loading)) {
+  if (!appUser && (isAuthRoute || currentPathname === '/login' || currentPathname === '/register' || !loading)) {
     return (
       <Login
         onLogin={(u, isNewRegistration) => {
           try {
             localStorage.setItem('optimus_user', JSON.stringify(u));
+            localStorage.setItem('optimus_auth_scope', 'app');
           } catch {}
           window.history.replaceState(null, '', '/app');
           localStorage.removeItem('optimus_active_campus_id');
@@ -2449,11 +2471,12 @@ function App() {
 
   if (loading) return <div className="loader-screen"><div className="loader-brand-title">OPTIMUS <span>ORIEN</span></div><div>Preparing your workspace…</div></div>;
 
-  if (!user) return (
+  if (!appUser || !user) return (
     <Login
       onLogin={(u, isNewRegistration) => {
         try {
           localStorage.setItem('optimus_user', JSON.stringify(u));
+          localStorage.setItem('optimus_auth_scope', 'app');
         } catch {}
         window.history.replaceState(null, '', '/app');
         localStorage.removeItem('optimus_active_campus_id');
