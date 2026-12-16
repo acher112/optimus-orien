@@ -315,6 +315,7 @@ class InboxMessagingTests(TestCase):
         self.assertEqual(reg.status_code, 201)
         self.assertTrue(reg.data['requires_email_verification'])
         self.assertFalse(reg.data['email_verified'])
+        self.assertTrue(reg.data['isNewTeacher'])
 
         profile = IndependentTeacherProfile.objects.get(user_id=reg.data['id'])
         self.assertFalse(profile.email_verified)
@@ -343,6 +344,7 @@ class InboxMessagingTests(TestCase):
         }, format='json')
         self.assertEqual(good_verify.status_code, 200)
         self.assertTrue(good_verify.data['email_verified'])
+        self.assertNotIn('isNewTeacher', good_verify.data)
 
         profile.refresh_from_db()
         self.assertTrue(profile.email_verified)

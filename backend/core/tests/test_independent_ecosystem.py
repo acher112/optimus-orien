@@ -122,6 +122,8 @@ class IndependentEcosystemTests(TestCase):
         }, content_type='application/json')
         self.assertEqual(reg_resp.status_code, 201)
         self.assertTrue(reg_resp.json().get('is_independent'))
+        self.assertTrue(reg_resp.json().get('isNewTeacher'))
+        self.assertEqual(reg_resp.json().get('id'), User.objects.get(email='eleanor.vance@tutoring.org').id)
 
         # Teacher is now authenticated in session
         # 2. Teacher creates an independent classroom

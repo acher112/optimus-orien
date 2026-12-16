@@ -27,6 +27,7 @@ export type User = {
   must_change_password?: boolean;
   email_verified?: boolean;
   requires_email_verification?: boolean;
+  isNewTeacher?: boolean;
   student_id?: number | null;
   currency?: string;
   csrfToken?: string;
@@ -290,7 +291,7 @@ export const register = async (data: Record<string, unknown>) => {
 };
 
 export const registerIndependentTeacher = async (data: Record<string, unknown>) => {
-  const u = await request<User & { csrfToken?: string }>('independent/register/', { method: 'POST', body: JSON.stringify(data) });
+  const u = await request<User & { csrfToken?: string; isNewTeacher?: boolean }>('independent/register/', { method: 'POST', body: JSON.stringify(data) });
   if (u.csrfToken) {
     csrfToken = u.csrfToken;
   }

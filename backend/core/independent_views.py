@@ -308,6 +308,7 @@ def independent_teacher_register(request):
     payload['email_verified'] = False
     payload['requires_email_verification'] = True
     payload['email_delivery'] = delivery
+    payload['isNewTeacher'] = True
     return Response(payload, status=status.HTTP_201_CREATED)
 
 

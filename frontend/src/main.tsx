@@ -75,6 +75,7 @@ import { FilterBar, type FilterConfig } from './FilterBar';
 import { getStoredTheme, applyTheme, type ThemeMode } from './theme';
 import ErrorBoundary from './ErrorBoundary';
 import PasswordField from './PasswordField';
+import { trackNewTeacherRegistration } from './googleAds';
 const AttendanceModule = React.lazy(() => import('./AttendanceModule'));
 import { CredentialsReceiptModal, type CredentialsReceiptData } from './CredentialsReceiptModal';
 import { UserCredentialsModal } from './UserCredentialsModal';
@@ -6526,7 +6527,8 @@ function Login({ onLogin }: { onLogin: (user: User, isNewRegistration?: boolean)
   const [regMode, setRegMode] = useState<'organization' | 'teacher'>(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
-      return urlParams.get('mode') === 'teacher' ? 'teacher' : 'organization';
+      const mode = urlParams.get('mode');
+      return mode === 'teacher' || mode === 'independent' ? 'teacher' : 'organization';
     } catch {
       return 'organization';
     }
@@ -6641,6 +6643,14 @@ function Login({ onLogin }: { onLogin: (user: User, isNewRegistration?: boolean)
       const newUser = regMode === 'teacher'
         ? await registerIndependentTeacher(teacherRegForm)
         : await register(regForm);
+      if (
+        regMode === 'teacher'
+        && newUser.isNewTeacher === true
+        && newUser.role === 'teacher'
+        && newUser.is_independent === true
+      ) {
+        trackNewTeacherRegistration(newUser.id);
+      }
       if (regMode === 'teacher' && newUser.requires_email_verification && newUser.email_verified === false) {
         setVerifyEmailAddress(newUser.email || teacherRegForm.email);
         setVerifyMsg(`We sent a 6-digit verification code and link to ${newUser.email || teacherRegForm.email}.`);
