@@ -64,6 +64,7 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
   // Delete teacher modal state
   const [deleteTeacher, setDeleteTeacher] = useState<any | null>(null);
   const [deletingTeacher, setDeletingTeacher] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Student action state
   const [editingStudent, setEditingStudent] = useState<any | null>(null);
@@ -199,6 +200,7 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
 
   const handleConfirmDeleteTeacher = async () => {
     if (!deleteTeacher) return;
+    setDeleteError('');
     setDeletingTeacher(true);
     try {
       const result = await request<{ warnings?: string[] }>(`platform-admin/independent-teachers/${deleteTeacher.teacher_id}/delete/`, {
@@ -213,7 +215,9 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
       setDeleteTeacher(null);
       onRefresh();
     } catch (err: any) {
-      notify(err?.message || 'Failed to delete teacher', 'error');
+      const message = err?.message || 'Failed to delete teacher';
+      setDeleteError(message);
+      notify(message, 'error');
     } finally {
       setDeletingTeacher(false);
     }
@@ -614,7 +618,10 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDeleteTeacher(t)}
+                          onClick={() => {
+                            setDeleteError('');
+                            setDeleteTeacher(t);
+                          }}
                           style={{
                             background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca',
                             padding: '6px 9px', borderRadius: 6, cursor: 'pointer', display: 'flex', alignItems: 'center',
@@ -1157,6 +1164,7 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
                 onClick={() => {
                   const t = selectedTeacher;
                   setSelectedTeacher(null);
+                  setDeleteError('');
                   setDeleteTeacher(t);
                 }}
                 style={{
@@ -1435,14 +1443,20 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
                 <AlertTriangle size={18} color="#dc2626" />
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#991b1b' }}>Delete Independent Teacher</h3>
               </div>
-              <button type="button" onClick={() => setDeleteTeacher(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#991b1b' }}><X size={18} /></button>
+              <button type="button" onClick={() => { setDeleteTeacher(null); setDeleteError(''); }} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#991b1b' }}><X size={18} /></button>
             </div>
             <div style={{ padding: '20px 24px' }}>
               <p style={{ margin: '0 0 12px', fontSize: 13, color: '#334155' }}>
                 Permanently delete <strong>{deleteTeacher.name}</strong> (<code>@{deleteTeacher.username}</code>) and all their independent classrooms, enrollments, grades, attendance, and invoices?
               </p>
+              {deleteError && (
+                <div role="alert" style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 14, padding: '10px 12px', borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', color: '#991b1b', fontSize: 12, lineHeight: 1.5 }}>
+                  <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>{deleteError}</span>
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                <button type="button" onClick={() => setDeleteTeacher(null)} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, cursor: 'pointer' }}>Cancel</button>
+                <button type="button" onClick={() => { setDeleteTeacher(null); setDeleteError(''); }} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, cursor: 'pointer' }}>Cancel</button>
                 <button type="button" disabled={deletingTeacher} onClick={handleConfirmDeleteTeacher} style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
                   {deletingTeacher ? 'Deleting...' : 'Confirm Delete'}
                 </button>
