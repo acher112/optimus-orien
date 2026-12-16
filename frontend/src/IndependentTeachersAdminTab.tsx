@@ -202,7 +202,7 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
     setDeletingTeacher(true);
     try {
       await request(`platform-admin/independent-teachers/${deleteTeacher.teacher_id}/delete/`, {
-        method: 'POST',
+        method: 'DELETE',
       });
       notify(`Deleted independent teacher '${deleteTeacher.name}'.`, 'success');
       if (selectedTeacher?.teacher_id === deleteTeacher.teacher_id) {

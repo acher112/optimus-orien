@@ -157,9 +157,21 @@ class PlatformAdminIndependentTeacherTests(TestCase):
         self.assertTrue(IndependentClassroom.objects.get(id=self.classroom_id).archived)
 
         # Delete entire teacher safely
-        del_res = self.admin_client.post(f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/delete/')
+        del_res = self.admin_client.delete(f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/delete/')
         self.assertEqual(del_res.status_code, 200)
         self.assertFalse(User.objects.filter(id=self.teacher_id).exists())
         self.assertFalse(User.objects.filter(id=self.student_user_id).exists())
         self.assertFalse(IndependentTeacherProfile.objects.filter(user_id=self.teacher_id).exists())
         self.assertFalse(IndependentEnrollment.objects.filter(id=self.enrollment_id).exists())
+        self.assertFalse(IndependentClassroom.objects.filter(id=self.classroom_id).exists())
+        self.assertFalse(IndependentFeeInvoice.objects.filter(classroom_id=self.classroom_id).exists())
+
+        reg_resp = Client().post('/api/v1/independent/register/', {
+            'first_name': 'Amina',
+            'last_name': 'Tariq',
+            'email': 'amina.tariq@tutors.org',
+            'username': 'amina_tariq',
+            'password': 'TutorPassword!2026',
+        }, content_type='application/json')
+        self.assertEqual(reg_resp.status_code, 201)
+        self.assertTrue(User.objects.filter(email='amina.tariq@tutors.org').exists())

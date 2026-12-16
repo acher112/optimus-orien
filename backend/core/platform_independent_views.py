@@ -576,6 +576,8 @@ def platform_admin_independent_teacher_delete(request, teacher_id):
         raise PermissionDenied("Platform administration access required.")
 
     teacher = _get_independent_teacher_or_404(teacher_id)
+    if teacher.is_superuser or teacher.role == 'platform_admin':
+        raise PermissionDenied("Platform administrator accounts cannot be deleted here.")
     teacher_name = teacher.get_full_name() or teacher.username
 
     with transaction.atomic():
@@ -588,36 +590,9 @@ def platform_admin_independent_teacher_delete(request, teacher_id):
             if e.guardian_user_id:
                 candidate_users.add(e.guardian_user)
 
-        IndependentHomeworkSubmission.objects.filter(homework__classroom__in=classrooms).delete()
-        IndependentHomework.objects.filter(classroom__in=classrooms).delete()
-        IndependentGrade.objects.filter(assessment__classroom__in=classrooms).delete()
-        IndependentAssessment.objects.filter(classroom__in=classrooms).delete()
-        IndependentAttendance.objects.filter(classroom__in=classrooms).delete()
-        IndependentBehaviourRecord.objects.filter(classroom__in=classrooms).delete()
-        IndependentDiscussionPost.objects.filter(classroom__in=classrooms).delete()
-        IndependentStudyBuddyPair.objects.filter(classroom__in=classrooms).delete()
-        IndependentFeeInvoice.objects.filter(classroom__in=classrooms).delete()
-        IndependentRemedialWorksheet.objects.filter(classroom__in=classrooms).delete()
-        IndependentSeatingPlan.objects.filter(classroom__in=classrooms).delete()
-        IndependentGroupProject.objects.filter(classroom__in=classrooms).delete()
-        IndependentStudentGroup.objects.filter(classroom__in=classrooms).delete()
-
-        IndependentAnnouncementRead.objects.filter(announcement__teacher=teacher).delete()
-        IndependentAnnouncement.objects.filter(teacher=teacher).delete()
-        IndependentResourceItem.objects.filter(folder__teacher=teacher).delete()
-        IndependentResourceFolder.objects.filter(teacher=teacher).delete()
-        IndependentParentMeetingSlot.objects.filter(teacher=teacher).delete()
-        IndependentTutorBooking.objects.filter(teacher=teacher).delete()
-
-        IndependentEnrollment.objects.filter(classroom__in=classrooms).delete()
-        classrooms.delete()
-
+        teacher.delete()
         for u in candidate_users:
             _cleanup_orphaned_independent_user(u)
-
-        IndependentTeacherProfile.objects.filter(user=teacher).delete()
-        if not teacher.is_superuser and teacher.role != 'platform_admin':
-            teacher.delete()
 
     return Response({
         'ok': True,
