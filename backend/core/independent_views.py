@@ -39,6 +39,13 @@ from core.models import (
 from core.services.student_credentials import (
     generate_temporary_password, generate_student_username
 )
+from core.services.independent_teacher_payments import (
+    cancel_teacher_plan_subscription,
+    create_teacher_plan_checkout,
+    teacher_plan_prices,
+    verify_teacher_plan_payment,
+)
+from core.services.payments.base import PaymentProviderError
 from core.views import user_payload
 
 
@@ -3446,6 +3453,79 @@ def independent_teacher_profile(request):
 
     profile.save()
     return Response({'ok': True, 'is_publicly_discoverable': profile.is_publicly_discoverable})
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def independent_teacher_plan_subscription(request):
+    user = request.user
+    if user.role != 'teacher' or not user.is_independent:
+        raise PermissionDenied("Only independent teachers can manage teacher plans.")
+
+    if request.method == 'GET':
+        from core.models import IndependentTeacherSubscription
+
+        current = IndependentTeacherSubscription.objects.filter(
+            teacher=user
+        ).order_by('-created_at').first()
+        return Response({
+            'prices_usd_monthly': teacher_plan_prices(),
+            'subscription': {
+                'plan_code': current.plan_code,
+                'status': current.status,
+                'checkout_transaction_id': current.checkout_transaction_id,
+                'checkout_url': current.checkout_url,
+                'current_period_end': current.current_period_end.isoformat() if current.current_period_end else None,
+                'cancel_at_period_end': current.cancel_at_period_end,
+            } if current else None,
+        })
+
+    try:
+        result = create_teacher_plan_checkout(
+            teacher=user,
+            plan_code=request.data.get('plan_code'),
+            idempotency_key=request.data.get('idempotency_key'),
+        )
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    except PaymentProviderError as exc:
+        return Response({'detail': str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+    return Response(result, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def independent_teacher_plan_payment_verify(request):
+    user = request.user
+    if user.role != 'teacher' or not user.is_independent:
+        raise PermissionDenied("Only independent teachers can verify teacher plan payments.")
+
+    try:
+        result = verify_teacher_plan_payment(
+            teacher=user,
+            transaction_id=request.data.get('transaction_id'),
+        )
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    except PaymentProviderError as exc:
+        return Response({'detail': str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+    return Response(result, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def independent_teacher_plan_subscription_cancel(request):
+    user = request.user
+    if user.role != 'teacher' or not user.is_independent:
+        raise PermissionDenied("Only independent teachers can manage teacher plans.")
+
+    try:
+        result = cancel_teacher_plan_subscription(teacher=user)
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    except PaymentProviderError as exc:
+        return Response({'detail': str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+    return Response(result, status=status.HTTP_200_OK)
 
 
 @api_view(['GET', 'POST'])

@@ -322,6 +322,72 @@ class PaddleProvider(PaymentProvider):
             },
         )
 
+    def get_monthly_recurring_price(self, price_id: str) -> Dict[str, Any]:
+        """Return a Paddle price only when it is active, USD, and billed monthly."""
+        price_id = str(price_id or '').strip()
+        if not price_id:
+            raise PaymentProviderError("Paddle recurring price ID is not configured.")
+
+        data = (self._api_request('GET', f'/prices/{price_id}').get('data') or {})
+        unit_price = data.get('unit_price') or {}
+        currency = str(unit_price.get('currency_code') or '').upper()
+        billing_cycle = data.get('billing_cycle') or {}
+        if data.get('status') not in ('active', None):
+            raise PaymentProviderError("The configured Paddle teacher plan price is not active.")
+        if currency != 'USD':
+            raise PaymentProviderError("Independent teacher Paddle subscriptions currently require a USD price.")
+        if billing_cycle.get('interval') != 'month' or int(billing_cycle.get('frequency') or 0) != 1:
+            raise PaymentProviderError("The configured Paddle teacher plan price must renew monthly.")
+
+        amount = self.from_minor_units(unit_price.get('amount') or '0', currency)
+        if amount <= Decimal('0.00'):
+            raise PaymentProviderError("The configured Paddle recurring price has no valid amount.")
+        return {'price_id': price_id, 'amount': amount, 'currency': currency}
+
+    def create_independent_teacher_checkout(
+        self,
+        *,
+        price_id: str,
+        checkout_reference: str,
+        teacher_id: int,
+        plan_code: str,
+    ) -> CheckoutResult:
+        """Create a recurring Paddle checkout linked to an independent teacher purchase."""
+        self._require_api_key()
+        payload = {
+            'collection_mode': 'automatic',
+            'items': [{'price_id': price_id, 'quantity': 1}],
+            'custom_data': {
+                'purchase_type': 'independent_teacher_plan',
+                'checkout_reference': checkout_reference,
+                'teacher_id': str(teacher_id),
+                'plan_code': plan_code,
+            },
+        }
+        txn_data = (self._api_request('POST', '/transactions', payload).get('data') or {})
+        txn_id = str(txn_data.get('id') or '').strip()
+        if not txn_id:
+            raise PaymentProviderError("Paddle did not return a teacher subscription transaction ID.")
+        return CheckoutResult(
+            checkout_url=str((txn_data.get('checkout') or {}).get('url') or '').strip(),
+            provider_reference=txn_id,
+            metadata={
+                'environment': self.environment,
+                'transaction_id': txn_id,
+                'status': txn_data.get('status', 'ready'),
+            },
+        )
+
+    def cancel_independent_teacher_subscription(self, subscription_id: str) -> None:
+        subscription_id = str(subscription_id or '').strip()
+        if not subscription_id:
+            raise PaymentProviderError("Paddle subscription ID is missing.")
+        self._api_request(
+            'POST',
+            f'/subscriptions/{subscription_id}/cancel',
+            {'effective_from': 'next_billing_period'},
+        )
+
     def verify_payment(self, tracker_token: str) -> PaymentVerificationResult:
         """
         Authoritative server-side verification via Paddle Billing API:
@@ -384,6 +450,8 @@ class PaddleProvider(PaymentProvider):
             'invoice_id': str(txn_data.get('invoice_id') or ''),
             'customer_id': str(txn_data.get('customer_id') or ''),
             'order_number': order_ref,
+            'subscription_id': str(txn_data.get('subscription_id') or ''),
+            'current_billing_period': txn_data.get('current_billing_period') or {},
         }
 
         return PaymentVerificationResult(

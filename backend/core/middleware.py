@@ -79,6 +79,7 @@ class SubscriptionEntitlementsAndLimitedGuardMiddleware:
         '/auth/',
         '/api/v1/subscription/',
         '/subscription/',
+        '/api/v1/independent/teacher/plan-subscription/',
         '/api/v1/public/',
         '/public/',
         '/api/v1/platform-admin/',
@@ -111,7 +112,10 @@ class SubscriptionEntitlementsAndLimitedGuardMiddleware:
             if tp:
                 ind_status = (tp.subscription_status or 'active').lower()
                 if ind_status == 'suspended':
-                    if not any(path.startswith(prefix) for prefix in ('/api/v1/auth/', '/auth/', '/api/v1/public/contact', '/public/contact')):
+                    if not any(path.startswith(prefix) for prefix in (
+                        '/api/v1/auth/', '/auth/', '/api/v1/public/contact', '/public/contact',
+                        '/api/v1/independent/teacher/plan-subscription/',
+                    )):
                         return JsonResponse({
                             'detail': 'Independent teacher account is suspended. Please contact platform administration.',
                             'code': 'account_suspended',

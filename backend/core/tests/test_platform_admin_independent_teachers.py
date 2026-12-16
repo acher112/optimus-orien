@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 from django.test import Client, TestCase
 from django.utils import timezone
@@ -6,7 +7,13 @@ from core.models import (
     IndependentClassroom,
     IndependentEnrollment,
     IndependentFeeInvoice,
+    IndependentTeacherPayment,
     IndependentTeacherProfile,
+    IndependentTeacherSubscription,
+    Organisation,
+    School,
+    SupportAccessGrant,
+    TeacherPerformanceNote,
     User,
 )
 
@@ -175,3 +182,117 @@ class PlatformAdminIndependentTeacherTests(TestCase):
         }, content_type='application/json')
         self.assertEqual(reg_resp.status_code, 201)
         self.assertTrue(User.objects.filter(email='amina.tariq@tutors.org').exists())
+
+    def test_delete_teacher_cleans_support_grants_that_protect_user(self):
+        organisation = Organisation.objects.create(
+            name='Deletion Test Organisation',
+            code='deletion-test-org',
+        )
+        grant = SupportAccessGrant.objects.create(
+            organisation=organisation,
+            granted_by=self.admin,
+            granted_to=self.teacher,
+            reason='Deletion regression test',
+            starts_at=timezone.now(),
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+
+        response = self.admin_client.delete(
+            f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/delete/'
+        )
+
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertFalse(User.objects.filter(id=self.teacher_id).exists())
+        self.assertFalse(SupportAccessGrant.objects.filter(id=grant.id).exists())
+
+    def test_verified_teacher_revenue_remains_in_kpi_after_account_deletion(self):
+        subscription = IndependentTeacherSubscription.objects.create(
+            teacher=self.teacher,
+            profile=self.teacher.independent_teacher_profile,
+            plan_code='basic',
+            status='active',
+            checkout_reference='ITP-DELETE-REVENUE',
+            idempotency_key='delete-revenue',
+            paddle_price_id='pri_basic',
+            amount=Decimal('1.45'),
+            currency='USD',
+        )
+        IndependentTeacherPayment.objects.create(
+            subscription=subscription,
+            teacher=self.teacher,
+            provider_transaction_id='txn-delete-revenue',
+            amount=Decimal('1.45'),
+            currency='USD',
+            status='paid',
+        )
+
+        deletion = self.admin_client.delete(
+            f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/delete/'
+        )
+        self.assertEqual(deletion.status_code, 200, deletion.json())
+
+        report = self.admin_client.get('/api/v1/platform-admin/independent-teachers/')
+        self.assertEqual(report.status_code, 200)
+        self.assertEqual(
+            Decimal(report.json()['kpis']['total_teacher_plan_revenue_usd']),
+            Decimal('1.45'),
+        )
+        self.assertTrue(IndependentTeacherPayment.objects.filter(
+            provider_transaction_id='txn-delete-revenue',
+            teacher__isnull=True,
+        ).exists())
+
+    def test_delete_teacher_reports_protected_school_records(self):
+        organisation = Organisation.objects.create(
+            name='Protected Record Organisation',
+            code='protected-record-org',
+        )
+        school = School.objects.create(
+            organisation=organisation,
+            name='Protected Record School',
+            code='protected',
+        )
+        note = TeacherPerformanceNote.objects.create(
+            school=school,
+            teacher=self.teacher,
+            author=self.admin,
+            content='Retain this school record.',
+        )
+
+        response = self.admin_client.delete(
+            f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/delete/'
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('teacher performance note', response.json()['detail'].lower())
+        self.assertTrue(User.objects.filter(id=self.teacher_id).exists())
+        self.assertTrue(TeacherPerformanceNote.objects.filter(id=note.id).exists())
+
+    def test_protected_student_history_does_not_block_teacher_deletion(self):
+        organisation = Organisation.objects.create(
+            name='Student History Organisation',
+            code='student-history-org',
+        )
+        school = School.objects.create(
+            organisation=organisation,
+            name='Student History School',
+            code='student-history',
+        )
+        student = User.objects.get(id=self.student_user_id)
+        note = TeacherPerformanceNote.objects.create(
+            school=school,
+            teacher=student,
+            author=self.admin,
+            content='Retain unrelated protected student history.',
+        )
+
+        response = self.admin_client.delete(
+            f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/delete/'
+        )
+
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertFalse(User.objects.filter(id=self.teacher_id).exists())
+        self.assertFalse(IndependentClassroom.objects.filter(id=self.classroom_id).exists())
+        self.assertTrue(User.objects.filter(id=self.student_user_id).exists())
+        self.assertTrue(TeacherPerformanceNote.objects.filter(id=note.id).exists())
+        self.assertTrue(response.json()['warnings'])

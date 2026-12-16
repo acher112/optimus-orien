@@ -34,6 +34,7 @@ import {
   AllEnrolledStudentsView,
   AssignStickersTab,
 } from './independent/TeacherVisualAnalytics';
+import { openPaddleOverlayCheckout } from './paddleClient';
 
 interface Props {
   user: User;
@@ -311,6 +312,8 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   // Tutoring Profile State
   const [tutorProfile, setTutorProfile] = useState<any>(null);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [teacherPlanBilling, setTeacherPlanBilling] = useState<any>(null);
+  const [planCheckoutInProgress, setPlanCheckoutInProgress] = useState<string | null>(null);
 
   // Billing & Invoices
   const [billingData, setBillingData] = useState<any>(null);
@@ -559,10 +562,71 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
   // Load Tutor Profile
   const fetchTutorProfile = async () => {
     try {
-      const res: any = await request('independent/teacher/profile/');
-      setTutorProfile(res);
+      const [profile, planBilling]: any[] = await Promise.all([
+        request('independent/teacher/profile/'),
+        request('independent/teacher/plan-subscription/'),
+      ]);
+      setTutorProfile(profile);
+      setTeacherPlanBilling(planBilling);
     } catch (err: any) {
       notify(err?.message || 'Failed to load profile.');
+    }
+  };
+
+  const handleTeacherPlanCheckout = async (planCode: 'basic' | 'premium') => {
+    setPlanCheckoutInProgress(planCode);
+    try {
+      const idempotencyKey = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      const checkout: any = await request('independent/teacher/plan-subscription/', {
+        method: 'POST',
+        body: JSON.stringify({ plan_code: planCode, idempotency_key: idempotencyKey }),
+      });
+      const opened = await openPaddleOverlayCheckout({
+        clientToken: checkout.paddle_client_token,
+        transactionId: checkout.transaction_id,
+        sandbox: checkout.paddle_sandbox,
+        onCompleted: async (transactionId) => {
+          try {
+            const verified: any = await request('independent/teacher/plan-subscription/verify/', {
+              method: 'POST',
+              body: JSON.stringify({ transaction_id: transactionId }),
+            });
+            await fetchTutorProfile();
+            notify(verified.verified
+              ? 'Paddle confirmed your monthly teacher plan.'
+              : 'Payment is processing. Your plan will activate after Paddle confirms it.');
+          } catch (err: any) {
+            notify(err?.message || 'Could not verify the Paddle payment yet. Your account will update when Paddle sends confirmation.');
+          } finally {
+            setPlanCheckoutInProgress(null);
+          }
+        },
+        onClosed: () => setPlanCheckoutInProgress(null),
+      });
+      if (!opened && checkout.checkout_url) {
+        window.location.assign(checkout.checkout_url);
+      } else if (!opened) {
+        throw new Error('Paddle checkout could not be opened. Please try again.');
+      }
+    } catch (err: any) {
+      setPlanCheckoutInProgress(null);
+      notify(err?.message || 'Could not start the Paddle subscription.');
+    }
+  };
+
+  const handleCancelTeacherPlan = async () => {
+    if (!window.confirm('Cancel automatic renewal? Your plan remains active until the current billing period ends.')) return;
+    setPlanCheckoutInProgress('cancel');
+    try {
+      await request('independent/teacher/plan-subscription/cancel/', { method: 'POST' });
+      await fetchTutorProfile();
+      notify('Automatic renewal is canceled. Your access remains active through the paid period.');
+    } catch (err: any) {
+      notify(err?.message || 'Could not cancel the Paddle subscription.');
+    } finally {
+      setPlanCheckoutInProgress(null);
     }
   };
 
@@ -2347,6 +2411,65 @@ export const IndependentTeacherWorkspace: React.FC<Props> = ({ user, notify, onN
           <p style={{ margin: '0 0 24px', fontSize: 13, color: '#7b8794' }}>
             Configure your public profile to allow prospective students and parents to discover your tutoring services and book trial sessions.
           </p>
+
+          {teacherPlanBilling && (
+            <div style={{ border: '1px solid #c7d2fe', background: '#f8faff', borderRadius: 12, padding: 16, marginBottom: 22 }}>
+              <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 800, color: '#1e293b' }}>Teacher plan subscription</h3>
+              <p style={{ margin: '0 0 12px', fontSize: 12, color: '#475569' }}>
+                Paddle monthly auto-renewal. Only successful Paddle transactions activate a paid plan. USD checkout is currently supported.
+              </p>
+              {teacherPlanBilling.subscription && (
+                <div style={{ fontSize: 12, color: '#334155', marginBottom: 12 }}>
+                  Current: <strong>{teacherPlanBilling.subscription.plan_code}</strong> · {teacherPlanBilling.subscription.status}
+                  {teacherPlanBilling.subscription.current_period_end
+                    ? ` · paid through ${new Date(teacherPlanBilling.subscription.current_period_end).toLocaleDateString()}`
+                    : ''}
+                  {teacherPlanBilling.subscription.cancel_at_period_end ? ' · renewal canceled' : ''}
+                </div>
+              )}
+              {teacherPlanBilling.subscription?.status === 'pending' ? (
+                <button
+                  type="button"
+                  disabled={planCheckoutInProgress !== null}
+                  onClick={() => handleTeacherPlanCheckout(teacherPlanBilling.subscription.plan_code)}
+                  style={{ border: 'none', borderRadius: 8, padding: '9px 13px', background: '#4f46e5', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {planCheckoutInProgress ? 'Opening Paddle…' : 'Continue pending Paddle checkout'}
+                </button>
+              ) : teacherPlanBilling.subscription?.status === 'active' ? (
+                !teacherPlanBilling.subscription.cancel_at_period_end && (
+                  <button
+                    type="button"
+                    disabled={planCheckoutInProgress !== null}
+                    onClick={handleCancelTeacherPlan}
+                    style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 12px', background: '#fff', color: '#334155', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    {planCheckoutInProgress === 'cancel' ? 'Canceling…' : 'Cancel renewal'}
+                  </button>
+                )
+              ) : ['past_due', 'paused'].includes(teacherPlanBilling.subscription?.status) ? (
+                <div style={{ fontSize: 12, color: '#9a3412' }}>
+                  Subscription status needs attention. Contact support to update the payment method.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {(['basic', 'premium'] as const).map((planCode) => (
+                    <button
+                      key={planCode}
+                      type="button"
+                      disabled={planCheckoutInProgress !== null}
+                      onClick={() => handleTeacherPlanCheckout(planCode)}
+                      style={{ border: 'none', borderRadius: 8, padding: '9px 13px', background: '#4f46e5', color: '#fff', fontWeight: 700, cursor: 'pointer', opacity: planCheckoutInProgress ? 0.7 : 1 }}
+                    >
+                      {planCheckoutInProgress === planCode
+                        ? 'Opening Paddle…'
+                        : `Subscribe ${planCode} — $${teacherPlanBilling.prices_usd_monthly?.[planCode] || '—'}/month`}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {tutorProfile && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

@@ -1178,6 +1178,11 @@ def process_payment_webhook(payload_bytes, headers, provider_name=None):
     event = provider.parse_event(payload_bytes, headers)
     sanitized_payload = _sanitize_gateway_summary(event.raw_data)
 
+    from core.services.independent_teacher_payments import process_independent_teacher_webhook
+    independent_result = process_independent_teacher_webhook(event)
+    if independent_result is not None:
+        return independent_result
+
     error_to_raise = None
     result_payload = None
 

@@ -4146,6 +4146,82 @@ class IndependentTeacherProfile(models.Model):
         return f"TutorProfile: {self.user.get_full_name() or self.user.username}"
 
 
+class IndependentTeacherSubscription(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('active', 'Active'),
+        ('past_due', 'Past Due'),
+        ('paused', 'Paused'),
+        ('canceled', 'Canceled'),
+        ('failed', 'Failed'),
+    ]
+
+    teacher = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='independent_plan_subscriptions',
+    )
+    profile = models.ForeignKey(
+        IndependentTeacherProfile, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='plan_subscriptions',
+    )
+    plan_code = models.CharField(max_length=20, choices=[('basic', 'Basic'), ('premium', 'Premium')])
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', db_index=True)
+    checkout_reference = models.CharField(max_length=80, unique=True)
+    idempotency_key = models.CharField(max_length=100)
+    paddle_price_id = models.CharField(max_length=150)
+    checkout_transaction_id = models.CharField(max_length=150, blank=True, default='')
+    checkout_url = models.TextField(blank=True, default='')
+    paddle_subscription_id = models.CharField(max_length=150, null=True, blank=True, unique=True)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    currency = models.CharField(max_length=10, default='USD')
+    current_period_start = models.DateTimeField(null=True, blank=True)
+    current_period_end = models.DateTimeField(null=True, blank=True)
+    cancel_at_period_end = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['teacher', 'idempotency_key'],
+                name='uniq_ind_teacher_plan_idem',
+            ),
+        ]
+
+
+class IndependentTeacherPayment(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('paid', 'Paid'),
+        ('failed', 'Failed'),
+        ('refunded', 'Refunded'),
+    ]
+
+    subscription = models.ForeignKey(
+        IndependentTeacherSubscription, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='payments',
+    )
+    teacher = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='independent_plan_payments',
+    )
+    provider_transaction_id = models.CharField(max_length=150, unique=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    tax_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+    currency = models.CharField(max_length=10, default='USD')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', db_index=True)
+    payment_method = models.CharField(max_length=60, blank=True, default='')
+    card_brand = models.CharField(max_length=30, blank=True, default='')
+    card_last4 = models.CharField(max_length=4, blank=True, default='')
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+
 class IndependentClassGroup(models.Model):
     """
     Top-level Class / Grade Cohort (e.g., 'Class 6') created by an independent

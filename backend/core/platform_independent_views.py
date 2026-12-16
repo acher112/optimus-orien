@@ -1,7 +1,9 @@
 from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+import logging
 
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.db.models import Avg, Count, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -36,6 +38,8 @@ from core.models import (
     IndependentStudentGroup,
     IndependentStudyBuddyPair,
     IndependentTeacherProfile,
+    IndependentTeacherPayment,
+    SupportAccessGrant,
     IndependentTutorBooking,
     User,
 )
@@ -50,6 +54,7 @@ PLAN_NAMES = {
     'premium': 'Premium Academy',
     'custom': 'Custom Plan',
 }
+logger = logging.getLogger(__name__)
 
 STATUS_DISPLAY = {
     'active': 'Active',
@@ -161,6 +166,7 @@ def platform_admin_independent_teachers_list(request):
         'total_homeworks': 0,
         'total_tuition_billed': Decimal('0.00'),
         'total_tuition_collected': Decimal('0.00'),
+        'total_teacher_plan_revenue_usd': Decimal('0.00'),
     }
     global_unique_student_ids = set()
 
@@ -189,6 +195,9 @@ def platform_admin_independent_teachers_list(request):
         tuition_billed = inv_qs.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
         tuition_paid = inv_qs.filter(status='paid').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
         tuition_unpaid = inv_qs.filter(status__in=['unpaid', 'overdue']).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+        teacher_plan_revenue = IndependentTeacherPayment.objects.filter(
+            teacher=t, status='paid', currency='USD'
+        ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
 
         is_verified = bool(profile.is_verified) if profile else False
         is_public = bool(profile.is_publicly_discoverable) if profile else False
@@ -246,12 +255,17 @@ def platform_admin_independent_teachers_list(request):
             'tuition_billed': str(tuition_billed),
             'tuition_paid': str(tuition_paid),
             'tuition_unpaid': str(tuition_unpaid),
+            'teacher_plan_revenue_usd': str(teacher_plan_revenue),
             **plan_info,
         })
 
     kpis['total_unique_students'] = len(global_unique_student_ids)
     kpis['total_tuition_billed'] = str(kpis['total_tuition_billed'])
     kpis['total_tuition_collected'] = str(kpis['total_tuition_collected'])
+    kpis['total_teacher_plan_revenue_usd'] = str(
+        IndependentTeacherPayment.objects.filter(status='paid', currency='USD')
+        .aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    )
 
     return Response({'results': results, 'kpis': kpis})
 
@@ -580,23 +594,54 @@ def platform_admin_independent_teacher_delete(request, teacher_id):
         raise PermissionDenied("Platform administrator accounts cannot be deleted here.")
     teacher_name = teacher.get_full_name() or teacher.username
 
-    with transaction.atomic():
-        classrooms = IndependentClassroom.objects.filter(teacher=teacher)
-        enrollments = list(IndependentEnrollment.objects.filter(classroom__in=classrooms).select_related('student_user', 'guardian_user'))
-        candidate_users = set()
-        for e in enrollments:
-            if e.student_user_id:
-                candidate_users.add(e.student_user)
-            if e.guardian_user_id:
-                candidate_users.add(e.guardian_user)
+    cleanup_warnings = []
+    try:
+        with transaction.atomic():
+            classrooms = IndependentClassroom.objects.filter(teacher=teacher)
+            enrollments = list(IndependentEnrollment.objects.filter(classroom__in=classrooms).select_related('student_user', 'guardian_user'))
+            candidate_users = set()
+            for e in enrollments:
+                if e.student_user_id:
+                    candidate_users.add(e.student_user)
+                if e.guardian_user_id:
+                    candidate_users.add(e.guardian_user)
 
-        teacher.delete()
-        for u in candidate_users:
-            _cleanup_orphaned_independent_user(u)
+            SupportAccessGrant.objects.filter(
+                Q(granted_by=teacher) | Q(granted_to=teacher)
+            ).delete()
+            teacher.delete()
+            for u in candidate_users:
+                try:
+                    with transaction.atomic():
+                        _cleanup_orphaned_independent_user(u)
+                except ProtectedError as exc:
+                    protected_models = sorted({
+                        obj._meta.verbose_name for obj in exc.protected_objects
+                    })
+                    cleanup_warnings.append(
+                        'An unused student or guardian account remains because '
+                        f"protected records reference it: {', '.join(protected_models)}."
+                    )
+                    logger.warning(
+                        'Could not remove orphaned independent student/guardian user id=%s; protected models: %s',
+                        u.pk,
+                        ', '.join(protected_models),
+                    )
+    except ProtectedError as exc:
+        protected_models = sorted({
+            obj._meta.verbose_name for obj in exc.protected_objects
+        })
+        return Response({
+            'detail': (
+                'This account is still referenced by protected records: '
+                f"{', '.join(protected_models)}. Resolve those records before deleting."
+            ),
+        }, status=status.HTTP_409_CONFLICT)
 
     return Response({
         'ok': True,
         'message': f"Independent teacher '{teacher_name}' and all associated classroom records deleted.",
+        'warnings': cleanup_warnings,
     })
 
 

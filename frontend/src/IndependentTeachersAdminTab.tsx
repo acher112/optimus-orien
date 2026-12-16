@@ -201,10 +201,11 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
     if (!deleteTeacher) return;
     setDeletingTeacher(true);
     try {
-      await request(`platform-admin/independent-teachers/${deleteTeacher.teacher_id}/delete/`, {
+      const result = await request<{ warnings?: string[] }>(`platform-admin/independent-teachers/${deleteTeacher.teacher_id}/delete/`, {
         method: 'DELETE',
       });
       notify(`Deleted independent teacher '${deleteTeacher.name}'.`, 'success');
+      result.warnings?.forEach((warning) => notify(warning, 'info'));
       if (selectedTeacher?.teacher_id === deleteTeacher.teacher_id) {
         setSelectedTeacher(null);
         setDetailData(null);
@@ -343,12 +344,12 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
           </div>
         </div>
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px' }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Teacher Tuition Volume</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Verified Teacher Plan Revenue</div>
           <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>
-            ${Number(kpis?.total_tuition_collected || 0).toLocaleString()}
+            ${Number(kpis?.total_teacher_plan_revenue_usd || 0).toLocaleString()} USD
           </div>
           <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-            ${Number(kpis?.total_tuition_billed || 0).toLocaleString()} total billed by tutors
+            Confirmed Paddle teacher-plan transactions only
           </div>
         </div>
       </div>
@@ -443,7 +444,7 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
                 <th style={{ padding: '14px 16px', fontWeight: 600 }}>Plan</th>
                 <th style={{ padding: '14px 16px', fontWeight: 600 }}>Status</th>
                 <th style={{ padding: '14px 16px', fontWeight: 600 }}>Days / Expiry</th>
-                <th style={{ padding: '14px 16px', fontWeight: 600 }}>Tuition Collected</th>
+                <th style={{ padding: '14px 16px', fontWeight: 600 }}>Teacher Plan Revenue (USD)</th>
                 <th style={{ padding: '14px 16px', fontWeight: 600, textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
@@ -580,10 +581,10 @@ export const IndependentTeachersAdminTab: React.FC<IndependentTeachersAdminTabPr
 
                     <td style={{ padding: '14px 16px' }}>
                       <div style={{ fontWeight: 700, color: '#059669' }}>
-                        {t.currency} {Number(t.tuition_paid || 0).toLocaleString()}
+                        ${Number(t.teacher_plan_revenue_usd || 0).toLocaleString()} USD
                       </div>
                       <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                        Billed: {t.currency} {Number(t.tuition_billed || 0).toLocaleString()}
+                        Paddle plan payments
                       </div>
                     </td>
 
