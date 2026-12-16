@@ -108,7 +108,7 @@ def _parse_optional_decimal(val):
 
 def _get_independent_teacher_or_404(teacher_id):
     return get_object_or_404(
-        User.objects.select_related('independent_teacher_profile'),
+        User.objects.select_related('independent_teacher_profile').distinct(),
         Q(role='teacher', is_independent=True)
         | Q(independent_teacher_profile__isnull=False)
         | Q(independent_classrooms__isnull=False),

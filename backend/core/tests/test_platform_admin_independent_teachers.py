@@ -97,6 +97,25 @@ class PlatformAdminIndependentTeacherTests(TestCase):
         self.assertEqual(det['students'][0]['student_name'], 'Zain Ali')
         self.assertEqual(len(det['invoices']), 1)
 
+    def test_teacher_with_multiple_classrooms_can_be_deleted(self):
+        IndependentClassroom.objects.create(
+            teacher=self.teacher,
+            name='O-Level Physics Batch',
+            code='DELETE-MULTI-CLASS-TEST',
+            subject='Physics',
+        )
+
+        detail = self.admin_client.get(
+            f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/'
+        )
+        self.assertEqual(detail.status_code, 200, detail.json())
+
+        deletion = self.admin_client.delete(
+            f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/delete/'
+        )
+        self.assertEqual(deletion.status_code, 200, deletion.json())
+        self.assertFalse(User.objects.filter(id=self.teacher_id).exists())
+
     def test_update_plan_enforces_limited_suspended_and_student_cap(self):
         # 1. Set max_students=1 and plan=standard
         upd = self.admin_client.post(f'/api/v1/platform-admin/independent-teachers/{self.teacher_id}/update/', {
