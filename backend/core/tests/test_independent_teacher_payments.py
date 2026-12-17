@@ -33,6 +33,7 @@ WEBHOOK_SECRET = 'pdl_ntfset_teacher_test_secret'
     PADDLE_ALLOWED_CURRENCIES=['USD'],
     PADDLE_PRICE_ID_INDEPENDENT_BASIC='pri_teacher_basic',
     PADDLE_PRICE_ID_INDEPENDENT_PREMIUM='pri_teacher_premium',
+    ALL_FEATURES_FREE=False,
 )
 class IndependentTeacherPaymentTests(TestCase):
     def setUp(self):
@@ -80,6 +81,17 @@ class IndependentTeacherPaymentTests(TestCase):
                 format='json',
             )
         return response
+
+    @override_settings(ALL_FEATURES_FREE=True)
+    def test_free_mode_blocks_new_teacher_plan_checkouts(self):
+        response = self.client.post(
+            '/api/v1/independent/teacher/plan-subscription/',
+            {'plan_code': 'basic', 'idempotency_key': 'teacher-checkout-free-mode'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(IndependentTeacherSubscription.objects.filter(teacher=self.teacher).exists())
 
     def test_checkout_and_verified_paddle_transaction_update_revenue_and_access(self):
         checkout = self._create_checkout()

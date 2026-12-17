@@ -204,7 +204,8 @@ def get_effective_subscription_status(school, now=None):
     return new_status
 
 
-ALL_FEATURES_FREE = False
+def all_features_free():
+    return bool(getattr(django_settings, 'ALL_FEATURES_FREE', False))
 
 
 def get_school_entitlements(school, now=None, use_cache=True):
@@ -240,7 +241,7 @@ def get_school_entitlements(school, now=None, use_cache=True):
     # - past_due: grants full access to their prior plan during grace
     # - active: grants active plan tier (standard or premium)
     # - suspended: 0 features
-    if ALL_FEATURES_FREE:
+    if all_features_free():
         effective_tier = 'premium'
         is_suspended = False
         is_write_allowed = True
@@ -293,18 +294,19 @@ def get_school_entitlements(school, now=None, use_cache=True):
                 allowed_keys.add(alias)
 
     # Apply per-school platform-admin overrides
-    overrides = SchoolFeatureOverride.objects.filter(school=school)
-    for ov in overrides:
-        if ov.expires_at and current_time >= ov.expires_at:
-            continue
-        if ov.is_granted:
-            allowed_keys.add(ov.feature_key)
-            if ov.feature_key in FEATURE_ALIASES:
-                allowed_keys.add(FEATURE_ALIASES[ov.feature_key])
-        else:
-            allowed_keys.discard(ov.feature_key)
-            if ov.feature_key in FEATURE_ALIASES:
-                allowed_keys.discard(FEATURE_ALIASES[ov.feature_key])
+    if not all_features_free():
+        overrides = SchoolFeatureOverride.objects.filter(school=school)
+        for ov in overrides:
+            if ov.expires_at and current_time >= ov.expires_at:
+                continue
+            if ov.is_granted:
+                allowed_keys.add(ov.feature_key)
+                if ov.feature_key in FEATURE_ALIASES:
+                    allowed_keys.add(FEATURE_ALIASES[ov.feature_key])
+            else:
+                allowed_keys.discard(ov.feature_key)
+                if ov.feature_key in FEATURE_ALIASES:
+                    allowed_keys.discard(FEATURE_ALIASES[ov.feature_key])
 
     # Calculate grace days remaining
     grace_days_remaining = None
@@ -423,7 +425,7 @@ def check_feature_access(school, feature_key, now=None):
     Evaluates whether a school has access to a specific feature key.
     Returns: (is_allowed: bool, reason: str, required_plan: str)
     """
-    if ALL_FEATURES_FREE:
+    if all_features_free():
         return True, "", ""
 
     if not school:

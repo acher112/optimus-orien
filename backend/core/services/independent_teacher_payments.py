@@ -58,6 +58,9 @@ def _checkout_response(subscription):
 
 
 def create_teacher_plan_checkout(*, teacher, plan_code, idempotency_key):
+    if settings.ALL_FEATURES_FREE:
+        raise ValueError('Teacher plan purchases are disabled because all platform features are free.')
+
     plan_code = str(plan_code or '').strip().lower()
     if plan_code not in PLAN_PRICE_KEYS:
         raise ValueError('Choose the Basic or Premium monthly plan.')

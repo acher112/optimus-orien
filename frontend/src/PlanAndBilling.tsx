@@ -17,6 +17,7 @@ interface PlanAndBillingProps {
   onPlanChanged?: () => void;
   focusPlan?: 'all' | 'premium';
   onShowAllPlans?: () => void;
+  freeMode?: boolean;
 }
 
 interface CurrentSubscriptionData {
@@ -102,6 +103,7 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
   onPlanChanged,
   focusPlan = 'all',
   onShowAllPlans,
+  freeMode = false,
 }) => {
   const [currentSub, setCurrentSub] = useState<CurrentSubscriptionData | null>(null);
   const [orders, setOrders] = useState<OrderHistoryItem[]>([]);
@@ -169,6 +171,7 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
   }, [loadData]);
 
   const handleOpenUpgrade = (planCode: 'standard' | 'premium', customCount?: number) => {
+    if (freeMode) return;
     const studentCount = customCount || Math.max(1, currentSub?.active_students || 200);
     setUpgradeModal({
       isOpen: true,
@@ -284,7 +287,9 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '50vh', gap: 14 }}>
         <RefreshCw size={28} className="animate-spin" color="#2563eb" />
-        <span style={{ color: '#64748b', fontSize: '0.95rem' }}>Loading subscription plans & pricing...</span>
+        <span style={{ color: '#64748b', fontSize: '0.95rem' }}>
+          {freeMode ? 'Loading payment history...' : 'Loading subscription plans & pricing...'}
+        </span>
       </div>
     );
   }
@@ -307,18 +312,20 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
         <div>
           <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 4px 0', color: 'var(--text-primary, #0f172a)', letterSpacing: '-0.02em' }}>
-            Subscription &amp; Plans
+            {freeMode ? 'Subscription & Payment History' : 'Subscription & Plans'}
           </h1>
           <p style={{ fontSize: 14, color: 'var(--text-secondary, #64748b)', margin: 0 }}>
-            Pay securely online worldwide with Visa, Mastercard, Apple Pay, or PayPal via Paddle (Merchant of Record).
+            {freeMode
+              ? 'Plan upgrades are disabled. Existing orders, receipts, and refund requests remain available.'
+              : 'Pay securely online worldwide with Visa, Mastercard, Apple Pay, or PayPal via Paddle (Merchant of Record).'}
           </p>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <PaddleTrustStrip sandbox={isSandboxGateway} compact />
+          {!freeMode && <PaddleTrustStrip sandbox={isSandboxGateway} compact />}
 
           {/* Currency Toggle */}
-          <div style={{
+          {!freeMode && <div style={{
             display: 'flex',
             backgroundColor: '#f1f5f9',
             borderRadius: 10,
@@ -365,7 +372,7 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
                 USD ($)
               </button>
             )}
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -375,6 +382,14 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
         </div>
       )}
 
+      {freeMode && (
+        <div style={{ padding: '12px 16px', borderRadius: 12, backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534', fontSize: 13, fontWeight: 600 }}>
+          All currently available features are free. Existing payment history and eligible refund requests are preserved.
+        </div>
+      )}
+
+      {!freeMode && (
+      <>
       {focusPlan === 'premium' && (
         <div
           style={{
@@ -712,6 +727,8 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
         </div>
 
       </div>
+      </>
+      )}
 
       {/* 3. Order & Payment History Table */}
       {orders.length > 0 && (
@@ -989,7 +1006,7 @@ export const PlanAndBilling: React.FC<PlanAndBillingProps> = ({
 
       {/* 4. Paddle Billing Checkout Modal */}
       <UpgradeCheckoutModal
-        isOpen={upgradeModal.isOpen}
+        isOpen={upgradeModal.isOpen && !freeMode}
         planCode={upgradeModal.planCode}
         initialStudents={upgradeModal.students || Math.max(1, enrolledStudents || 200)}
         initialCurrency={currency}

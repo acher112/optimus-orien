@@ -3,13 +3,16 @@ Comprehensive Test Suite for Subscription Plans, Three Access Levels, Entitlemen
 Feature Locking, Invoicing Flow, RLS Coverage, and Cache Isolation.
 """
 import inspect
+from types import SimpleNamespace
 from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
-from django.test import TestCase
+from django.http import HttpResponse
+from django.test import RequestFactory, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from core.middleware import SubscriptionEntitlementsAndLimitedGuardMiddleware
 from core.models import (
     Organisation,
     School,
@@ -191,6 +194,52 @@ class SubscriptionPlansAndEntitlementsTests(TestCase):
             res_data = res.data if hasattr(res, 'data') else res.json()
             code = res_data.get('code') or (res_data.get('detail', {}).get('code') if isinstance(res_data.get('detail'), dict) else None)
             self.assertEqual(code, 'feature_locked', f"Endpoint {path} must return code 'feature_locked'")
+
+    @override_settings(ALL_FEATURES_FREE=True)
+    def test_free_mode_unlocks_available_features_for_schools(self):
+        self.addCleanup(invalidate_school_entitlements_cache, self.school_a.id)
+        entitlements = get_school_entitlements(self.school_a, use_cache=False)
+
+        self.assertTrue(entitlements['features']['aqi']['is_unlocked'])
+        self.assertTrue(entitlements['is_write_allowed'])
+        self.assertTrue(check_feature_access(self.school_a, 'aqi_history')[0])
+
+    @override_settings(ALL_FEATURES_FREE=True)
+    def test_free_mode_allows_writes_for_limited_school(self):
+        request = RequestFactory().post('/api/v1/students/')
+        request.user = self.admin_a
+        middleware = SubscriptionEntitlementsAndLimitedGuardMiddleware(
+            lambda _request: HttpResponse(status=200)
+        )
+
+        with patch('core.middleware.get_effective_subscription_status', return_value='limited'):
+            response = middleware(request)
+
+        self.assertEqual(response.status_code, 200)
+
+    @override_settings(ALL_FEATURES_FREE=True)
+    def test_free_mode_blocks_new_school_plan_orders(self):
+        self.client.force_authenticate(user=self.admin_a)
+        response = self.client.post(
+            '/api/v1/subscription/orders/',
+            {'plan_code': 'standard', 'billing_months': 1},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(SubscriptionOrder.objects.filter(school=self.school_a).exists())
+
+    @override_settings(ALL_FEATURES_FREE=True)
+    def test_free_mode_bypasses_independent_teacher_student_cap(self):
+        from core.independent_views import _check_teacher_student_cap_for
+
+        teacher = SimpleNamespace(
+            independent_teacher_profile=SimpleNamespace(max_students=1)
+        )
+        with patch('core.independent_views.IndependentEnrollment.objects.filter') as enrollment_filter:
+            _check_teacher_student_cap_for(teacher)
+
+        enrollment_filter.assert_not_called()
 
     def test_new_school_starts_in_no_plan_feature_locking(self):
         """

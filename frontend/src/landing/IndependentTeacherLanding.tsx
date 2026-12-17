@@ -5,10 +5,10 @@ import './landing.css';
 
 import ContactModal from './ContactModal';
 import ParticleField from './ParticleField';
-import { getLandingThemeCss, isLightHex } from './landingThemeCss';
+import { getLandingThemeCss } from './landingThemeCss';
 import {
   AlertTriangle, ArrowRight, Award, BarChart3, Bell, BookOpen, Calendar, CheckCircle2,
-  ClipboardList, Crown, FileText, GraduationCap, KeyRound, Menu, MessageSquare, MessagesSquare,
+  ClipboardList, FileText, GraduationCap, KeyRound, Menu, MessageSquare, MessagesSquare,
   Minus, Pause, Phone, Play, Plus, Send, Sparkles, Star, TrendingUp, Trophy, UserPlus, Users, X,
 } from 'lucide-react';
 
@@ -16,7 +16,6 @@ import {
 
 const INK = '#1E1B4B';
 const PRIMARY = 'var(--p)';
-const SECONDARY = 'var(--s)';
 const GRADIENT = 'linear-gradient(135deg, var(--p), var(--s))';
 
 const INDEPENDENT_THEME_STORAGE_KEY = 'optimus_independent_landing_theme_v1';
@@ -68,7 +67,7 @@ type ModuleCat = 'all' | 'classroom' | 'parent' | 'analytics' | 'community';
 const ALL_MODULES: { icon: React.ReactNode; title: string; desc: string; cat: Exclude<ModuleCat, 'all'> }[] = [
   { icon: <BookOpen size={18} />,      title: 'Class & Subject Manager',   desc: 'Create classes, add subjects, manage each as its own classroom.', cat: 'classroom' },
   { icon: <Users size={18} />,         title: 'Student Enrolment',         desc: 'Auto-generate login credentials and share via WhatsApp in one tap.', cat: 'classroom' },
-  { icon: <ClipboardList size={18} />, title: 'Attendance Register',       desc: 'Mark daily attendance in seconds. Works offline and auto-syncs.', cat: 'classroom' },
+  { icon: <ClipboardList size={18} />, title: 'Attendance Register',       desc: 'Mark and review daily attendance for your classes.', cat: 'classroom' },
   { icon: <FileText size={18} />,      title: 'Homework Studio',           desc: 'Assign homework with due dates, files, and total points. Track missing submissions.', cat: 'classroom' },
   { icon: <Award size={18} />,         title: 'Marks & Assessment Grid',   desc: 'Enter marks per student in a clean grid. Publish results to portals.', cat: 'classroom' },
   { icon: <Bell size={18} />,          title: 'Announcements Noticeboard', desc: 'Publish notices to specific classes. Students see them instantly.', cat: 'parent' },
@@ -146,7 +145,7 @@ const PRICING_PLANS = [
       'Unlimited classes & subjects',
       'Auto-generated student logins',
       'WhatsApp credential sharing',
-      'Attendance register (offline sync)',
+      'Attendance register',
       'Homework & submission tracking',
       'Marks & assessments',
       'Class analytics dashboard',
@@ -186,15 +185,21 @@ const PRICING_PLANS = [
   },
 ];
 
+const FREE_PLAN_FEATURES = Array.from(
+  new Set(
+    PRICING_PLANS.flatMap((plan) => plan.features)
+      .filter((feature) => !/^(everything in |.*trial.*$)/i.test(feature.trim()))
+  )
+);
+
 const FAQS = [
   { q: 'Do I need to be part of a school to use Optimus Orien?', a: 'No. The Independent Teacher system is built for private tutors and teachers who operate outside of institutional systems. You sign up individually and manage your own classes.' },
-  { q: 'How many students can I enrol?', a: 'The Basic Plan supports up to 50 students. The Premium Plan supports unlimited students across all your classes and subjects.' },
-  { q: 'Do my students need to pay anything?', a: 'No. Your students access their portal completely free. You pay the subscription as the teacher, and your students log in at no cost.' },
+  { q: 'How many students can I enrol?', a: 'There is no student limit. Enrol as many students as you need across all your classes and subjects.' },
+  { q: 'Do my students need to pay anything?', a: 'No. Students access their portal at no cost, and all independent-teacher features are free too.' },
   { q: 'Can I teach multiple subjects to the same class?', a: 'Yes. You create a Class (e.g. Class 8), then add as many subjects as you teach inside it. Each subject is its own classroom with its own students, marks, and homework.' },
-  { q: 'What happens to student data if I cancel?', a: 'Your data is preserved for 30 days after cancellation. You can export all marks, attendance records, and student information as CSV before your account closes.' },
-  { q: 'Is there a free trial?', a: 'Yes — both plans come with a 30-day complimentary trial. No payment required to get started. Full access to all features during the trial period.' },
+  { q: 'What happens to student data if I stop using Optimus Orien?', a: 'Your student records remain available in your account. You can export marks, attendance records, and student information as CSV.' },
+  { q: 'Is there a free trial?', a: 'All features are free to use; there is no trial period, subscription, or payment required.' },
   { q: 'Can parents see the student portal?', a: 'Students share their login credentials with their parents. The same portal login gives access to grades, attendance, homework, and announcements.' },
-  { q: 'Does it work offline?', a: 'Attendance marking works offline. Changes are saved locally on your device and automatically synced to the cloud when your internet connection is restored.' },
 ];
 
 // ─── Navbar ────────────────────────────────────────────────────────────────────
@@ -261,7 +266,7 @@ function ITNavbar({ authenticated }: { authenticated: boolean }) {
           ) : (
             <>
               <button type="button" onClick={() => navigate('/login')}>Sign in</button>
-              <button type="button" className="ito-btn ito-btn-grad" onClick={() => navigate('/login?tab=register&mode=independent')}>Start Free Trial</button>
+              <button type="button" className="ito-btn ito-btn-grad" onClick={() => navigate('/login?tab=register&mode=independent')}>Create Free Teacher Account</button>
             </>
           )}
         </div>
@@ -645,110 +650,57 @@ function PortalsSection() {
 
 function PricingSection({
   onSelectPlan,
-  settings,
 }: {
   onSelectPlan: (plan: string) => void;
-  settings: Record<string, string>;
 }) {
-  const [currency, setCurrency] = useState<'PKR' | 'USD'>('PKR');
-
-  const basicPricePkr = parseFloat(settings.independent_basic_price_pkr || '399');
-  const basicPriceUsd = parseFloat(settings.independent_basic_price_usd || '1.45');
-  const premPricePkr = parseFloat(settings.independent_premium_price_pkr || '599');
-  const premPriceUsd = parseFloat(settings.independent_premium_price_usd || '2.15');
-
   return (
     <section id="pricing" className="ito-section ito-section-grey">
       <div className="ito-wrap ito-pricing">
         <div className="ito-pricing-intro">
-          <span className="ito-pill">Flat Monthly Pricing</span>
-          <h2 className="ito-h2 ito-grad-text">Simple, Flat Monthly Pricing</h2>
+          <span className="ito-pill">One Free Plan</span>
+          <h2 className="ito-h2 ito-grad-text">Every Teacher Feature, Free</h2>
           <p className="ito-lead">
-            No per-student charges. Every student portal stays 100% free — pick the plan that fits your roster and explore everything for 30 days at no cost.
+            Get the complete independent-teacher workspace with unlimited students. There are no
+            paid tiers, trial periods, or subscription fees.
           </p>
 
-          <div className="ito-currency">
-            <button type="button" className={currency === 'PKR' ? 'on' : ''} onClick={() => setCurrency('PKR')}>PKR (Rs)</button>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={currency === 'USD'}
-              aria-label="Toggle currency between PKR and USD"
-              className="switch"
-              style={{ background: currency === 'USD' ? GRADIENT : 'color-mix(in srgb, var(--p) 24%, transparent)' }}
-              onClick={() => setCurrency(c => (c === 'PKR' ? 'USD' : 'PKR'))}
-            ><i className={currency === 'USD' ? 'right' : ''} /></button>
-            <button type="button" className={currency === 'USD' ? 'on' : ''} onClick={() => setCurrency('USD')}>USD ($)</button>
-          </div>
-
           <ul className="ito-checks">
-            {['Full 30-day complimentary trial on both plans', 'No credit card required to start', 'Free student portal for every enrolled student', 'Cancel anytime — export your data as CSV'].map(t => (
+            {['All teacher features included', 'Unlimited students and classes', 'No payment details required', 'Free to use without a trial period'].map(t => (
               <li key={t}><CheckCircle2 size={16} color={PRIMARY} /> {t}</li>
             ))}
           </ul>
         </div>
 
-        <div className="ito-plans">
-          {PRICING_PLANS.map(plan => {
-            const pkrVal = plan.isPremium
-              ? (Number.isFinite(premPricePkr) ? premPricePkr : plan.pricePkr)
-              : (Number.isFinite(basicPricePkr) ? basicPricePkr : plan.pricePkr);
-            const usdVal = plan.isPremium
-              ? (Number.isFinite(premPriceUsd) ? premPriceUsd : plan.priceUsd)
-              : (Number.isFinite(basicPriceUsd) ? basicPriceUsd : plan.priceUsd);
-            const pkrDisplay = Number.isInteger(pkrVal) ? String(pkrVal) : pkrVal.toFixed(2);
-            const price = currency === 'PKR' ? `Rs ${pkrDisplay}` : `$${usdVal.toFixed(2)}`;
-            const equivalent = currency === 'PKR' ? `≈ $${usdVal.toFixed(2)} USD / month` : `≈ Rs ${pkrDisplay} PKR / month`;
-
-            const cardTextColor = plan.isPremium
-              ? (settings.independent_prem_card_text_color || '')
-              : (settings.independent_basic_card_text_color || '');
-            const btnBgColor = plan.isPremium
-              ? (settings.independent_prem_btn_color || '')
-              : (settings.independent_basic_btn_color || '');
-            const btnTextColor = plan.isPremium
-              ? (settings.independent_prem_btn_text_color || (btnBgColor ? (isLightHex(btnBgColor) ? '#0f172a' : '#ffffff') : ''))
-              : (settings.independent_basic_btn_text_color || (btnBgColor ? (isLightHex(btnBgColor) ? '#0f172a' : '#ffffff') : ''));
-
-            return (
-              <article
-                key={plan.id}
-                className={`ito-plan${plan.isPremium ? ' premium' : ''}`}
-                style={cardTextColor ? { color: cardTextColor } : undefined}
-              >
-                <div className="ito-plan-top">
-                  <span className="ito-plan-badge">{plan.isPremium ? <Crown size={13} /> : <Sparkles size={13} />} {plan.badge}</span>
-                  <small style={cardTextColor ? { color: cardTextColor, opacity: 0.85 } : undefined}>{plan.tagline}</small>
-                </div>
-                <div className="ito-price" style={cardTextColor ? { color: cardTextColor } : undefined}>
-                  {price}<span style={cardTextColor ? { color: cardTextColor, opacity: 0.8 } : undefined}> / month</span>
-                </div>
-                <p className="ito-equiv" style={cardTextColor ? { color: cardTextColor, opacity: 0.78 } : undefined}>{equivalent}</p>
-                <div className="ito-meter" style={cardTextColor ? { color: cardTextColor } : undefined}>
-                  <div className="ito-progress"><i style={{ width: plan.meter, background: GRADIENT }} /></div>
-                  <span>{plan.capLabel}</span>
-                </div>
-                <ul>
-                  {plan.features.map(f => (
-                    <li key={f} style={cardTextColor ? { color: cardTextColor } : undefined}>
-                      <CheckCircle2 size={15} color={plan.isPremium ? SECONDARY : PRIMARY} strokeWidth={2.5} /> {f}
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  className={`ito-btn ${plan.isPremium ? 'ito-btn-grad' : 'ito-btn-dark'}`}
-                  style={{
-                    ...(btnBgColor ? { background: btnBgColor, boxShadow: 'none' } : {}),
-                    ...(btnTextColor ? { color: btnTextColor } : {}),
-                  }}
-                  onClick={() => onSelectPlan(plan.plan)}
-                >
-                  {plan.btnLabel} <ArrowRight size={15} />
-                </button>
-              </article>
-            );
-          })}
+        <div
+          className="ito-plans"
+          style={{ gridTemplateColumns: 'minmax(0, 620px)', justifyContent: 'center' }}
+        >
+          <article className="ito-plan premium">
+            <div className="ito-plan-top">
+              <span className="ito-plan-badge"><Sparkles size={13} /> Free Plan</span>
+              <small>Full independent-teacher workspace</small>
+            </div>
+            <div className="ito-price">Free</div>
+            <p className="ito-equiv">No subscription or per-student charges</p>
+            <div className="ito-meter">
+              <div className="ito-progress"><i style={{ width: '100%', background: GRADIENT }} /></div>
+              <span>All available features included</span>
+            </div>
+            <ul>
+              {FREE_PLAN_FEATURES.map((feature) => (
+                <li key={feature}>
+                  <CheckCircle2 size={15} color={PRIMARY} strokeWidth={2.5} /> {feature}
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="ito-btn ito-btn-grad"
+              onClick={() => onSelectPlan('free')}
+            >
+              Create Free Teacher Account <ArrowRight size={15} />
+            </button>
+          </article>
         </div>
       </div>
     </section>
@@ -767,17 +719,17 @@ function CloserAndFaq({ onSelectPlan, onContact }: { onSelectPlan: (plan: string
         <div className="ito-wrap">
           <div className="ito-closer">
             <span className="ito-pill"><Sparkles size={14} color={PRIMARY} /> Ready in Under 5 Minutes</span>
-            <h2 className="ito-h2">Independent. Powerful. Affordable.</h2>
+            <h2 className="ito-h2">Independent. Powerful. Free.</h2>
             <p className="ito-lead">
               No school required. No institutional gatekeeping. Just you, your students, and a professional workspace parents immediately trust.
             </p>
             <div className="ito-closer-points">
-              {['30-day complimentary trial', 'Auto-generated student logins', 'Early alerts for struggling learners'].map(t => (
+              {['Unlimited student enrollment', 'Auto-generated student logins', 'Early alerts for struggling learners'].map(t => (
                 <span key={t}><CheckCircle2 size={16} color={PRIMARY} /> {t}</span>
               ))}
             </div>
-            <button type="button" className="ito-btn ito-btn-grad ito-btn-lg" onClick={() => onSelectPlan('premium')}>
-              Start Free 30-Day Trial <ArrowRight size={16} />
+            <button type="button" className="ito-btn ito-btn-grad ito-btn-lg" onClick={() => onSelectPlan('free')}>
+              Create Free Teacher Account <ArrowRight size={16} />
             </button>
           </div>
         </div>
@@ -954,7 +906,7 @@ export default function IndependentTeacherLanding({ authenticated }: Independent
               Your complete private teaching workspace. Manage classes, students, marks, homework, and analytics — without being part of a school.
             </p>
             <div className="ito-hero-cta">
-              <button type="button" className="ito-btn ito-btn-grad ito-btn-lg" onClick={() => handleSelectPlan('basic')}>
+              <button type="button" className="ito-btn ito-btn-grad ito-btn-lg" onClick={() => handleSelectPlan('free')}>
                 For Independent Teachers <ArrowRight size={16} />
               </button>
               <button type="button" className="ito-btn ito-btn-outline ito-btn-lg" onClick={() => navigate('/')}>
@@ -967,7 +919,7 @@ export default function IndependentTeacherLanding({ authenticated }: Independent
         <FeaturesSection />
         <HowSection />
         <PortalsSection />
-        <PricingSection onSelectPlan={handleSelectPlan} settings={settings} />
+        <PricingSection onSelectPlan={handleSelectPlan} />
         <CloserAndFaq onSelectPlan={handleSelectPlan} onContact={() => setContactModalOpen(true)} />
       </main>
 

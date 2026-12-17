@@ -39,6 +39,7 @@ from core.models import (
 from core.services.student_credentials import (
     generate_temporary_password, generate_student_username
 )
+from core.services.entitlements import all_features_free
 from core.services.independent_teacher_payments import (
     cancel_teacher_plan_subscription,
     create_teacher_plan_checkout,
@@ -435,7 +436,7 @@ def _serialize_classroom_summary(c):
 
 def _check_teacher_student_cap_for(teacher, target_student_user_id=None):
     teacher_profile = getattr(teacher, 'independent_teacher_profile', None)
-    if teacher_profile and teacher_profile.max_students:
+    if not all_features_free() and teacher_profile and teacher_profile.max_students:
         active_teacher_qs = IndependentEnrollment.objects.filter(
             classroom__teacher=teacher,
             status='active'
@@ -1257,7 +1258,7 @@ def independent_classroom_students(request, classroom_id):
     teacher_profile = getattr(classroom.teacher, 'independent_teacher_profile', None)
 
     def _check_teacher_student_cap(target_student_user_id=None):
-        if teacher_profile and teacher_profile.max_students:
+        if not all_features_free() and teacher_profile and teacher_profile.max_students:
             active_teacher_qs = IndependentEnrollment.objects.filter(
                 classroom__teacher=classroom.teacher,
                 status='active'
@@ -3469,7 +3470,7 @@ def independent_teacher_plan_subscription(request):
             teacher=user
         ).order_by('-created_at').first()
         return Response({
-            'prices_usd_monthly': teacher_plan_prices(),
+            'prices_usd_monthly': {} if all_features_free() else teacher_plan_prices(),
             'subscription': {
                 'plan_code': current.plan_code,
                 'status': current.status,
@@ -3479,6 +3480,12 @@ def independent_teacher_plan_subscription(request):
                 'cancel_at_period_end': current.cancel_at_period_end,
             } if current else None,
         })
+
+    if all_features_free():
+        return Response(
+            {'detail': 'Teacher plan purchases are disabled because all platform features are free.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
 
     try:
         result = create_teacher_plan_checkout(

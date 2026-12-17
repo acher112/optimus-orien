@@ -7098,3 +7098,206 @@ html, body {
 }
 .ind-teacher-root ::-webkit-scrollbar-thumb:hover,
 .ind-student-root ::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+
+/* Keep the independent-teacher drawer and its account actions in one scroll area. */
+.app.ind-teacher-shell .sidebar {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.app.ind-teacher-shell .sidebar > .brand,
+.app.ind-teacher-shell .sidebar > .workspace-pill-wrap,
+.app.ind-teacher-shell .sidebar > .nav-label,
+.app.ind-teacher-shell .sidebar > nav,
+.app.ind-teacher-shell .sidebar > .sidebar-bottom {
+  flex-shrink: 0;
+}
+
+.app.ind-teacher-shell .sidebar > .sidebar-bottom {
+  margin-top: auto;
+}
+
+/* The selected light-mode item stays readable without a white, heavy label. */
+.app.ind-teacher-shell:not(.dark) .sidebar .nav-item.selected {
+  background: var(--brand-primary-light, #ecfeff) !important;
+  color: #1f2937 !important;
+  font-weight: 450 !important;
+}
+
+.app.ind-teacher-shell:not(.dark) .sidebar .nav-item.selected .nav-item-title {
+  color: #1f2937 !important;
+  font-weight: 450 !important;
+}
+
+.app.ind-teacher-shell:not(.dark) .sidebar .nav-item.selected .nav-icon-badge {
+  background: #ffffff !important;
+  border-color: var(--brand-primary-border, rgba(6, 182, 212, 0.25)) !important;
+}
+
+.app.ind-teacher-shell:not(.dark) .sidebar .nav-item.selected .nav-icon-badge svg {
+  color: var(--brand-primary, #06b6d4) !important;
+  stroke: var(--brand-primary, #06b6d4) !important;
+}
+
+/* Independent-teacher pages use several inline light surfaces; override them
+   within this shell so dark mode remains consistent across workspace modules. */
+.app.dark.ind-teacher-shell {
+  --ind-bg: #171923;
+  --ind-surface: #232538;
+  --ind-border: #35374c;
+  --ind-text: #e5e7eb;
+  --ind-muted: #a1a1b5;
+  --portal-text-color: #e5e7eb;
+  background: var(--ind-bg) !important;
+  color: var(--ind-text);
+}
+
+.app.dark.ind-teacher-shell .sidebar {
+  background: var(--ind-surface) !important;
+  border-color: var(--ind-border) !important;
+  color: var(--ind-text) !important;
+}
+
+.app.dark.ind-teacher-shell .sidebar .nav-item {
+  color: #cbd5e1 !important;
+}
+
+.app.dark.ind-teacher-shell .sidebar .nav-item.selected {
+  background: #164e63 !important;
+  border-color: rgba(34, 211, 238, 0.35) !important;
+  color: #f1f5f9 !important;
+}
+
+.app.dark.ind-teacher-shell .sidebar .nav-item.selected .nav-item-title {
+  color: #f1f5f9 !important;
+  font-weight: 500 !important;
+}
+
+.app.dark.ind-teacher-shell .sidebar .nav-item.selected .nav-icon-badge {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+.app.dark.ind-teacher-shell .sidebar .nav-item.selected .nav-icon-badge svg {
+  color: #f1f5f9 !important;
+  stroke: #f1f5f9 !important;
+}
+
+.app.dark.ind-teacher-shell .sidebar .account {
+  border-top-color: var(--ind-border) !important;
+  color: var(--ind-text) !important;
+}
+
+.app.dark.ind-teacher-shell .sidebar .account b {
+  color: var(--ind-text) !important;
+}
+
+.app.dark.ind-teacher-shell .sidebar .account small {
+  color: var(--ind-muted) !important;
+}
+
+.app.dark.ind-teacher-shell .main-shell,
+.app.dark.ind-teacher-shell .content {
+  background: var(--ind-bg) !important;
+}
+
+.app.dark.ind-teacher-shell .topbar,
+.app.dark.ind-teacher-shell .ind-teacher-root .ind-card,
+.app.dark.ind-teacher-shell .ind-teacher-root .ind-mobile-card,
+.app.dark.ind-teacher-shell .ind-teacher-root .ind-kpi-card,
+.app.dark.ind-teacher-shell .ind-teacher-root .ind-student-matrix-row,
+.app.dark.ind-teacher-shell .ind-teacher-root .ind-topbar-bar,
+.app.dark.ind-teacher-shell .ind-teacher-root .ind-class-select-wrap,
+.app.dark.ind-teacher-shell .ind-teacher-root .ind-pill-tabs,
+.app.dark.ind-teacher-shell .ind-modal-card {
+  background-color: var(--ind-surface) !important;
+  border-color: var(--ind-border) !important;
+  color: var(--ind-text);
+}
+
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="background: rgb(255, 255, 255)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="background-color: rgb(255, 255, 255)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="background: rgb(247, 248, 252)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="background-color: rgb(247, 248, 252)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="background: rgb(248, 250, 252)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="background-color: rgb(248, 250, 252)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="background: rgb(241, 245, 249)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="background-color: rgb(241, 245, 249)"] {
+  background-color: var(--ind-surface) !important;
+  border-color: var(--ind-border) !important;
+}
+
+.app.dark.ind-teacher-shell .ind-teacher-root h1,
+.app.dark.ind-teacher-shell .ind-teacher-root h2,
+.app.dark.ind-teacher-shell .ind-teacher-root h3,
+.app.dark.ind-teacher-shell .ind-teacher-root h4,
+.app.dark.ind-teacher-shell .ind-teacher-root h5,
+.app.dark.ind-teacher-shell .ind-teacher-root h6,
+.app.dark.ind-teacher-shell .ind-teacher-root label,
+.app.dark.ind-teacher-shell .ind-teacher-root th,
+.app.dark.ind-teacher-shell .ind-teacher-root td,
+.app.dark.ind-teacher-shell .ind-modal-card h1,
+.app.dark.ind-teacher-shell .ind-modal-card h2,
+.app.dark.ind-teacher-shell .ind-modal-card h3,
+.app.dark.ind-teacher-shell .ind-modal-card h4,
+.app.dark.ind-teacher-shell .ind-modal-card label {
+  color: var(--ind-text) !important;
+}
+
+.app.dark.ind-teacher-shell .ind-teacher-root p,
+.app.dark.ind-teacher-shell .ind-teacher-root small,
+.app.dark.ind-teacher-shell .ind-teacher-root th,
+.app.dark.ind-teacher-shell .ind-modal-card p,
+.app.dark.ind-teacher-shell .ind-modal-card small {
+  color: var(--ind-muted);
+}
+
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="color: rgb(15, 23, 42)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="color: rgb(30, 41, 59)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="color: rgb(51, 65, 85)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="color: rgb(71, 85, 105)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="color: rgb(75, 85, 99)"],
+.app.dark.ind-teacher-shell .ind-teacher-root [style*="color: rgb(123, 135, 148)"],
+.app.dark.ind-teacher-shell .ind-modal-card [style*="color: rgb(15, 23, 42)"],
+.app.dark.ind-teacher-shell .ind-modal-card [style*="color: rgb(30, 41, 59)"],
+.app.dark.ind-teacher-shell .ind-modal-card [style*="color: rgb(51, 65, 85)"],
+.app.dark.ind-teacher-shell .ind-modal-card [style*="color: rgb(71, 85, 105)"],
+.app.dark.ind-teacher-shell .ind-modal-card [style*="color: rgb(75, 85, 99)"],
+.app.dark.ind-teacher-shell .ind-modal-card [style*="color: rgb(123, 135, 148)"] {
+  color: var(--ind-text) !important;
+}
+
+.app.dark.ind-teacher-shell .ind-teacher-root .mcx-hero-text p {
+  color: rgba(255, 255, 255, 0.94) !important;
+}
+
+.app.dark.ind-teacher-shell .ind-teacher-root input,
+.app.dark.ind-teacher-shell .ind-teacher-root select,
+.app.dark.ind-teacher-shell .ind-teacher-root textarea,
+.app.dark.ind-teacher-shell .ind-modal-card input,
+.app.dark.ind-teacher-shell .ind-modal-card select,
+.app.dark.ind-teacher-shell .ind-modal-card textarea {
+  background-color: #1b1d2b !important;
+  border-color: var(--ind-border) !important;
+  color: var(--ind-text) !important;
+}
+
+.app.dark.ind-teacher-shell .ind-teacher-root table thead tr,
+.app.dark.ind-teacher-shell .ind-teacher-root tbody tr:hover {
+  background: #1b1d2b !important;
+}
+
+.app.dark.ind-teacher-shell .ind-teacher-root ::-webkit-scrollbar-thumb {
+  background: #4b5065;
+}
+
+@media (max-width: 760px) {
+  .app.ind-teacher-shell .sidebar {
+    padding-bottom: calc(18px + env(safe-area-inset-bottom)) !important;
+  }
+}

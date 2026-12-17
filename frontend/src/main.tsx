@@ -424,7 +424,7 @@ const NAV_ITEM_FEATURE_KEYS: Record<string, string> = {
 };
 
 // Global toggle to hide plan selection & payment methods from the UI while keeping underlying packages intact
-const HIDE_PAYMENT_AND_PLANS = false;
+const HIDE_PAYMENT_AND_PLANS = true;
 
 const initials = (name: string) => name.split(/\s+/).map(s => s[0]).join('').slice(0, 2).toUpperCase();
 const fmt = (n: number | null | undefined, suffix = '%') => n === null || n === undefined ? '—' : `${n}${suffix}`;
@@ -3130,15 +3130,17 @@ function App() {
                 type="button"
                 onClick={() => switchPage('Plan & Billing')}
                 className={'sidebar-upgrade-btn ' + (page === 'Plan & Billing' ? 'selected' : '')}
-                title="View Plans & Billing"
+                title={HIDE_PAYMENT_AND_PLANS ? 'View Payment History' : 'View Plans & Billing'}
               >
                 <div className="upgrade-btn-icon-wrap">
                   <CreditCard size={17} />
                 </div>
                 <div className="upgrade-btn-text">
-                  <strong>Plans &amp; Billing</strong>
+                  <strong>{HIDE_PAYMENT_AND_PLANS ? 'Payment History' : 'Plans & Billing'}</strong>
                   <small>
-                    {orgPlan === 'premium' || orgPlan === 'custom'
+                    {HIDE_PAYMENT_AND_PLANS
+                      ? 'Orders, receipts & refunds'
+                      : orgPlan === 'premium' || orgPlan === 'custom'
                       ? 'Paddle · Cards, Apple Pay, PayPal'
                       : orgPlan === 'standard'
                         ? 'Standard · Pay with Paddle'
@@ -3188,7 +3190,7 @@ function App() {
                       ? (user.role === 'teacher' ? 'Teacher Studio' : 'Student Hub')
                       : (user.role === 'teacher' ? 'My Home' : page))
                   : page === 'Plan & Billing'
-                    ? 'Upgrade Plans'
+                    ? (HIDE_PAYMENT_AND_PLANS ? 'Payment History' : 'Upgrade Plans')
                     : page}
               </strong>
               {activeCampus && (
@@ -4479,6 +4481,7 @@ function App() {
               activeCampusId={activeCampusId}
               notify={notify}
               focusPlan={billingFocusPlan}
+              freeMode={HIDE_PAYMENT_AND_PLANS}
               onShowAllPlans={() => setBillingFocusPlan('all')}
               onPlanChanged={() => {
                 load();

@@ -9,7 +9,7 @@ import logging
 from django.db import connection
 from django.conf import settings
 from django.http import JsonResponse
-from core.services.entitlements import check_feature_access, get_effective_subscription_status
+from core.services.entitlements import all_features_free, check_feature_access, get_effective_subscription_status
 
 logger = logging.getLogger('core.performance')
 
@@ -121,7 +121,11 @@ class SubscriptionEntitlementsAndLimitedGuardMiddleware:
                             'code': 'account_suspended',
                             'status': 'suspended'
                         }, status=403)
-                elif ind_status in ('limited', 'past_due') and request.method in self.WRITE_METHODS:
+                elif (
+                    ind_status in ('limited', 'past_due')
+                    and not all_features_free()
+                    and request.method in self.WRITE_METHODS
+                ):
                     if not any(path.startswith(prefix) for prefix in self.ALLOWLIST_PREFIXES):
                         return JsonResponse({
                             'detail': 'Your independent teacher account is in limited read-only mode. Please renew your plan or contact support.',
@@ -156,7 +160,7 @@ class SubscriptionEntitlementsAndLimitedGuardMiddleware:
             school = user.school
             status = get_effective_subscription_status(school)
 
-            if status == 'limited':
+            if status == 'limited' and not all_features_free():
                 # Check write-allowlist
                 if not any(path.startswith(prefix) for prefix in self.ALLOWLIST_PREFIXES):
                     return JsonResponse({

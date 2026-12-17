@@ -5,6 +5,7 @@ BASE_DIR=Path(__file__).resolve().parent
 load_dotenv(BASE_DIR.parent/'.env')
 SECRET_KEY=os.getenv('DJANGO_SECRET_KEY','dev-only-change-before-production')
 DEBUG=os.getenv('DJANGO_DEBUG','false').lower()=='true'
+ALL_FEATURES_FREE=os.getenv('ALL_FEATURES_FREE','true').lower()=='true'
 ALLOWED_HOSTS=[h.strip() for h in os.getenv('DJANGO_ALLOWED_HOSTS','localhost,127.0.0.1').split(',') if h.strip()]
 for _h in ('localhost','127.0.0.1','.onrender.com','testserver'):
  if _h not in ALLOWED_HOSTS:ALLOWED_HOSTS.append(_h)
@@ -116,3 +117,4 @@ LOGGING={'version':1,'disable_existing_loggers':False,'handlers':{'console':{'cl
 
 if 'test' in sys.argv:
     PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+    ALL_FEATURES_FREE = False

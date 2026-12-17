@@ -20,6 +20,7 @@ For this milestone, payment gateways (Stripe, PayPal, JazzCash, EasyPaisa API ke
 | :--- | :--- | :--- | :--- |
 | `DJANGO_SECRET_KEY` | Yes | `(Random 50+ char string)` | Cryptographic signing key for Django sessions and CSRF tokens. Minimum 32 chars required when `DEBUG=false`. |
 | `DJANGO_DEBUG` | Optional | `false` | Enables debug mode in local development. Must be `false` in production. |
+| `ALL_FEATURES_FREE` | Optional | `true` | Unlocks all available school and independent-teacher features and disables new teacher-plan checkouts. Existing subscriptions remain active until canceled. |
 | `DJANGO_ALLOWED_HOSTS` | Optional | `localhost,127.0.0.1` | Comma-separated list of valid Host header hostnames. |
 | `CORS_ALLOWED_ORIGINS` | Optional | `http://localhost:5173,...` | Allowed Cross-Origin Resource Sharing (CORS) origins for browser API access. |
 | `CSRF_TRUSTED_ORIGINS` | Optional | `https://optimus-orien.vercel.app,...` | Trusted origins for CSRF validation on mutating requests. |

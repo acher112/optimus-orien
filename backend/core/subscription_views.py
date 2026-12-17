@@ -42,6 +42,7 @@ from core.models import (
     PlanRefundRequest,
 )
 from core.services.entitlements import (
+    all_features_free,
     get_school_entitlements,
     get_effective_subscription_status,
     get_active_enrolled_student_count,
@@ -446,7 +447,7 @@ def school_subscription_orders_view(request):
                 'provider': o.provider,
                 'provider_reference': o.provider_reference,
                 'gateway_response_reference': o.gateway_response_reference,
-                'checkout_url': o.checkout_url if o.status == 'pending' else '',
+                'checkout_url': o.checkout_url if o.status == 'pending' and not all_features_free() else '',
                 'payment_reference': o.payment_reference,
                 'paid_on': o.paid_on.isoformat() if (o.paid_on and hasattr(o.paid_on, 'isoformat')) else (str(o.paid_on) if o.paid_on else None),
                 'paid_at': o.paid_at.isoformat() if o.paid_at else None,
@@ -493,9 +494,18 @@ def school_subscription_orders_view(request):
         raise PermissionDenied("Only school administrators can submit subscription orders.")
 
     data = request.data or {}
+    payment_method = (data.get('payment_method') or '').lower()
+    if all_features_free() and not (
+        _is_platform_admin(request.user)
+        and (payment_method in ('direct', 'instant', 'activate') or bool(data.get('auto_activate')))
+    ):
+        return Response(
+            {'detail': 'New plan purchases are disabled because all platform features are free.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
     plan_code = data.get('plan_code') or data.get('plan')
     billing_months = data.get('billing_months') or data.get('months')
-    payment_method = (data.get('payment_method') or '').lower()
     currency = (data.get('currency') or 'USD').upper()
     selected_features = data.get('selected_features') or data.get('features')
     custom_student_count = data.get('student_count') or data.get('students')

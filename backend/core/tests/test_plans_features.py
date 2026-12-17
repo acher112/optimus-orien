@@ -2,7 +2,7 @@
 Unit and Integration Tests for plans/features.py Single Source of Truth.
 """
 from unittest.mock import MagicMock
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from datetime import timedelta
 
@@ -121,6 +121,12 @@ class PlansFeaturesTests(TestCase):
                 self.plan = plan
         mock_org = MockOrg(plan='standard')
         self.assertEqual(get_org_plan(mock_org), PLAN_STANDARD)
+
+    @override_settings(ALL_FEATURES_FREE=True)
+    def test_free_mode_unlocks_plan_features_and_limits(self):
+        self.assertEqual(get_org_plan(self.org_free), PLAN_CUSTOM)
+        self.assertTrue(has_feature(self.org_free, 'finance_dashboard'))
+        self.assertTrue(check_plan_limit(self.org_free, 'max_students', 1000)[0])
 
     def test_has_feature_across_tiers(self):
         """has_feature accurately enforces access per plan tier."""

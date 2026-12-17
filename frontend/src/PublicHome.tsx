@@ -19,7 +19,6 @@ import {
   Plus,
   Search,
   ShieldCheck,
-  Sparkles,
   TrendingUp,
   Trophy,
   UserPlus,
@@ -31,7 +30,7 @@ import './landing/landing.css';
 
 import ContactModal from './landing/ContactModal';
 import ParticleField from './landing/ParticleField';
-import { getLandingThemeCss, hexToRgba, isLightHex } from './landing/landingThemeCss';
+import { getLandingThemeCss } from './landing/landingThemeCss';
 import type { CoreFeatureItem } from './landing/FeaturesSection';
 import type { PlanItem } from './landing/PricingCarouselSection';
 import type { FaqItem } from './landing/FaqSection';
@@ -391,7 +390,7 @@ const DEFAULT_FAQS: FaqItem[] = [
     id: 6,
     question: 'How much does it cost?',
     answer:
-      'International subscriptions start at $3.60 per student per month (Standard Tier) and $7.20 per student per month (Premium Tier), with local billing at 499 PKR and 999 PKR per student per month after a 3-day complimentary trial.',
+      'All currently available school features and role portals are free, with no paid tiers or subscription fees.',
     sort_order: 6,
   },
   {
@@ -452,11 +451,6 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [featureCat, setFeatureCat] = useState<'all' | 'intelligence' | 'community'>('all');
   const [portalIdx, setPortalIdx] = useState(0);
-  const [pricingCurrency, setPricingCurrency] = useState<'USD' | 'PKR'>('USD');
-  const [stdCalcCurrency, setStdCalcCurrency] = useState<'USD' | 'PKR'>('USD');
-  const [premCalcCurrency, setPremCalcCurrency] = useState<'USD' | 'PKR'>('USD');
-  const [stdPop, setStdPop] = useState(250);
-  const [premPop, setPremPop] = useState(250);
   const [searchQuery, setSearchQuery] = useState('');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
@@ -554,32 +548,13 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
     };
   });
 
-  const stdPlan = plans.find((p) => p.slug === 'standard') || DEFAULT_PLANS[0];
-  const premPlan = plans.find((p) => p.slug === 'premium' || p.is_featured) || DEFAULT_PLANS[1];
-
-  const stdUsdRate = parseFloat(stdPlan.price_usd_per_student || '3.60') || 3.6;
-  const stdPkrRate = parseFloat(stdPlan.price_pkr_per_student || '499') || 499;
-  const premUsdRate = parseFloat(premPlan.price_usd_per_student || '7.20') || 7.2;
-  const premPkrRate = parseFloat(premPlan.price_pkr_per_student || '999') || 999;
-
-  const stdTotal =
-    stdCalcCurrency === 'PKR'
-      ? `PKR ${Math.round(stdPop * stdPkrRate).toLocaleString('en-US')}`
-      : `$${(stdPop * stdUsdRate).toLocaleString('en-US', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}`;
-
-  const premTotal =
-    premCalcCurrency === 'PKR'
-      ? `PKR ${Math.round(premPop * premPkrRate).toLocaleString('en-US')}`
-      : `$${(premPop * premUsdRate).toLocaleString('en-US', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}`;
-
-  const stdSliderPct = ((stdPop - 50) / (5000 - 50)) * 100;
-  const premSliderPct = ((premPop - 50) / (5000 - 50)) * 100;
+  const freePlanFeatures = Array.from(
+    new Set(
+      plans
+        .flatMap((plan) => plan.features || [])
+        .filter((feature) => !/^(everything in |.*trial.*$)/i.test(feature.trim()))
+    )
+  );
 
   const activePortal = SCHOOL_PORTALS[portalIdx] || SCHOOL_PORTALS[0];
 
@@ -690,7 +665,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                   className="ito-btn ito-btn-primary ito-btn-sm"
                   onClick={() => navigate('/login?tab=register')}
                 >
-                  Start 3-Day Trial
+                  Register Free
                 </button>
               </>
             )}
@@ -735,7 +710,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                   className="ito-btn ito-btn-primary"
                   onClick={() => navigate('/login?tab=register')}
                 >
-                  Start 3-Day Trial
+                  Register Free
                 </button>
               </>
             )}
@@ -766,9 +741,9 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                 <button
                   type="button"
                   className="ito-btn ito-btn-primary ito-btn-lg"
-                  onClick={() => handleSelectPlan('standard')}
+                  onClick={() => handleSelectPlan('free')}
                 >
-                  For Schools — Start Trial <ArrowRight size={16} />
+                  Create Free School Account <ArrowRight size={16} />
                 </button>
               )}
               <button
@@ -937,58 +912,25 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
           </div>
         </section>
 
-        {/* Student-Based Pricing */}
+        {/* Single free plan with the combined feature set from the configured plans. */}
         <section id="pricing" className="ito-section ito-section-white">
           <div className="ito-wrap ito-pricing">
             <div className="ito-pricing-intro">
-              <span className="ito-pill">Institutional Pricing</span>
+              <span className="ito-pill">One Free Plan</span>
               <h2 className="ito-h2">
-                Student-Based <span className="ito-grad-text">Pricing</span>
+                Every Feature, <span className="ito-grad-text">Free</span>
               </h2>
               <p className="ito-lead">
-                Experience full platform access with a 3-day complimentary trial. Explore all Premium
-                features including Community Leaderboard, Connection Requests, and Direct Chatting.
+                All school portals and platform features are included at no cost. There are no paid
+                tiers, student limits, or subscription fees.
               </p>
-
-              <div className="ito-currency" role="group" aria-label="Currency">
-                <button
-                  type="button"
-                  className={pricingCurrency === 'USD' ? 'on' : ''}
-                  onClick={() => setPricingCurrency('USD')}
-                >
-                  USD ($)
-                </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={pricingCurrency === 'PKR'}
-                  aria-label="Toggle currency between USD and PKR"
-                  className="switch"
-                  style={{
-                    background:
-                      pricingCurrency === 'PKR'
-                        ? `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`
-                        : hexToRgba(primaryColor, 0.3),
-                  }}
-                  onClick={() => setPricingCurrency((c) => (c === 'USD' ? 'PKR' : 'USD'))}
-                >
-                  <i className={pricingCurrency === 'PKR' ? 'right' : ''} />
-                </button>
-                <button
-                  type="button"
-                  className={pricingCurrency === 'PKR' ? 'on' : ''}
-                  onClick={() => setPricingCurrency('PKR')}
-                >
-                  PKR (Rs)
-                </button>
-              </div>
 
               <ul className="ito-checks">
                 {[
-                  '3-day complimentary trial',
-                  'All role portals included',
-                  'No setup fees or hardware required',
-                  'Cancel or switch tiers anytime',
+                  'All role portals and features included',
+                  'Unlimited students and classes',
+                  'No setup fees or payment details required',
+                  'Free to use without a trial period',
                 ].map((x) => (
                   <li key={x}>
                     <CheckCircle2 size={15} color="#059669" /> {x}
@@ -997,268 +939,52 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
               </ul>
             </div>
 
-            <div className="ito-plans">
-              {plans.map((p) => {
-                const isPrem = p.slug === 'premium' || p.is_featured;
-                const priceDisplay =
-                  pricingCurrency === 'PKR'
-                    ? `${Math.round(parseFloat(p.price_pkr_per_student || '0'))} PKR`
-                    : `$${parseFloat(p.price_usd_per_student || '0').toFixed(2)}`;
-                const equivDisplay =
-                  pricingCurrency === 'PKR'
-                    ? `or $${parseFloat(p.price_usd_per_student || '0').toFixed(2)} USD / student / mo`
-                    : `or ${Math.round(parseFloat(p.price_pkr_per_student || '0'))} PKR / student / mo`;
-
-                const cardTextColor = isPrem
-                  ? (settings.landing_prem_card_text_color || '')
-                  : (settings.landing_std_card_text_color || '');
-                const btnBgColor = isPrem
-                  ? (settings.landing_cta_button_premium_color || '')
-                  : (settings.landing_cta_button_color || '');
-                const btnTextColor = isPrem
-                  ? (settings.landing_prem_btn_text_color || (btnBgColor ? (isLightHex(btnBgColor) ? '#0f172a' : '#ffffff') : ''))
-                  : (settings.landing_std_btn_text_color || (btnBgColor ? (isLightHex(btnBgColor) ? '#0f172a' : '#ffffff') : ''));
-
-                return (
-                  <div
-                    key={p.id || p.slug}
-                    className={`ito-plan${isPrem ? ' premium' : ''}`}
-                    style={cardTextColor ? { color: cardTextColor } : undefined}
-                  >
-                    <div className="ito-plan-top">
-                      <span className="ito-plan-badge">
-                        {isPrem ? <Crown size={12} /> : <ShieldCheck size={12} />} {p.name}
-                      </span>
-                      <small style={cardTextColor ? { color: cardTextColor, opacity: 0.85 } : undefined}>{p.tagline}</small>
-                    </div>
-                    <div className="ito-price" style={cardTextColor ? { color: cardTextColor } : undefined}>
-                      {priceDisplay}
-                      <span style={cardTextColor ? { color: cardTextColor, opacity: 0.8 } : undefined}> / student / mo</span>
-                    </div>
-                    <p className="ito-equiv" style={cardTextColor ? { color: cardTextColor, opacity: 0.78 } : undefined}>{equivDisplay}</p>
-                    <div className="ito-meter" style={cardTextColor ? { color: cardTextColor } : undefined}>
-                      <span>{isPrem ? 'Full Intelligence + Community' : 'Core Operations Suite'}</span>
-                      <div className="ito-progress">
-                        <i
-                          style={{
-                            width: isPrem ? '100%' : '55%',
-                            background: isPrem
-                              ? `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`
-                              : secondaryColor,
-                          }}
-                        />
-                      </div>
-                    </div>
-                    <ul>
-                      {(p.features || []).map((f) => (
-                        <li key={f} style={cardTextColor ? { color: cardTextColor } : undefined}>
-                          <CheckCircle2 size={15} color={secondaryColor} /> {f}
-                        </li>
-                      ))}
-                    </ul>
-                    <button
-                      type="button"
-                      className={`ito-btn ${isPrem ? 'ito-btn-primary' : 'ito-btn-dark'}`}
-                      style={{
-                        ...(btnBgColor ? { background: btnBgColor, boxShadow: 'none' } : {}),
-                        ...(btnTextColor ? { color: btnTextColor } : {}),
-                      }}
-                      onClick={() => handleSelectPlan(p.slug)}
-                    >
-                      Get Started with {p.name} <ArrowRight size={15} />
-                    </button>
+            <div
+              className="ito-plans"
+              style={{ gridTemplateColumns: 'minmax(0, 620px)', justifyContent: 'center' }}
+            >
+              <div className="ito-plan premium">
+                <div className="ito-plan-top">
+                  <span className="ito-plan-badge"><ShieldCheck size={12} /> Free Plan</span>
+                  <small>Full platform access for every school</small>
+                </div>
+                <div className="ito-price">Free</div>
+                <p className="ito-equiv">No subscription or per-student charges</p>
+                <div className="ito-meter">
+                  <span>All available features included</span>
+                  <div className="ito-progress">
+                    <i style={{ width: '100%', background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})` }} />
                   </div>
-                );
-              })}
+                </div>
+                <ul>
+                  {freePlanFeatures.map((feature) => (
+                    <li key={feature}>
+                      <CheckCircle2 size={15} color={secondaryColor} /> {feature}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className="ito-btn ito-btn-primary"
+                  onClick={() => handleSelectPlan('free')}
+                >
+                  Create Free School Account <ArrowRight size={15} />
+                </button>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Interactive Investment Calculator */}
+        {/* Keep the former calculator anchor but make the no-cost policy explicit. */}
         <section id="calculator" className="ito-section ito-section-grey">
           <div className="ito-wrap">
             <div className="ito-center">
-              <span className="ito-pill">Investment Estimator</span>
-              <h2 className="ito-h2">Investment Calculator</h2>
+              <span className="ito-pill">No Paid Tiers</span>
+              <h2 className="ito-h2">No Hidden Costs or Student Limits</h2>
               <p className="ito-lead">
-                Estimate your monthly investment based on your active student population.
+                Every currently available school feature is included in the free plan, regardless of
+                school size.
               </p>
-            </div>
-
-            <div className="ito-calc-grid">
-              {/* Standard Calculator */}
-              <div className="ito-calc-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className="ito-plan-badge">{stdPlan.name}</span>
-                  <div className="ito-currency">
-                    <button
-                      type="button"
-                      className={stdCalcCurrency === 'USD' ? 'on' : ''}
-                      onClick={() => setStdCalcCurrency('USD')}
-                    >
-                      USD
-                    </button>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={stdCalcCurrency === 'PKR'}
-                      aria-label="Toggle Standard calculator currency"
-                      className="switch"
-                      style={{
-                        background:
-                          stdCalcCurrency === 'PKR' ? secondaryColor : hexToRgba(primaryColor, 0.3),
-                      }}
-                      onClick={() => setStdCalcCurrency((c) => (c === 'USD' ? 'PKR' : 'USD'))}
-                    >
-                      <i className={stdCalcCurrency === 'PKR' ? 'right' : ''} />
-                    </button>
-                    <button
-                      type="button"
-                      className={stdCalcCurrency === 'PKR' ? 'on' : ''}
-                      onClick={() => setStdCalcCurrency('PKR')}
-                    >
-                      PKR
-                    </button>
-                  </div>
-                </div>
-
-                <div className="ito-price">
-                  {stdCalcCurrency === 'USD' ? `$${stdUsdRate.toFixed(2)}` : `${Math.round(stdPkrRate)} PKR`}
-                  <span> / student / mo</span>
-                </div>
-                <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.55 }}>
-                  {stdPlan.description}
-                </p>
-
-                <div className="ito-calc-box">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>
-                    <span>Institutional Student Population</span>
-                    <span>{stdPop.toLocaleString()} Students</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={50}
-                    max={5000}
-                    step={50}
-                    value={stdPop}
-                    onChange={(e) => setStdPop(Number(e.target.value))}
-                    aria-label="Standard Tier student count"
-                    className="ito-calc-range"
-                    style={{
-                      background: `linear-gradient(to right, ${secondaryColor} 0%, ${secondaryColor} ${stdSliderPct}%, #e2e8f0 ${stdSliderPct}%, #e2e8f0 100%)`,
-                    }}
-                  />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
-                    <span style={{ fontSize: 13, color: '#64748b', fontWeight: 600 }}>Estimated Monthly Investment</span>
-                    <strong style={{ fontSize: 20, fontFamily: 'Outfit, sans-serif', color: secondaryColor }}>{stdTotal}</strong>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="ito-btn ito-btn-dark"
-                  style={{
-                    ...(settings.landing_cta_button_color ? { background: settings.landing_cta_button_color, boxShadow: 'none' } : {}),
-                    ...(settings.landing_std_btn_text_color
-                      ? { color: settings.landing_std_btn_text_color }
-                      : settings.landing_cta_button_color
-                        ? { color: isLightHex(settings.landing_cta_button_color) ? '#0f172a' : '#ffffff' }
-                        : {}),
-                  }}
-                  onClick={() => handleSelectPlan(stdPlan.slug)}
-                >
-                  Choose {stdPlan.name} <ArrowRight size={15} />
-                </button>
-              </div>
-
-              {/* Premium Calculator */}
-              <div className="ito-calc-card premium">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                  <span className="ito-plan-badge">
-                    <Sparkles size={12} /> {premPlan.name} · Most Popular
-                  </span>
-                  <div className="ito-currency">
-                    <button
-                      type="button"
-                      className={premCalcCurrency === 'USD' ? 'on' : ''}
-                      onClick={() => setPremCalcCurrency('USD')}
-                    >
-                      USD
-                    </button>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={premCalcCurrency === 'PKR'}
-                      aria-label="Toggle Premium calculator currency"
-                      className="switch"
-                      style={{
-                        background:
-                          premCalcCurrency === 'PKR'
-                            ? `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`
-                            : hexToRgba(primaryColor, 0.3),
-                      }}
-                      onClick={() => setPremCalcCurrency((c) => (c === 'USD' ? 'PKR' : 'USD'))}
-                    >
-                      <i className={premCalcCurrency === 'PKR' ? 'right' : ''} />
-                    </button>
-                    <button
-                      type="button"
-                      className={premCalcCurrency === 'PKR' ? 'on' : ''}
-                      onClick={() => setPremCalcCurrency('PKR')}
-                    >
-                      PKR
-                    </button>
-                  </div>
-                </div>
-
-                <div className="ito-price">
-                  {premCalcCurrency === 'USD' ? `$${premUsdRate.toFixed(2)}` : `${Math.round(premPkrRate)} PKR`}
-                  <span> / student / mo</span>
-                </div>
-                <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.55 }}>
-                  {premPlan.description}
-                </p>
-
-                <div className="ito-calc-box">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>
-                    <span>Institutional Student Population</span>
-                    <span>{premPop.toLocaleString()} Students</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={50}
-                    max={5000}
-                    step={50}
-                    value={premPop}
-                    onChange={(e) => setPremPop(Number(e.target.value))}
-                    aria-label="Premium Tier student count"
-                    className="ito-calc-range"
-                    style={{
-                      background: `linear-gradient(to right, ${secondaryColor} 0%, ${secondaryColor} ${premSliderPct}%, #e2e8f0 ${premSliderPct}%, #e2e8f0 100%)`,
-                    }}
-                  />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
-                    <span style={{ fontSize: 13, color: '#64748b', fontWeight: 600 }}>Estimated Monthly Investment</span>
-                    <strong style={{ fontSize: 20, fontFamily: 'Outfit, sans-serif', color: secondaryColor }}>{premTotal}</strong>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="ito-btn ito-btn-primary"
-                  style={{
-                    ...(settings.landing_cta_button_premium_color ? { background: settings.landing_cta_button_premium_color, boxShadow: 'none' } : {}),
-                    ...(settings.landing_prem_btn_text_color
-                      ? { color: settings.landing_prem_btn_text_color }
-                      : settings.landing_cta_button_premium_color
-                        ? { color: isLightHex(settings.landing_cta_button_premium_color) ? '#0f172a' : '#ffffff' }
-                        : {}),
-                  }}
-                  onClick={() => handleSelectPlan(premPlan.slug)}
-                >
-                  Choose {premPlan.name} <ArrowRight size={15} />
-                </button>
-              </div>
             </div>
           </div>
         </section>
@@ -1383,7 +1109,11 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                     {open && (
                       <div
                         className="ito-faq-ans"
-                        dangerouslySetInnerHTML={{ __html: item.answer }}
+                        dangerouslySetInnerHTML={{
+                          __html: /cost|price|subscription|trial|plan|premium|standard|upgrade/i.test(item.question)
+                            ? 'All currently available school features and role portals are free, with no paid tiers or subscription fees.'
+                            : item.answer,
+                        }}
                       />
                     )}
                   </div>
@@ -1438,7 +1168,7 @@ export default function PublicHome({ authenticated }: PublicHomeProps) {
                       className="ito-btn ito-btn-primary ito-btn-sm"
                       onClick={() => navigate('/login?tab=register')}
                     >
-                      Start 3-Day Trial
+                      Register Free
                     </button>
                     <button
                       type="button"

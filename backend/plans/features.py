@@ -27,6 +27,7 @@ Helper functions:
 - check_plan_limit(org, limit_name, count): validates usage against plan limits
 """
 from typing import Any, Dict, Optional, Set, Tuple
+from django.conf import settings as django_settings
 from django.utils import timezone
 
 
@@ -227,7 +228,8 @@ def plan_rank(plan: Any) -> int:
 # Organisation Plan Resolver
 # -----------------------------------------------------------------------------
 
-ALL_FEATURES_FREE = False
+def _all_features_free() -> bool:
+    return bool(getattr(django_settings, 'ALL_FEATURES_FREE', False))
 
 
 def get_org_plan(org: Any) -> str:
@@ -243,7 +245,7 @@ def get_org_plan(org: Any) -> str:
     Returns:
     - 'free' | 'standard' | 'premium' | 'custom'
     """
-    if ALL_FEATURES_FREE:
+    if _all_features_free():
         return PLAN_CUSTOM
 
     if org is None:
@@ -391,7 +393,7 @@ def has_feature(org: Any, feature_key: str) -> bool:
     3. If plan is 'custom': all features in premium are included by default, subject to overrides.
     4. Otherwise, compare organization's plan rank with feature's required plan rank.
     """
-    if ALL_FEATURES_FREE:
+    if _all_features_free():
         return True
 
     if not feature_key:
@@ -461,7 +463,7 @@ def check_plan_limit(org: Any, limit_name: str, count: int) -> Tuple[bool, Optio
     Returns:
     - (is_allowed: bool, max_allowed: int or None)
     """
-    if ALL_FEATURES_FREE:
+    if _all_features_free():
         return True, None
 
     limits = get_plan_limits(org=org)

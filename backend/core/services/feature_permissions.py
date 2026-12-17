@@ -6,11 +6,7 @@ import functools
 from rest_framework.permissions import BasePermission
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
-from core.services.entitlements import check_feature_access
-
-
-# Toggle to make all features 100% free and unlocked without paywalls/plan restrictions
-ALL_FEATURES_FREE = False
+from core.services.entitlements import all_features_free, check_feature_access
 
 
 class RequiresFeature(BasePermission):
@@ -28,7 +24,7 @@ class RequiresFeature(BasePermission):
         if not request.user or not request.user.is_authenticated:
             return False
 
-        if ALL_FEATURES_FREE:
+        if all_features_free():
             return True
 
         # Only unscoped platform administrators bypass tenant subscription gating
@@ -67,7 +63,7 @@ def requires_feature(feature_key: str):
             if not request.user or not request.user.is_authenticated:
                 return Response({'detail': 'Authentication required.'}, status=401)
 
-            if ALL_FEATURES_FREE:
+            if all_features_free():
                 return view_func(request, *args, **kwargs)
 
             # Only unscoped platform administrators bypass tenant subscription gating
